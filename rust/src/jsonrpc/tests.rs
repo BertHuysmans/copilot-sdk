@@ -642,6 +642,40 @@ async fn unwritten_deletes_release_their_callbacks_when_the_writer_fails() {
 }
 
 #[tokio::test]
+async fn buffered_and_fragmented_frames_preserve_boundaries_after_repair() {
+    let bodies = [
+        r#"{"jsonrpc":"2.0","method":"session.event","params":{"text":"first"}}"#,
+        r#"{"jsonrpc":"2.0","method":"session.event","params":{"text":"\ud800"}}"#,
+        r#"{"jsonrpc":"2.0","method":"session.event","params":{"text":"last"}}"#,
+    ];
+    let frames = bodies
+        .iter()
+        .map(|body| format!("Content-Length: {}\r\n\r\n{body}", body.len()))
+        .collect::<String>();
+    for capacity in [1, frames.len()] {
+        let mut reader = BufReader::with_capacity(capacity, frames.as_bytes());
+        let pending = RwLock::new(HashMap::new());
+        let raw_requests = AtomicUsize::new(0);
+        for expected in ["first", "\u{fffd}", "last"] {
+            let Some(IncomingMessage::Message(JsonRpcMessage::Notification(notification))) =
+                JsonRpcClient::read_message(&mut reader, &pending, &raw_requests)
+                    .await
+                    .unwrap()
+            else {
+                panic!("expected {expected:?} with buffer capacity {capacity}");
+            };
+            assert_eq!(notification.params.unwrap()["text"], expected);
+        }
+        assert!(
+            JsonRpcClient::read_message(&mut reader, &pending, &raw_requests)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_frame_body_is_reserved_as_it_arrives_not_as_declared() {
     let (client_write, _server_read) = tokio::io::duplex(4096);
     // Completing this write requires the read loop to consume body bytes after

@@ -31890,7 +31890,7 @@ internal sealed class SessionModelGenerateBranchSlugRequest
     public string? TaskPrompt { get; set; }
 }
 
-/// <summary>The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.</summary>
+/// <summary>The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 public sealed class CurrentModel
 {
@@ -43017,6 +43017,133 @@ internal sealed class SessionSkillsEnsureLoadedRequest
     public string SessionId { get; set; } = string.Empty;
 }
 
+/// <summary>One published skill, including source labels supplied by a remote host.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionLoadedSkillSnapshotEntry
+{
+    /// <summary>Tool names allowed by the skill definition.</summary>
+    [JsonPropertyName("allowedTools")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IList<string>? AllowedTools { get; set; }
+
+    /// <summary>Freeform argument hint from the definition.</summary>
+    [JsonPropertyName("argumentHint")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ArgumentHint { get; set; }
+
+    /// <summary>Local resource directory, when the skill has one.</summary>
+    [JsonPropertyName("baseDir")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BaseDir { get; set; }
+
+    /// <summary>Canonical slash-command identity.</summary>
+    [JsonPropertyName("commandName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CommandName { get; set; }
+
+    /// <summary>Loaded definition body, when available.</summary>
+    [JsonPropertyName("content")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Content { get; set; }
+
+    /// <summary>Human-readable skill purpose.</summary>
+    [JsonPropertyName("description")]
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>Whether model invocation is disabled.</summary>
+    [JsonPropertyName("disableModelInvocation")]
+    public bool DisableModelInvocation { get; set; }
+
+    /// <summary>Whether the session enables this skill.</summary>
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Absolute local definition path, when the skill has one.</summary>
+    [JsonPropertyName("filePath")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FilePath { get; set; }
+
+    /// <summary>Invocation identity supplied by the source.</summary>
+    [JsonPropertyName("invocationName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InvocationName { get; set; }
+
+    /// <summary>Whether this row comes from a plugin command definition.</summary>
+    [JsonPropertyName("isCommand")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsCommand { get; set; }
+
+    /// <summary>MCP server and resource identity without private activation metadata.</summary>
+    [JsonPropertyName("mcpOrigin")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public McpSkillOrigin? McpOrigin { get; set; }
+
+    /// <summary>Original skill name.</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Provider's original name before qualification.</summary>
+    [JsonPropertyName("originalName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalName { get; set; }
+
+    /// <summary>Owning plugin's opaque identity.</summary>
+    [JsonPropertyName("pluginId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginId { get; set; }
+
+    /// <summary>Owning plugin's display name.</summary>
+    [JsonPropertyName("pluginName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginName { get; set; }
+
+    /// <summary>Owning plugin's version.</summary>
+    [JsonPropertyName("pluginVersion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginVersion { get; set; }
+
+    /// <summary>Provider-relative resource directory.</summary>
+    [JsonPropertyName("relativeDir")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RelativeDir { get; set; }
+
+    /// <summary>Provider-relative definition path.</summary>
+    [JsonPropertyName("relativePath")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RelativePath { get; set; }
+
+    /// <summary>Repository boundary for local resource reads.</summary>
+    [JsonPropertyName("repositoryBoundary")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RepositoryBoundary { get; set; }
+
+    /// <summary>Source label as published by the local or remote catalog owner.</summary>
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = string.Empty;
+
+    /// <summary>Whether the user can invoke this skill.</summary>
+    [JsonPropertyName("userInvocable")]
+    public bool UserInvocable { get; set; }
+}
+
+/// <summary>Already published skill records without discovery or catalog refresh.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionSkillsLoadedSnapshotResult
+{
+    /// <summary>Visible local and provider records in their current catalog order, including disabled skills.</summary>
+    [JsonPropertyName("skills")]
+    public IList<SessionLoadedSkillSnapshotEntry> Skills { get => field ??= []; set; }
+}
+
+/// <summary>Identifies the target session.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionSkillsGetLoadedSnapshotRequest
+{
+    /// <summary>Target session identifier.</summary>
+    [JsonPropertyName("sessionId")]
+    public string SessionId { get; set; } = string.Empty;
+}
+
 /// <summary>A complete skill row for session-owned inspection and catalog publication.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 internal sealed class SessionSkillInventoryEntry
@@ -46734,6 +46861,15 @@ internal sealed class CommandsReportQueuedCommandWaitRequest
     /// <summary>True when the wait starts and false when it ends.</summary>
     [JsonPropertyName("waiting")]
     public bool Waiting { get; set; }
+}
+
+/// <summary>Identifies the target session.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionTaskAnalyticsFlushBeforeExitRequest
+{
+    /// <summary>Target session identifier.</summary>
+    [JsonPropertyName("sessionId")]
+    public string SessionId { get; set; } = string.Empty;
 }
 
 /// <summary>Telemetry engagement ID for the session, when available.</summary>
@@ -86902,6 +87038,12 @@ public sealed class SessionRpc
         Interlocked.CompareExchange(ref field, new(_session), null) ??
         field;
 
+    /// <summary>TaskAnalytics APIs.</summary>
+    internal TaskAnalyticsApi TaskAnalytics =>
+        field ??
+        Interlocked.CompareExchange(ref field, new(_session), null) ??
+        field;
+
     /// <summary>Telemetry APIs.</summary>
     public TelemetryApi Telemetry =>
         field ??
@@ -87872,7 +88014,7 @@ public sealed class ModelApi
 
     /// <summary>Gets the session's authoritative model snapshot, including the committed Auto preference and any newer unclaimed Auto preference waiting for a future user turn.</summary>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
-    /// <returns>The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.</returns>
+    /// <returns>The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.</returns>
     public async Task<CurrentModel> GetCurrentAsync(CancellationToken cancellationToken = default)
     {
         _session.ThrowIfDisposed();
@@ -91453,6 +91595,17 @@ public sealed class SkillsApi
         await CopilotClient.InvokeRpcAsync(_session.Rpc, "session.skills.ensureLoaded", [request], cancellationToken);
     }
 
+    /// <summary>Reads already published local and provider skill records without loading skills, reading settings, or publishing events. Returns an empty list before initialization publishes skills and preserves catalog order, visibility, and disabled entries.</summary>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    /// <returns>Already published skill records without discovery or catalog refresh.</returns>
+    internal async Task<SessionSkillsLoadedSnapshotResult> GetLoadedSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        _session.ThrowIfDisposed();
+
+        var request = new SessionSkillsGetLoadedSnapshotRequest { SessionId = _session.SessionId };
+        return await CopilotClient.InvokeRpcAsync<SessionSkillsLoadedSnapshotResult>(_session.Rpc, "session.skills.getLoadedSnapshot", [request], cancellationToken);
+    }
+
     /// <summary>Inspects full local and provider skill records under the selected session's discovery, activation, and managed policy. Preserves effective disabled identities and loader diagnostics without accepting caller paths or settings.</summary>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
     /// <returns>Full inventory under the selected session's discovery and activation policy.</returns>
@@ -91753,7 +91906,7 @@ public sealed class ConnectorsApi
         return await CopilotClient.InvokeRpcAsync<ConnectorStatus>(_session.Rpc, "session.connectors.reconcile", [request], cancellationToken);
     }
 
-    /// <summary>Reconciles the authoritative Connector catalog into the session MCP projection during startup with a bounded deadline and fail-closed cleanup.</summary>
+    /// <summary>Reconciles a fresh authoritative Connector catalog during startup. The shared deadline fails unfinished server starts individually; catalog, admission, and structural failures withdraw the Connector projection.</summary>
     /// <param name="accountId">Opaque account selection ID previously returned by an account discovery API.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
     /// <returns>Authoritative session connector state. Account IDs are opaque routing identifiers and credentials are never included.</returns>
@@ -92449,6 +92602,28 @@ public sealed class CommandsApi
 
         var request = new CommandsReportQueuedCommandWaitRequest { SessionId = _session.SessionId, RequestId = requestId, AccountIdentity = accountIdentity, Requirement = requirement, Waiting = waiting };
         return await CopilotClient.InvokeRpcAsync<CommandsReportQueuedCommandWaitResult>(_session.Rpc, "session.commands.reportQueuedCommandWait", [request], cancellationToken);
+    }
+}
+
+/// <summary>Provides session-scoped TaskAnalytics APIs.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class TaskAnalyticsApi
+{
+    private readonly CopilotSession _session;
+
+    internal TaskAnalyticsApi(CopilotSession session)
+    {
+        _session = session;
+    }
+
+    /// <summary>Judges an offline eval run's final task analytics unit before the host starts its process shutdown, and records how long that held the exit. A no-op unless the process opted in to offline eval capture. Requires the trusted in-process CLI host.</summary>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    internal async Task FlushBeforeExitAsync(CancellationToken cancellationToken = default)
+    {
+        _session.ThrowIfDisposed();
+
+        var request = new SessionTaskAnalyticsFlushBeforeExitRequest { SessionId = _session.SessionId };
+        await CopilotClient.InvokeRpcAsync(_session.Rpc, "session.taskAnalytics.flushBeforeExit", [request], cancellationToken);
     }
 }
 
@@ -97064,6 +97239,7 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(SessionListEntry))]
 [JsonSerializable(typeof(SessionListFilter))]
 [JsonSerializable(typeof(SessionLoadDeferredRepoHooksResult))]
+[JsonSerializable(typeof(SessionLoadedSkillSnapshotEntry))]
 [JsonSerializable(typeof(SessionLspDiagnoseRequest))]
 [JsonSerializable(typeof(SessionLspDiagnoseResult))]
 [JsonSerializable(typeof(SessionLspListResult))]
@@ -97286,12 +97462,15 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(SessionSkillsGetDefinitionsResult))]
 [JsonSerializable(typeof(SessionSkillsGetDiagnosticsRequest))]
 [JsonSerializable(typeof(SessionSkillsGetInvokedRequest))]
+[JsonSerializable(typeof(SessionSkillsGetLoadedSnapshotRequest))]
 [JsonSerializable(typeof(SessionSkillsInspectInventoryRequest))]
 [JsonSerializable(typeof(SessionSkillsInspectInventoryResult))]
 [JsonSerializable(typeof(SessionSkillsListRequest))]
+[JsonSerializable(typeof(SessionSkillsLoadedSnapshotResult))]
 [JsonSerializable(typeof(SessionSkillsReloadRequest))]
 [JsonSerializable(typeof(SessionSkillsSourceGetDiagnosticsRequest))]
 [JsonSerializable(typeof(SessionSuspendRequest))]
+[JsonSerializable(typeof(SessionTaskAnalyticsFlushBeforeExitRequest))]
 [JsonSerializable(typeof(SessionTasksGetCurrentPromotableRequest))]
 [JsonSerializable(typeof(SessionTasksListRequest))]
 [JsonSerializable(typeof(SessionTasksPromoteCurrentToBackgroundRequest))]

@@ -119,6 +119,8 @@ pub mod rpc_methods {
     pub const SESSION_CANVASSOURCE_CLOSE: &str = "session.canvasSource.close";
     /// `session.skillsSource.getDiagnostics`
     pub const SESSION_SKILLSSOURCE_GETDIAGNOSTICS: &str = "session.skillsSource.getDiagnostics";
+    /// `session.taskAnalytics.flushBeforeExit`
+    pub const SESSION_TASKANALYTICS_FLUSHBEFOREEXIT: &str = "session.taskAnalytics.flushBeforeExit";
     /// `session.cafeMetrics.attach`
     pub const SESSION_CAFEMETRICS_ATTACH: &str = "session.cafeMetrics.attach";
     /// `session.cafeMetrics.detach`
@@ -2616,6 +2618,23 @@ pub struct SessionSkillsSourceGetDiagnosticsResult {
 crate::record_serde::wire_record!(SessionSkillsSourceGetDiagnosticsResult {
     errors: "errors",
     warnings: "warnings"
+});
+
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionTaskAnalyticsFlushBeforeExitParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionTaskAnalyticsFlushBeforeExitParams {
+    session_id: "sessionId"
 });
 
 /// Identifies the target session.

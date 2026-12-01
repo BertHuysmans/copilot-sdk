@@ -157,15 +157,6 @@ class MultiClientContext:
         return self._client2
 
 
-@pytest.hookimpl(tryfirst=True, hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    outcome = yield
-    rep = outcome.get_result()
-    if rep.when == "call" and rep.failed:
-        item.session.stash.setdefault("any_test_failed", False)
-        item.session.stash["any_test_failed"] = True
-
-
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def mctx(request):
     """Multi-client test context fixture."""

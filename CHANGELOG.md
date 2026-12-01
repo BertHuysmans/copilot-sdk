@@ -7,6 +7,14 @@ See [GitHub Releases](https://github.com/github/copilot-sdk/releases) for the fu
 
 ## [Unreleased]
 
+### Feature: read-only hint on shell permission requests
+
+In `manual` mode, a shell command the runtime would have run without asking, because the only work still needing approval is read-only, now reaches the permission handler instead of running unasked. The shell permission request and the `commands` prompt request carry `readOnly: true` so the host can apply its own policy, for example approving without a prompt. The full command can still run already-approved commands with side effects. A host that approves shell requests (`kind === "shell"`) marked `readOnly: true` keeps the previous behavior. MCP requests carry their own tool-supplied `readOnly` annotation, so approving every request with `readOnly` set would also approve MCP calls that previously required permission.
+
+**Rust source break:** `PermissionRequestShell` and `PermissionPromptRequestCommands` gain `read_only`. Exhaustive struct literals must add `read_only: None` or use `..Default::default()`, and destructuring patterns must add `..`.
+
+**Go source break:** `rpc.PermissionRequestShell` and `rpc.PermissionPromptRequestCommands` gain `ReadOnly`. Positional literals must switch to keyed literals or add the new field.
+
 ### Feature: explicit external tool exposure
 
 External tool definitions accept an optional `exposure` mode. Set it to `explicit` to hide the tool from the root agent and wildcard custom agents while allowing custom agents that name it.

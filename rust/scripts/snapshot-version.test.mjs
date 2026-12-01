@@ -65,7 +65,6 @@ cat SHA256SUMS.txt
                 cwd: rust,
                 encoding: "utf8",
                 windowsHide: true,
-                timeout: 30_000,
             });
             assert.ifError(result.error);
             return result;

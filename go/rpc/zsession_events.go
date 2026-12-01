@@ -927,6 +927,9 @@ type SessionCompactionCompleteData struct {
 	PreCompactionTokens *int64 `json:"preCompactionTokens,omitempty"`
 	// Reasoning effort level the compaction summarizer request used, if applicable (e.g. "none", "low", "medium", "high", "xhigh", "max")
 	ReasoningEffort *string `json:"reasoningEffort,omitempty"`
+	// Reasoning in the retained tail was generated against the replaced prefix.
+	// Internal: ReasoningPruned is part of the SDK's internal API surface and is not intended for external use.
+	ReasoningPruned *bool `json:"reasoningPruned,omitempty"`
 	// GitHub request tracing ID (x-github-request-id header) for the compaction LLM call
 	RequestID *string `json:"requestId,omitempty"`
 	// Reasoning baseline on the replacement summary, preserved when replay skips the compacted history
@@ -5187,6 +5190,8 @@ type PermissionPromptRequestCommands struct {
 	Intention string `json:"intention"`
 	// Whether managed policy requires a human response and forbids host auto-approval
 	ManagedApprovalRequired *bool `json:"managedApprovalRequired,omitempty"`
+	// True when the runtime would have run the command without asking because the only work still needing approval is read-only: every listed command is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Distinct from the per-command readOnly of a shell permission request.
+	ReadOnly *bool `json:"readOnly,omitempty"`
 	// True when the shell command is requesting sandbox escalation. This is a request, not a grant.
 	RequestSandboxBypass *bool `json:"requestSandboxBypass,omitempty"`
 	// Reason for the sandbox escalation request.
@@ -5718,6 +5723,8 @@ type PermissionRequestShell struct {
 	PossiblePaths []string `json:"possiblePaths"`
 	// URLs that may be accessed by the command
 	PossibleURLs []PermissionRequestShellPossibleURL `json:"possibleUrls"`
+	// True when the runtime would have run the request without asking because the only work still needing approval is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Such a request has canOfferSessionApproval false, and the runtime treats a session, location or permanent approval of it as approve-once. Unlike the per-command readOnly in commands, this is the runtime's verdict for the request.
+	ReadOnly *bool `json:"readOnly,omitempty"`
 	// True when the tool is asking to run this command outside the sandbox, either because the command detaches and cannot be sandboxed at all, or because a sandboxed run looked blocked (host opted in via sandbox.allowBypass). The model cannot ask for this; only the tool raises it. This is a request, not a grant: the command runs unsandboxed only if the user approves this permission request. Hosts should highlight the elevated risk in the approval UI.
 	RequestSandboxBypass *bool `json:"requestSandboxBypass,omitempty"`
 	// What the tool tells the user about the bypass on offer: which policy rule blocked the call, or why it cannot be sandboxed. Only meaningful when requestSandboxBypass is true.

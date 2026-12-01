@@ -206,7 +206,13 @@ func TestStructuredOutputE2E(t *testing.T) {
 
 	t.Run("rejects_invalid_formats_before_admission", func(t *testing.T) {
 		harness.ConfigureForTest(t)
-		ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+		deadline, ok := t.Deadline()
+		if !ok {
+			t.Fatal("schema rejection test requires go test -timeout as a hang backstop")
+		}
+		// Use the test runner's hang backstop, not a budget for serializing two 32 MiB requests.
+		// An explicit deadline also prevents SendAndWait from adding its default timeout.
+		ctx, cancel := context.WithDeadline(t.Context(), deadline)
 		defer cancel()
 		session, err := client.CreateSession(ctx, structuredSessionConfig(harness.ProxyURL))
 		if err != nil {

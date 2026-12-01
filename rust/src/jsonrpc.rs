@@ -1421,6 +1421,16 @@ impl JsonRpcClient {
             return Err(ErrorKind::Protocol(ProtocolErrorKind::MissingContentLength).into());
         };
 
+        // Header reads often buffer the entire notification. Decode in place
+        // unless a typed response may need to take ownership of the frame.
+        if reader.buffer().len() >= length
+            && (length < TYPED_RESPONSE_MIN_BYTES || raw_requests.load(Ordering::Relaxed) == 0)
+            && let Ok(message) = JsonRpcMessage::from_slice(&reader.buffer()[..length])
+        {
+            reader.consume(length);
+            return Ok(Some(IncomingMessage::Message(message)));
+        }
+
         let mut body = Vec::new();
         while body.len() < length {
             let received = body.len();

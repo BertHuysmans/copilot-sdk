@@ -7119,7 +7119,7 @@ type CredentialContextErrorData struct {
 
 // The session's authoritative model snapshot. Auto preference fields are configuration for
 // the virtual `auto` model and do not change the selected model identifier. The context
-// tier reflects `Session.getContextTier()`, restored from the session journal on resume.
+// tier is restored from the session journal on resume.
 // Experimental: CurrentModel is part of an experimental API and may change or be removed.
 type CurrentModel struct {
 	// Auto preference currently claimed by an in-progress activation. Null means the activation
@@ -32656,6 +32656,58 @@ type SessionLoadDeferredRepoHooksResult struct {
 	StartupPrompts []string `json:"startupPrompts"`
 }
 
+// One published skill, including source labels supplied by a remote host.
+// Experimental: SessionLoadedSkillSnapshotEntry is part of an experimental API and may
+// change or be removed.
+// Internal: SessionLoadedSkillSnapshotEntry is an internal SDK API and is not part of the
+// public surface.
+type SessionLoadedSkillSnapshotEntry struct {
+	// Tool names allowed by the skill definition.
+	AllowedTools []string `json:"allowedTools,omitzero"`
+	// Freeform argument hint from the definition.
+	ArgumentHint *string `json:"argumentHint,omitempty"`
+	// Local resource directory, when the skill has one.
+	BaseDir *string `json:"baseDir,omitempty"`
+	// Canonical slash-command identity.
+	CommandName *string `json:"commandName,omitempty"`
+	// Loaded definition body, when available.
+	Content *string `json:"content,omitempty"`
+	// Human-readable skill purpose.
+	Description string `json:"description"`
+	// Whether model invocation is disabled.
+	DisableModelInvocation bool `json:"disableModelInvocation"`
+	// Whether the session enables this skill.
+	Enabled bool `json:"enabled"`
+	// Absolute local definition path, when the skill has one.
+	FilePath *string `json:"filePath,omitempty"`
+	// Invocation identity supplied by the source.
+	InvocationName *string `json:"invocationName,omitempty"`
+	// Whether this row comes from a plugin command definition.
+	IsCommand *bool `json:"isCommand,omitempty"`
+	// MCP server and resource identity without private activation metadata.
+	MCPOrigin *MCPSkillOrigin `json:"mcpOrigin,omitempty"`
+	// Original skill name.
+	Name string `json:"name"`
+	// Provider's original name before qualification.
+	OriginalName *string `json:"originalName,omitempty"`
+	// Owning plugin's opaque identity.
+	PluginID *string `json:"pluginId,omitempty"`
+	// Owning plugin's display name.
+	PluginName *string `json:"pluginName,omitempty"`
+	// Owning plugin's version.
+	PluginVersion *string `json:"pluginVersion,omitempty"`
+	// Provider-relative resource directory.
+	RelativeDir *string `json:"relativeDir,omitempty"`
+	// Provider-relative definition path.
+	RelativePath *string `json:"relativePath,omitempty"`
+	// Repository boundary for local resource reads.
+	RepositoryBoundary *string `json:"repositoryBoundary,omitempty"`
+	// Source label as published by the local or remote catalog owner.
+	Source string `json:"source"`
+	// Whether the user can invoke this skill.
+	UserInvocable bool `json:"userInvocable"`
+}
+
 // A server selected for a startup probe.
 // Experimental: SessionLspDiagnoseRequest is part of an experimental API and may change or
 // be removed.
@@ -36025,6 +36077,19 @@ type SessionSkillsInspectInventoryResult struct {
 	Warnings []string `json:"warnings"`
 }
 
+// Already published skill records without discovery or catalog refresh.
+// Experimental: SessionSkillsLoadedSnapshotResult is part of an experimental API and may
+// change or be removed.
+// Internal: SessionSkillsLoadedSnapshotResult is an internal SDK API and is not part of the
+// public surface.
+type SessionSkillsLoadedSnapshotResult struct {
+	// Visible local and provider records in their current catalog order, including disabled
+	// skills.
+	// Internal: Skills is part of the SDK's internal API surface and is not intended for
+	// external use.
+	Skills []SessionLoadedSkillSnapshotEntry `json:"skills"`
+}
+
 // Reads skill diagnostics through the original authenticated local attachment.
 // Experimental: SessionSkillsSourceGetDiagnosticsRequest is part of an experimental API and
 // may change or be removed.
@@ -36367,6 +36432,11 @@ type SessionsValidateNameRequest struct {
 type SessionsValidateNameResult struct {
 	// Validation error; absent when the name is valid.
 	Error *string `json:"error,omitempty"`
+}
+
+// Experimental: SessionTaskAnalyticsFlushBeforeExitResult is part of an experimental API
+// and may change or be removed.
+type SessionTaskAnalyticsFlushBeforeExitResult struct {
 }
 
 // Telemetry engagement ID for the session, when available.
@@ -68678,8 +68748,7 @@ type ModelAPI sessionAPI
 //
 // Returns: The session's authoritative model snapshot. Auto preference fields are
 // configuration for the virtual `auto` model and do not change the selected model
-// identifier. The context tier reflects `Session.getContextTier()`, restored from the
-// session journal on resume.
+// identifier. The context tier is restored from the session journal on resume.
 func (a *ModelAPI) GetCurrent(ctx context.Context) (*CurrentModel, error) {
 	req := map[string]any{"sessionId": a.sessionID}
 	raw, err := a.client.Request(ctx, "session.model.getCurrent", req)
@@ -74491,8 +74560,9 @@ func (a *InternalCommandsAPI) ReportQueuedCommandWait(ctx context.Context, param
 // removed.
 type InternalConnectorsAPI internalSessionAPI
 
-// ReconcileForStartup reconciles the authoritative Connector catalog into the session MCP
-// projection during startup with a bounded deadline and fail-closed cleanup.
+// ReconcileForStartup reconciles a fresh authoritative Connector catalog during startup.
+// The shared deadline fails unfinished server starts individually; catalog, admission, and
+// structural failures withdraw the Connector projection.
 //
 // RPC method: session.connectors.reconcileForStartup.
 //
@@ -77044,6 +77114,29 @@ func (a *InternalSettingsAPI) Snapshot(ctx context.Context) (*SessionSettingsSna
 // Experimental: InternalSkillsAPI contains experimental APIs that may change or be removed.
 type InternalSkillsAPI internalSessionAPI
 
+// GetLoadedSnapshot reads already published local and provider skill records without
+// loading skills, reading settings, or publishing events. Returns an empty list before
+// initialization publishes skills and preserves catalog order, visibility, and disabled
+// entries.
+//
+// RPC method: session.skills.getLoadedSnapshot.
+//
+// Returns: Already published skill records without discovery or catalog refresh.
+// Internal: GetLoadedSnapshot is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalSkillsAPI) GetLoadedSnapshot(ctx context.Context) (*SessionSkillsLoadedSnapshotResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.skills.getLoadedSnapshot", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionSkillsLoadedSnapshotResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // InspectInventory inspects full local and provider skill records under the selected
 // session's discovery, activation, and managed policy. Preserves effective disabled
 // identities and loader diagnostics without accepting caller paths or settings.
@@ -77157,6 +77250,30 @@ func (a *InternalSkillsSourceAPI) GetDiagnostics(ctx context.Context, params *Se
 		return nil, err
 	}
 	var result SkillsLoadDiagnostics
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// Experimental: InternalTaskAnalyticsAPI contains experimental APIs that may change or be
+// removed.
+type InternalTaskAnalyticsAPI internalSessionAPI
+
+// FlushBeforeExit judges an offline eval run's final task analytics unit before the host
+// starts its process shutdown, and records how long that held the exit. A no-op unless the
+// process opted in to offline eval capture. Requires the trusted in-process CLI host.
+//
+// RPC method: session.taskAnalytics.flushBeforeExit.
+// Internal: FlushBeforeExit is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalTaskAnalyticsAPI) FlushBeforeExit(ctx context.Context) (*SessionTaskAnalyticsFlushBeforeExitResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.taskAnalytics.flushBeforeExit", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionTaskAnalyticsFlushBeforeExitResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
@@ -77421,37 +77538,38 @@ type InternalSessionRPC struct {
 	// Reuse a single struct instead of allocating one for each service on the heap.
 	common internalSessionAPI
 
-	Agent        *InternalAgentAPI
-	Autopilot    *InternalAutopilotAPI
-	CafeMetrics  *InternalCafeMetricsAPI
-	Canvas       *InternalCanvasAPI
-	CanvasSource *InternalCanvasSourceAPI
-	Commands     *InternalCommandsAPI
-	Connectors   *InternalConnectorsAPI
-	Diagnostics  *InternalDiagnosticsAPI
-	EventLog     *InternalEventLogAPI
-	Extensions   *InternalExtensionsAPI
-	GitHub       *InternalGitHubAPI
-	GitHubAuth   *InternalGitHubAuthAPI
-	Host         *InternalHostAPI
-	MCP          *InternalMCPAPI
-	MCPSource    *InternalMCPSourceAPI
-	Model        *InternalModelAPI
-	Name         *InternalNameAPI
-	Permissions  *InternalPermissionsAPI
-	Persistence  *InternalPersistenceAPI
-	Plugins      *InternalPluginsAPI
-	Queue        *InternalQueueAPI
-	Remote       *InternalRemoteAPI
-	Research     *InternalResearchAPI
-	Sandbox      *InternalSandboxAPI
-	Schedule     *InternalScheduleAPI
-	Settings     *InternalSettingsAPI
-	Skills       *InternalSkillsAPI
-	SkillsSource *InternalSkillsSourceAPI
-	UI           *InternalUIAPI
-	Usage        *InternalUsageAPI
-	Workflow     *InternalWorkflowAPI
+	Agent         *InternalAgentAPI
+	Autopilot     *InternalAutopilotAPI
+	CafeMetrics   *InternalCafeMetricsAPI
+	Canvas        *InternalCanvasAPI
+	CanvasSource  *InternalCanvasSourceAPI
+	Commands      *InternalCommandsAPI
+	Connectors    *InternalConnectorsAPI
+	Diagnostics   *InternalDiagnosticsAPI
+	EventLog      *InternalEventLogAPI
+	Extensions    *InternalExtensionsAPI
+	GitHub        *InternalGitHubAPI
+	GitHubAuth    *InternalGitHubAuthAPI
+	Host          *InternalHostAPI
+	MCP           *InternalMCPAPI
+	MCPSource     *InternalMCPSourceAPI
+	Model         *InternalModelAPI
+	Name          *InternalNameAPI
+	Permissions   *InternalPermissionsAPI
+	Persistence   *InternalPersistenceAPI
+	Plugins       *InternalPluginsAPI
+	Queue         *InternalQueueAPI
+	Remote        *InternalRemoteAPI
+	Research      *InternalResearchAPI
+	Sandbox       *InternalSandboxAPI
+	Schedule      *InternalScheduleAPI
+	Settings      *InternalSettingsAPI
+	Skills        *InternalSkillsAPI
+	SkillsSource  *InternalSkillsSourceAPI
+	TaskAnalytics *InternalTaskAnalyticsAPI
+	UI            *InternalUIAPI
+	Usage         *InternalUsageAPI
+	Workflow      *InternalWorkflowAPI
 }
 
 // ReleaseView releases one view retention from the original connection and session
@@ -77654,6 +77772,7 @@ func NewInternalSessionRPC(client *jsonrpc2.Client, sessionID string) *InternalS
 	r.Settings = (*InternalSettingsAPI)(&r.common)
 	r.Skills = (*InternalSkillsAPI)(&r.common)
 	r.SkillsSource = (*InternalSkillsSourceAPI)(&r.common)
+	r.TaskAnalytics = (*InternalTaskAnalyticsAPI)(&r.common)
 	r.UI = (*InternalUIAPI)(&r.common)
 	r.Usage = (*InternalUsageAPI)(&r.common)
 	r.Workflow = (*InternalWorkflowAPI)(&r.common)

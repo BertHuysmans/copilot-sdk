@@ -1642,6 +1642,8 @@ pub mod rpc_methods {
     pub const SESSION_SKILLS_GETDIAGNOSTICS: &str = "session.skills.getDiagnostics";
     /// `session.skills.ensureLoaded`
     pub const SESSION_SKILLS_ENSURELOADED: &str = "session.skills.ensureLoaded";
+    /// `session.skills.getLoadedSnapshot`
+    pub(crate) const SESSION_SKILLS_GETLOADEDSNAPSHOT: &str = "session.skills.getLoadedSnapshot";
     /// `session.skills.inspectInventory`
     pub(crate) const SESSION_SKILLS_INSPECTINVENTORY: &str = "session.skills.inspectInventory";
     /// `session.skills.resources.install`
@@ -1777,6 +1779,9 @@ pub mod rpc_methods {
     /// `session.commands.reportQueuedCommandWait`
     pub(crate) const SESSION_COMMANDS_REPORTQUEUEDCOMMANDWAIT: &str =
         "session.commands.reportQueuedCommandWait";
+    /// `session.taskAnalytics.flushBeforeExit`
+    pub(crate) const SESSION_TASKANALYTICS_FLUSHBEFOREEXIT: &str =
+        "session.taskAnalytics.flushBeforeExit";
     /// `session.telemetry.getEngagementId`
     pub const SESSION_TELEMETRY_GETENGAGEMENTID: &str = "session.telemetry.getEngagementId";
     /// `session.telemetry.reload`
@@ -2653,11 +2658,12 @@ pub use api_domain_session::{
     SessionSizes, SessionSkillsEnsureLoadedParams, SessionSkillsGetDefinitionsParams,
     SessionSkillsGetDefinitionsResult, SessionSkillsGetDiagnosticsParams,
     SessionSkillsGetDiagnosticsResult, SessionSkillsGetInvokedParams,
-    SessionSkillsGetInvokedResult, SessionSkillsInspectInventoryParams, SessionSkillsListParams,
-    SessionSkillsListResult, SessionSkillsReloadParams, SessionSkillsReloadResult,
-    SessionSkillsResourcesInstallResult, SessionSkillsResourcesRemoveResult,
-    SessionSkillsSourceGetDiagnosticsParams, SessionSkillsSourceGetDiagnosticsResult,
-    SessionSource, SessionSuspendParams, SessionTasksCancelResult,
+    SessionSkillsGetInvokedResult, SessionSkillsGetLoadedSnapshotParams,
+    SessionSkillsInspectInventoryParams, SessionSkillsListParams, SessionSkillsListResult,
+    SessionSkillsReloadParams, SessionSkillsReloadResult, SessionSkillsResourcesInstallResult,
+    SessionSkillsResourcesRemoveResult, SessionSkillsSourceGetDiagnosticsParams,
+    SessionSkillsSourceGetDiagnosticsResult, SessionSource, SessionSuspendParams,
+    SessionTaskAnalyticsFlushBeforeExitParams, SessionTasksCancelResult,
     SessionTasksGetCurrentPromotableParams, SessionTasksGetCurrentPromotableResult,
     SessionTasksGetProgressResult, SessionTasksListParams, SessionTasksListResult,
     SessionTasksPromoteCurrentToBackgroundParams, SessionTasksPromoteCurrentToBackgroundResult,
@@ -2795,17 +2801,18 @@ pub(crate) use api_domain_session::{
     SessionFeatureFlagConfiguration, SessionFeatureFlagsMode,
     SessionGitHubAuthGetCurrentAuthInfoResult, SessionGitHubAuthRefreshCopilotUserResult,
     SessionGitHubAuthResolveCurrentAuthInfoResult, SessionGitHubAuthResolveCurrentStateResult,
-    SessionGitHubCreateSecretGistResult, SessionMcpInspectConfigurationRequest,
-    SessionMcpInspectConfigurationResult, SessionMcpOauthAuthenticateParams,
-    SessionMcpOauthAuthenticateResult, SessionMcpOauthCancelFlowParams,
-    SessionMcpOauthDisposeStoreParams, SessionMcpOauthHasValidTokensParams,
-    SessionMcpOauthPrepareFlowParams, SessionMcpOauthSaveStaticClientSecretParams,
-    SessionMcpOauthStoreKeyParams, SessionMcpOauthTestConnectionParams,
-    SessionMcpOauthTryRefreshTokensParams, SessionMcpSourceIdeClientParams,
-    SessionModelClearStartupSeedParams, SessionModelClearStartupSeedResult,
-    SessionModelGenerateBranchSlugParams, SessionModelGenerateBranchSlugResult,
-    SessionModelRefinePromptParams, SessionModelRefinePromptResult, SessionNameGenerateParams,
-    SessionNameGenerateResult, SessionPersistenceBarrierRequest, SessionPersistenceBarrierResult,
+    SessionGitHubCreateSecretGistResult, SessionLoadedSkillSnapshotEntry,
+    SessionMcpInspectConfigurationRequest, SessionMcpInspectConfigurationResult,
+    SessionMcpOauthAuthenticateParams, SessionMcpOauthAuthenticateResult,
+    SessionMcpOauthCancelFlowParams, SessionMcpOauthDisposeStoreParams,
+    SessionMcpOauthHasValidTokensParams, SessionMcpOauthPrepareFlowParams,
+    SessionMcpOauthSaveStaticClientSecretParams, SessionMcpOauthStoreKeyParams,
+    SessionMcpOauthTestConnectionParams, SessionMcpOauthTryRefreshTokensParams,
+    SessionMcpSourceIdeClientParams, SessionModelClearStartupSeedParams,
+    SessionModelClearStartupSeedResult, SessionModelGenerateBranchSlugParams,
+    SessionModelGenerateBranchSlugResult, SessionModelRefinePromptParams,
+    SessionModelRefinePromptResult, SessionNameGenerateParams, SessionNameGenerateResult,
+    SessionPersistenceBarrierRequest, SessionPersistenceBarrierResult,
     SessionPersistenceFlushParams, SessionPersistenceFlushRequest,
     SessionPluginInspectExtensionContributionsRequest,
     SessionPluginInspectExtensionContributionsResult, SessionPluginInventoryResult,
@@ -2814,7 +2821,8 @@ pub(crate) use api_domain_session::{
     SessionRemoteWaitForStartResult, SessionRepositoryDisabledNamesRequest,
     SessionSandboxInvokeOwnedParams, SessionSandboxInvokeOwnedResult, SessionSkillInventoryEntry,
     SessionSkillResourceInstallRequest, SessionSkillResourceRemoveRequest,
-    SessionSkillsInspectInventoryResult, SessionUsageSetCodeChangesParams,
+    SessionSkillsGetLoadedSnapshotResult, SessionSkillsInspectInventoryResult,
+    SessionSkillsLoadedSnapshotResult, SessionUsageSetCodeChangesParams,
     SessionsListRemotePageRequest, SessionsListRemotePageResult,
 };
 

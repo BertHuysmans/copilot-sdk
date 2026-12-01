@@ -6106,6 +6106,12 @@ export interface CompactionCompleteData {
    */
   reasoningEffort?: string;
   /**
+   * Reasoning in the retained tail was generated against the replaced prefix.
+   *
+   * @internal
+   */
+  reasoningPruned?: boolean;
+  /**
    * GitHub request tracing ID (x-github-request-id header) for the compaction LLM call
    */
   requestId?: string;
@@ -13363,6 +13369,10 @@ export interface PermissionRequestShell {
    */
   possibleUrls: PermissionRequestShellPossibleUrl[];
   /**
+   * True when the runtime would have run the request without asking because the only work still needing approval is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Such a request has canOfferSessionApproval false, and the runtime treats a session, location or permanent approval of it as approve-once. Unlike the per-command readOnly in commands, this is the runtime's verdict for the request.
+   */
+  readOnly?: boolean;
+  /**
    * True when the tool is asking to run this command outside the sandbox, either because the command detaches and cannot be sandboxed at all, or because a sandboxed run looked blocked (host opted in via sandbox.allowBypass). The model cannot ask for this; only the tool raises it. This is a request, not a grant: the command runs unsandboxed only if the user approves this permission request. Hosts should highlight the elevated risk in the approval UI.
    */
   requestSandboxBypass?: boolean;
@@ -14124,6 +14134,10 @@ export interface PermissionPromptRequestCommands {
    * Whether managed policy requires a human response and forbids host auto-approval
    */
   managedApprovalRequired?: boolean;
+  /**
+   * True when the runtime would have run the command without asking because the only work still needing approval is read-only: every listed command is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Distinct from the per-command readOnly of a shell permission request.
+   */
+  readOnly?: boolean;
   /**
    * True when the shell command is requesting sandbox escalation. This is a request, not a grant.
    */

@@ -3161,6 +3161,10 @@ pub struct SessionCompactionCompleteData {
     /// Reasoning effort level the compaction summarizer request used, if applicable (e.g. "none", "low", "medium", "high", "xhigh", "max")
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
+    /// Reasoning in the retained tail was generated against the replaced prefix.
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reasoning_pruned: Option<bool>,
     /// GitHub request tracing ID (x-github-request-id header) for the compaction LLM call
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<RequestId>,
@@ -6860,6 +6864,9 @@ pub struct PermissionRequestShell {
     pub possible_paths: Vec<String>,
     /// URLs that may be accessed by the command
     pub possible_urls: Vec<PermissionRequestShellPossibleUrl>,
+    /// True when the runtime would have run the request without asking because the only work still needing approval is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Such a request has canOfferSessionApproval false, and the runtime treats a session, location or permanent approval of it as approve-once. Unlike the per-command readOnly in commands, this is the runtime's verdict for the request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
     /// True when the tool is asking to run this command outside the sandbox, either because the command detaches and cannot be sandboxed at all, or because a sandboxed run looked blocked (host opted in via sandbox.allowBypass). The model cannot ask for this; only the tool raises it. This is a request, not a grant: the command runs unsandboxed only if the user approves this permission request. Hosts should highlight the elevated risk in the approval UI.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_sandbox_bypass: Option<bool>,
@@ -7323,6 +7330,8 @@ pub struct PermissionPromptRequestCommands {
     pub kind: PermissionPromptRequestCommandsKind,
     /// Whether managed policy requires a human response and forbids host auto-approval
     pub managed_approval_required: Option<bool>,
+    /// True when the runtime would have run the command without asking because the only work still needing approval is read-only: every listed command is read-only. The full command can also do things existing approvals already cover, such as running an approved command, which may have side effects, so this does not mean the whole command is side-effect-free. The runtime asks the permission handler instead so the host can apply its own policy, for example approving without a prompt. Distinct from the per-command readOnly of a shell permission request.
+    pub read_only: Option<bool>,
     /// True when the shell command is requesting sandbox escalation. This is a request, not a grant.
     pub request_sandbox_bypass: Option<bool>,
     /// Reason for the sandbox escalation request.
@@ -7343,7 +7352,7 @@ pub struct PermissionPromptRequestCommands {
     /// Optional warning message about risks of running this command
     pub warning: Option<String>,
 }
-crate::record_serde::wire_record!(PermissionPromptRequestCommands { assisted_approval: "assistedApproval" if is_none, can_offer_session_approval: "canOfferSessionApproval", command_identifiers: "commandIdentifiers", full_command_text: "fullCommandText", intention: "intention", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, request_sandbox_bypass: "requestSandboxBypass" if is_none, request_sandbox_bypass_reason: "requestSandboxBypassReason" if is_none, request_sandbox_permissive: "requestSandboxPermissive" if is_none, sandbox_path_grant: "sandboxPathGrant" if is_none, tool_call_id: "toolCallId" if is_none, warning: "warning" if is_none });
+crate::record_serde::wire_record!(PermissionPromptRequestCommands { assisted_approval: "assistedApproval" if is_none, can_offer_session_approval: "canOfferSessionApproval", command_identifiers: "commandIdentifiers", full_command_text: "fullCommandText", intention: "intention", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, read_only: "readOnly" if is_none, request_sandbox_bypass: "requestSandboxBypass" if is_none, request_sandbox_bypass_reason: "requestSandboxBypassReason" if is_none, request_sandbox_permissive: "requestSandboxPermissive" if is_none, sandbox_path_grant: "sandboxPathGrant" if is_none, tool_call_id: "toolCallId" if is_none, warning: "warning" if is_none });
 
 /// File write permission prompt
 #[derive(Debug, Clone, Default)]

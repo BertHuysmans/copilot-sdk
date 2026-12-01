@@ -8747,6 +8747,7 @@ class PermissionPromptRequestCommands:
     # Experimental: this field is part of an experimental API and may change or be removed.
     assisted_approval: PermissionAssistedApproval | None = None
     managed_approval_required: bool | None = None
+    read_only: bool | None = field(default=None, kw_only=True)
     request_sandbox_bypass: bool | None = None
     request_sandbox_bypass_reason: str | None = None
     request_sandbox_permissive: bool | None = None
@@ -8764,6 +8765,7 @@ class PermissionPromptRequestCommands:
         intention = from_str(obj.get("intention"))
         assisted_approval = from_union([from_none, PermissionAssistedApproval.from_dict], obj.get("assistedApproval"))
         managed_approval_required = from_union([from_none, from_bool], obj.get("managedApprovalRequired"))
+        read_only = from_union([from_none, from_bool], obj.get("readOnly"))
         request_sandbox_bypass = from_union([from_none, from_bool], obj.get("requestSandboxBypass"))
         request_sandbox_bypass_reason = from_union([from_none, from_str], obj.get("requestSandboxBypassReason"))
         request_sandbox_permissive = from_union([from_none, from_bool], obj.get("requestSandboxPermissive"))
@@ -8777,6 +8779,7 @@ class PermissionPromptRequestCommands:
             intention=intention,
             assisted_approval=assisted_approval,
             managed_approval_required=managed_approval_required,
+            read_only=read_only,
             request_sandbox_bypass=request_sandbox_bypass,
             request_sandbox_bypass_reason=request_sandbox_bypass_reason,
             request_sandbox_permissive=request_sandbox_permissive,
@@ -8796,6 +8799,8 @@ class PermissionPromptRequestCommands:
             result["assistedApproval"] = from_union([from_none, lambda x: to_class(PermissionAssistedApproval, x)], self.assisted_approval)
         if self.managed_approval_required is not None:
             result["managedApprovalRequired"] = from_union([from_none, from_bool], self.managed_approval_required)
+        if self.read_only is not None:
+            result["readOnly"] = from_union([from_none, from_bool], self.read_only)
         if self.request_sandbox_bypass is not None:
             result["requestSandboxBypass"] = from_union([from_none, from_bool], self.request_sandbox_bypass)
         if self.request_sandbox_bypass_reason is not None:
@@ -9934,6 +9939,7 @@ class PermissionRequestShell:
     possible_urls: list[PermissionRequestShellPossibleUrl]
     command_segments: list[PermissionRequestShellCommandSegment] | None = None
     managed_approval_required: bool | None = None
+    read_only: bool | None = field(default=None, kw_only=True)
     request_sandbox_bypass: bool | None = None
     request_sandbox_bypass_reason: str | None = None
     request_sandbox_permissive: bool | None = None
@@ -9958,6 +9964,7 @@ class PermissionRequestShell:
         possible_urls = from_list(PermissionRequestShellPossibleUrl.from_dict, obj.get("possibleUrls"))
         command_segments = from_union([from_none, lambda x: from_list(PermissionRequestShellCommandSegment.from_dict, x)], obj.get("commandSegments"))
         managed_approval_required = from_union([from_none, from_bool], obj.get("managedApprovalRequired"))
+        read_only = from_union([from_none, from_bool], obj.get("readOnly"))
         request_sandbox_bypass = from_union([from_none, from_bool], obj.get("requestSandboxBypass"))
         request_sandbox_bypass_reason = from_union([from_none, from_str], obj.get("requestSandboxBypassReason"))
         request_sandbox_permissive = from_union([from_none, from_bool], obj.get("requestSandboxPermissive"))
@@ -9976,6 +9983,7 @@ class PermissionRequestShell:
             possible_urls=possible_urls,
             command_segments=command_segments,
             managed_approval_required=managed_approval_required,
+            read_only=read_only,
             request_sandbox_bypass=request_sandbox_bypass,
             request_sandbox_bypass_reason=request_sandbox_bypass_reason,
             request_sandbox_permissive=request_sandbox_permissive,
@@ -10000,6 +10008,8 @@ class PermissionRequestShell:
             result["commandSegments"] = from_union([from_none, lambda x: from_list(lambda x: to_class(PermissionRequestShellCommandSegment, x), x)], self.command_segments)
         if self.managed_approval_required is not None:
             result["managedApprovalRequired"] = from_union([from_none, from_bool], self.managed_approval_required)
+        if self.read_only is not None:
+            result["readOnly"] = from_union([from_none, from_bool], self.read_only)
         if self.request_sandbox_bypass is not None:
             result["requestSandboxBypass"] = from_union([from_none, from_bool], self.request_sandbox_bypass)
         if self.request_sandbox_bypass_reason is not None:
@@ -11370,6 +11380,8 @@ class SessionCompactionCompleteData:
     pre_compaction_messages_length: int | None = None
     pre_compaction_tokens: int | None = None
     reasoning_effort: str | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _reasoning_pruned: bool | None = field(default=None, kw_only=True)
     request_id: str | None = None
     responses_reasoning: ResponsesReasoning | None = None
     service_request_id: str | None = None
@@ -11414,6 +11426,7 @@ class SessionCompactionCompleteData:
         pre_compaction_messages_length = from_union([from_none, from_int], obj.get("preCompactionMessagesLength"))
         pre_compaction_tokens = from_union([from_none, from_int], obj.get("preCompactionTokens"))
         reasoning_effort = from_union([from_none, from_str], obj.get("reasoningEffort"))
+        _reasoning_pruned = from_union([from_none, from_bool], obj.get("reasoningPruned"))
         request_id = from_union([from_none, from_str], obj.get("requestId"))
         responses_reasoning = from_union([from_none, ResponsesReasoning.from_dict], obj.get("responsesReasoning"))
         service_request_id = from_union([from_none, from_str], obj.get("serviceRequestId"))
@@ -11454,6 +11467,7 @@ class SessionCompactionCompleteData:
             pre_compaction_messages_length=pre_compaction_messages_length,
             pre_compaction_tokens=pre_compaction_tokens,
             reasoning_effort=reasoning_effort,
+            _reasoning_pruned=_reasoning_pruned,
             request_id=request_id,
             responses_reasoning=responses_reasoning,
             service_request_id=service_request_id,
@@ -11521,6 +11535,8 @@ class SessionCompactionCompleteData:
             result["preCompactionTokens"] = from_union([from_none, to_int], self.pre_compaction_tokens)
         if self.reasoning_effort is not None:
             result["reasoningEffort"] = from_union([from_none, from_str], self.reasoning_effort)
+        if self._reasoning_pruned is not None:
+            result["reasoningPruned"] = from_union([from_none, from_bool], self._reasoning_pruned)
         if self.request_id is not None:
             result["requestId"] = from_union([from_none, from_str], self.request_id)
         if self.responses_reasoning is not None:

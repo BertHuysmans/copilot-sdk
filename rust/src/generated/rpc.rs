@@ -686,6 +686,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
     ),
     ("session.skills.ensureLoaded", &["skills", "ensureLoaded"]),
     (
+        "session.skills.getLoadedSnapshot",
+        &["skills", "getLoadedSnapshot"],
+    ),
+    (
         "session.skills.inspectInventory",
         &["skills", "inspectInventory"],
     ),
@@ -839,6 +843,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
     (
         "session.commands.reportQueuedCommandWait",
         &["commands", "reportQueuedCommandWait"],
+    ),
+    (
+        "session.taskAnalytics.flushBeforeExit",
+        &["taskAnalytics", "flushBeforeExit"],
     ),
     (
         "session.telemetry.getEngagementId",
@@ -17734,6 +17742,13 @@ impl<'a> SessionRpc<'a> {
         }
     }
 
+    /// `session.taskAnalytics.*` sub-namespace.
+    pub(crate) fn task_analytics(&self) -> SessionRpcTaskAnalytics<'a> {
+        SessionRpcTaskAnalytics {
+            session: self.session,
+        }
+    }
+
     /// `session.tasks.*` sub-namespace.
     pub fn tasks(&self) -> SessionRpcTasks<'a> {
         SessionRpcTasks {
@@ -19943,7 +19958,7 @@ impl<'a> SessionRpcConnectors<'a> {
             .await
     }
 
-    /// Reconciles the authoritative Connector catalog into the session MCP projection during startup with a bounded deadline and fail-closed cleanup.
+    /// Reconciles a fresh authoritative Connector catalog during startup. The shared deadline fails unfinished server starts individually; catalog, admission, and structural failures withdraw the Connector projection.
     ///
     /// Wire method: `session.connectors.reconcileForStartup`.
     ///
@@ -24855,7 +24870,7 @@ impl<'a> SessionRpcModel<'a> {
     ///
     /// # Returns
     ///
-    /// The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.
+    /// The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.
     ///
     /// <div class="warning">
     ///
@@ -29851,6 +29866,34 @@ impl<'a> SessionRpcSkills<'a> {
         Ok(())
     }
 
+    /// Reads already published local and provider skill records without loading skills, reading settings, or publishing events. Returns an empty list before initialization publishes skills and preserves catalog order, visibility, and disabled entries.
+    ///
+    /// Wire method: `session.skills.getLoadedSnapshot`.
+    ///
+    /// # Returns
+    ///
+    /// Already published skill records without discovery or catalog refresh.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn get_loaded_snapshot(
+        &self,
+    ) -> Result<SessionSkillsLoadedSnapshotResult, Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_SKILLS_GETLOADEDSNAPSHOT,
+                Some(wire_params),
+            )
+            .await
+    }
+
     /// Inspects full local and provider skill records under the selected session's discovery, activation, and managed policy. Preserves effective disabled identities and loader diagnostics without accepting caller paths or settings.
     ///
     /// Wire method: `session.skills.inspectInventory`.
@@ -29995,6 +30038,38 @@ impl<'a> SessionRpcSkillsSource<'a> {
                 Some(wire_params),
             )
             .await
+    }
+}
+
+/// `session.taskAnalytics.*` RPCs.
+#[derive(Clone, Copy)]
+pub(crate) struct SessionRpcTaskAnalytics<'a> {
+    pub(crate) session: &'a Session,
+}
+
+impl<'a> SessionRpcTaskAnalytics<'a> {
+    /// Judges an offline eval run's final task analytics unit before the host starts its process shutdown, and records how long that held the exit. A no-op unless the process opted in to offline eval capture. Requires the trusted in-process CLI host.
+    ///
+    /// Wire method: `session.taskAnalytics.flushBeforeExit`.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn flush_before_exit(&self) -> Result<(), Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        let _: serde::de::IgnoredAny = self
+            .session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_TASKANALYTICS_FLUSHBEFOREEXIT,
+                Some(wire_params),
+            )
+            .await?;
+        Ok(())
     }
 }
 

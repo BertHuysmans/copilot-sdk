@@ -1066,6 +1066,13 @@ impl<'a> ClientRpcSession<'a> {
             client: self.client,
         }
     }
+
+    /// `session.taskAnalytics.*` sub-namespace.
+    pub fn task_analytics(&self) -> ClientRpcSessionTaskAnalytics<'a> {
+        ClientRpcSessionTaskAnalytics {
+            client: self.client,
+        }
+    }
 }
 
 /// `session.cafeMetrics.*` RPCs.
@@ -1834,6 +1841,44 @@ impl<'a> ClientRpcSessionSkillsSource<'a> {
                 Some(wire_params),
             )
             .await
+    }
+}
+
+/// `session.taskAnalytics.*` RPCs.
+#[derive(Clone, Copy)]
+pub struct ClientRpcSessionTaskAnalytics<'a> {
+    pub(crate) client: &'a Client,
+}
+
+impl<'a> ClientRpcSessionTaskAnalytics<'a> {
+    /// Judges an offline eval run's final task analytics unit before the host starts its process shutdown, and records how long that held the exit. A no-op unless the process opted in to offline eval capture. Requires the trusted in-process CLI host.
+    ///
+    /// Wire method: `session.taskAnalytics.flushBeforeExit`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Identifies the target session.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn flush_before_exit(
+        &self,
+        params: SessionTaskAnalyticsFlushBeforeExitParams,
+    ) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(
+                rpc_methods::SESSION_TASKANALYTICS_FLUSHBEFOREEXIT,
+                Some(wire_params),
+            )
+            .await?;
+        Ok(())
     }
 }
 

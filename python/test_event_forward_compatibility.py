@@ -40,6 +40,7 @@ from copilot.session_events import (
     SandboxOutcome,
     SandboxPlatform,
     SessionAutoTierSwitchFailedData,
+    SessionCompactionCompleteData,
     SessionEvent,
     SessionEventType,
     SessionManagedSettingsResolvedData,
@@ -129,6 +130,15 @@ class TestEventForwardCompatibility:
         )
         assert checkpoint._model_cache_state is model_cache
         assert checkpoint.to_dict()["agentInvocationCounts"] == {"explore": 2}
+
+    def test_compaction_pruning_preserves_positional_constructor(self):
+        fields = SessionCompactionCompleteData.__match_args__
+        assert "_reasoning_pruned" not in fields
+        args = [True] + [None] * (len(fields) - 1)
+        args[fields.index("request_id")] = "request-id"
+        compacted = SessionCompactionCompleteData(*args, _reasoning_pruned=True)
+        assert compacted.request_id == "request-id"
+        assert compacted.to_dict()["reasoningPruned"] is True
 
     @pytest.mark.parametrize(
         "selection",

@@ -4628,6 +4628,63 @@ pub struct SessionLoadDeferredRepoHooksResult {
 }
 crate::record_serde::wire_record!(SessionLoadDeferredRepoHooksResult { hook_count: "hookCount", source_workspace: "sourceWorkspace" if is_none, startup_prompts: "startupPrompts" });
 
+/// One published skill, including source labels supplied by a remote host.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SessionLoadedSkillSnapshotEntry {
+    /// Tool names allowed by the skill definition.
+    pub allowed_tools: Option<Vec<String>>,
+    /// Freeform argument hint from the definition.
+    pub argument_hint: Option<String>,
+    /// Local resource directory, when the skill has one.
+    pub base_dir: Option<String>,
+    /// Canonical slash-command identity.
+    pub command_name: Option<String>,
+    /// Loaded definition body, when available.
+    pub content: Option<String>,
+    /// Human-readable skill purpose.
+    pub description: String,
+    /// Whether model invocation is disabled.
+    pub disable_model_invocation: bool,
+    /// Whether the session enables this skill.
+    pub enabled: bool,
+    /// Absolute local definition path, when the skill has one.
+    pub file_path: Option<String>,
+    /// Invocation identity supplied by the source.
+    pub invocation_name: Option<String>,
+    /// Whether this row comes from a plugin command definition.
+    pub is_command: Option<bool>,
+    /// MCP server and resource identity without private activation metadata.
+    pub mcp_origin: Option<McpSkillOrigin>,
+    /// Original skill name.
+    pub name: String,
+    /// Provider's original name before qualification.
+    pub original_name: Option<String>,
+    /// Owning plugin's opaque identity.
+    pub plugin_id: Option<String>,
+    /// Owning plugin's display name.
+    pub plugin_name: Option<String>,
+    /// Owning plugin's version.
+    pub plugin_version: Option<String>,
+    /// Provider-relative resource directory.
+    pub relative_dir: Option<String>,
+    /// Provider-relative definition path.
+    pub relative_path: Option<String>,
+    /// Repository boundary for local resource reads.
+    pub repository_boundary: Option<String>,
+    /// Source label as published by the local or remote catalog owner.
+    pub source: String,
+    /// Whether the user can invoke this skill.
+    pub user_invocable: bool,
+}
+crate::record_serde::wire_record!(SessionLoadedSkillSnapshotEntry { allowed_tools: "allowedTools" if is_none, argument_hint: "argumentHint" if is_none, base_dir: "baseDir" if is_none, command_name: "commandName" if is_none, content: "content" if is_none, description: "description", disable_model_invocation: "disableModelInvocation", enabled: "enabled", file_path: "filePath" if is_none, invocation_name: "invocationName" if is_none, is_command: "isCommand" if is_none, mcp_origin: "mcpOrigin" if is_none, name: "name", original_name: "originalName" if is_none, plugin_id: "pluginId" if is_none, plugin_name: "pluginName" if is_none, plugin_version: "pluginVersion" if is_none, relative_dir: "relativeDir" if is_none, relative_path: "relativePath" if is_none, repository_boundary: "repositoryBoundary" if is_none, source: "source", user_invocable: "userInvocable" });
+
 /// Enterprise permission policy expressed with the runtime's managed permission-rule syntax.
 ///
 /// <div class="warning">
@@ -7526,6 +7583,22 @@ crate::record_serde::wire_record!(SessionSkillsInspectInventoryResult {
     skills: "skills",
     warnings: "warnings"
 });
+
+/// Already published skill records without discovery or catalog refresh.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SessionSkillsLoadedSnapshotResult {
+    /// Visible local and provider records in their current catalog order, including disabled skills.
+    #[doc(hidden)]
+    pub(crate) skills: Vec<SessionLoadedSkillSnapshotEntry>,
+}
+crate::record_serde::wire_record!(SessionSkillsLoadedSnapshotResult { skills: "skills" });
 
 /// Canonical live membership owned by this runtime engine.
 ///
@@ -11216,7 +11289,7 @@ crate::record_serde::wire_record!(SessionModelGetCurrentParams {
     session_id: "sessionId"
 });
 
-/// The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.
+/// The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.
 ///
 /// <div class="warning">
 ///
@@ -16374,6 +16447,39 @@ crate::record_serde::wire_record!(SessionSkillsEnsureLoadedParams {
 ///
 /// </div>
 #[derive(Debug, Clone, Default)]
+pub struct SessionSkillsGetLoadedSnapshotParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionSkillsGetLoadedSnapshotParams {
+    session_id: "sessionId"
+});
+
+/// Already published skill records without discovery or catalog refresh.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SessionSkillsGetLoadedSnapshotResult {
+    /// Visible local and provider records in their current catalog order, including disabled skills.
+    #[doc(hidden)]
+    pub(crate) skills: Vec<SessionLoadedSkillSnapshotEntry>,
+}
+crate::record_serde::wire_record!(SessionSkillsGetLoadedSnapshotResult { skills: "skills" });
+
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
 pub struct SessionSkillsInspectInventoryParams {
     /// Target session identifier
     pub session_id: SessionId,
@@ -17726,6 +17832,23 @@ pub struct SessionCommandsReportQueuedCommandWaitResult {
 }
 crate::record_serde::wire_record!(SessionCommandsReportQueuedCommandWaitResult {
     recorded: "recorded"
+});
+
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionTaskAnalyticsFlushBeforeExitParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionTaskAnalyticsFlushBeforeExitParams {
+    session_id: "sessionId"
 });
 
 /// Identifies the target session.

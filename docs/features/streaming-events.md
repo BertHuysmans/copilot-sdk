@@ -759,7 +759,7 @@ The `permissionRequest` is a discriminated union on `kind`:
 
 | `kind` | Key Fields | Description |
 |--------|------------|-------------|
-| `"shell"` | `fullCommandText`, `intention`, `commands[]`, `possiblePaths[]` | Execute a shell command |
+| `"shell"` | `fullCommandText`, `intention`, `commands[]`, `possiblePaths[]`, `readOnly?` | Execute a shell command |
 | `"write"` | `fileName`, `diff`, `intention`, `newFileContents?`, `fileEdits?` | Write/modify a file |
 | `"read"` | `path`, `intention` | Read a file or directory |
 | `"mcp"` | `serverName`, `toolName`, `toolTitle`, `args?`, `readOnly` | Call an MCP tool |
@@ -768,6 +768,8 @@ The `permissionRequest` is a discriminated union on `kind`:
 | `"custom-tool"` | `toolName`, `toolDescription`, `args?` | Call a custom tool |
 
 All `kind` variants also include an optional `toolCallId` linking back to the tool call that triggered the request.
+
+A `"shell"` request with `readOnly: true` is one the runtime classifies as read-only and would otherwise have run without asking. The runtime asks the permission handler so the host can apply its own policy, for example approving it without a prompt. Hosts that set `approveAllReadPermissionRequests` are not asked about such commands.
 
 Write requests can also include `fileEdits` in both `permissionRequest` and `promptRequest`. Each entry contains an optional `before` and `after` snapshot, each with an absolute `path` in the session filesystem namespace and complete UTF-8 `content`. A missing `before` means creation; a missing `after` means deletion. An empty `content` string represents an empty file, not an unavailable preview. A move can have different paths on its two sides. When a move overwrites an existing destination, separate entries describe the source deletion and destination replacement.
 

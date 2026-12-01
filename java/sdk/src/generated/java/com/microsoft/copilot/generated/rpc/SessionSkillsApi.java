@@ -133,6 +133,17 @@ public final class SessionSkillsApi {
     }
 
     /**
+     * Reads already published local and provider skill records without loading skills, reading settings, or publishing events. Returns an empty list before initialization publishes skills and preserves catalog order, visibility, and disabled entries.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<SessionSkillsLoadedSnapshotResult> getLoadedSnapshot() {
+        return caller.invoke("session.skills.getLoadedSnapshot", java.util.Map.of("sessionId", this.sessionId), SessionSkillsLoadedSnapshotResult.class);
+    }
+
+    /**
      * Inspects full local and provider skill records under the selected session's discovery, activation, and managed policy. Preserves effective disabled identities and loader diagnostics without accepting caller paths or settings.
      *
      * @apiNote This method is experimental and may change in a future version.

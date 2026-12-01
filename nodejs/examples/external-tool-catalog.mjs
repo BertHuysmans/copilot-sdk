@@ -41,10 +41,25 @@ try {
             definitions: [
                 defineTool("original_lookup", {
                     description: "The original lookup.",
+                    parameters: {
+                        type: "object",
+                        properties: { key: { type: "string" } },
+                        required: ["key"],
+                    },
+                    metadata: { "example/catalog": true },
                     handler: () => "original",
                 }),
             ],
         },
+    });
+    await session.rpc.tools.initializeAndValidate();
+    const originalTools = (await session.rpc.tools.getCurrentMetadata()).tools;
+    assert.ok(originalTools);
+    const original = originalTools.find((tool) => tool.name === "original_lookup");
+    assert.deepEqual(original?.input_schema, {
+        type: "object",
+        properties: { key: { type: "string" } },
+        required: ["key"],
     });
     await session.setTools([
         defineTool("replacement_lookup", {
@@ -56,7 +71,9 @@ try {
     const tools = (await session.rpc.tools.getCurrentMetadata()).tools;
     assert.ok(tools?.some((tool) => tool.name === "replacement_lookup"));
     assert.ok(!tools?.some((tool) => tool.name === "original_lookup"));
-    console.log(JSON.stringify({ replacementPresent: true, originalRemoved: true }));
+    console.log(
+        JSON.stringify({ schemaPreserved: true, replacementPresent: true, originalRemoved: true })
+    );
 } finally {
     try {
         const errors = await client.stop();

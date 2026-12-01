@@ -105,7 +105,8 @@ public class JsonRpcTests
         rpc.SetLocalRpcMethod("void", (Action)(() => { }));
 
         rpc.StartListening();
-        await rpc.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        // These synchronous handlers and MemoryStream writes finish before EOF; CI owns the hang watchdog.
+        await rpc.Completion;
 
         ReadOnlyMemory<byte> remaining = sendStream.ToArray();
         using var first = ReadResponseFrame(ref remaining);

@@ -20300,7 +20300,7 @@ export interface CredentialContextErrorData {
   code: CredentialContextErrorCode;
 }
 /**
- * The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.
+ * The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
  * via the `definition` "CurrentModel".
@@ -48960,6 +48960,104 @@ export interface SessionLoadDeferredRepoHooksResult {
   sourceWorkspace?: string;
 }
 /**
+ * One published skill, including source labels supplied by a remote host.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionLoadedSkillSnapshotEntry".
+ */
+/** @experimental */
+/** @internal */
+export interface SessionLoadedSkillSnapshotEntry {
+  /**
+   * Original skill name.
+   */
+  name: string;
+  /**
+   * Human-readable skill purpose.
+   */
+  description: string;
+  /**
+   * Source label as published by the local or remote catalog owner.
+   */
+  source: string;
+  /**
+   * Whether the user can invoke this skill.
+   */
+  userInvocable: boolean;
+  /**
+   * Whether model invocation is disabled.
+   */
+  disableModelInvocation: boolean;
+  /**
+   * Whether the session enables this skill.
+   */
+  enabled: boolean;
+  /**
+   * Tool names allowed by the skill definition.
+   */
+  allowedTools?: string[];
+  /**
+   * Whether this row comes from a plugin command definition.
+   */
+  isCommand?: boolean;
+  /**
+   * Absolute local definition path, when the skill has one.
+   */
+  filePath?: string;
+  /**
+   * Local resource directory, when the skill has one.
+   */
+  baseDir?: string;
+  /**
+   * Loaded definition body, when available.
+   */
+  content?: string;
+  /**
+   * Owning plugin's opaque identity.
+   */
+  pluginId?: string;
+  /**
+   * Owning plugin's display name.
+   */
+  pluginName?: string;
+  /**
+   * Owning plugin's version.
+   */
+  pluginVersion?: string;
+  /**
+   * Invocation identity supplied by the source.
+   */
+  invocationName?: string;
+  /**
+   * Canonical slash-command identity.
+   */
+  commandName?: string;
+  /**
+   * Freeform argument hint from the definition.
+   */
+  argumentHint?: string;
+  /**
+   * MCP server and resource identity without private activation metadata.
+   */
+  mcpOrigin?: McpSkillOrigin;
+  /**
+   * Provider's original name before qualification.
+   */
+  originalName?: string;
+  /**
+   * Provider-relative definition path.
+   */
+  relativePath?: string;
+  /**
+   * Provider-relative resource directory.
+   */
+  relativeDir?: string;
+  /**
+   * Repository boundary for local resource reads.
+   */
+  repositoryBoundary?: string;
+}
+/**
  * Enterprise permission policy expressed with the runtime's managed permission-rule syntax.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -52027,6 +52125,20 @@ export interface SessionSkillsInspectInventoryResult {
    * Source failures that make this inventory incomplete.
    */
   errors: string[];
+}
+/**
+ * Already published skill records without discovery or catalog refresh.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionSkillsLoadedSnapshotResult".
+ */
+/** @experimental */
+/** @internal */
+export interface SessionSkillsLoadedSnapshotResult {
+  /**
+   * Visible local and provider records in their current catalog order, including disabled skills.
+   */
+  skills: SessionLoadedSkillSnapshotEntry[];
 }
 /**
  * Canonical live membership owned by this runtime engine.
@@ -71270,7 +71382,7 @@ export function createSessionRpc(connection: MessageConnection, sessionId: strin
             /**
              * Gets the session's authoritative model snapshot, including the committed Auto preference and any newer unclaimed Auto preference waiting for a future user turn.
              *
-             * @returns The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier reflects `Session.getContextTier()`, restored from the session journal on resume.
+             * @returns The session's authoritative model snapshot. Auto preference fields are configuration for the virtual `auto` model and do not change the selected model identifier. The context tier is restored from the session journal on resume.
              */
             getCurrent: async (): Promise<CurrentModel> =>
                 connection.sendRequest("session.model.getCurrent", { sessionId }),
@@ -74734,6 +74846,13 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
         /** @experimental */
         skills: {
             /**
+             * Reads already published local and provider skill records without loading skills, reading settings, or publishing events. Returns an empty list before initialization publishes skills and preserves catalog order, visibility, and disabled entries.
+             *
+             * @returns Already published skill records without discovery or catalog refresh.
+             */
+            getLoadedSnapshot: async (): Promise<SessionSkillsLoadedSnapshotResult> =>
+                connection.sendRequest("session.skills.getLoadedSnapshot", { sessionId }),
+            /**
              * Inspects full local and provider skill records under the selected session's discovery, activation, and managed policy. Preserves effective disabled identities and loader diagnostics without accepting caller paths or settings.
              *
              * @returns Full inventory under the selected session's discovery and activation policy.
@@ -74792,7 +74911,7 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
         /** @experimental */
         connectors: {
             /**
-             * Reconciles the authoritative Connector catalog into the session MCP projection during startup with a bounded deadline and fail-closed cleanup.
+             * Reconciles a fresh authoritative Connector catalog during startup. The shared deadline fails unfinished server starts individually; catalog, admission, and structural failures withdraw the Connector projection.
              *
              * @param params Pins a Connector operation to one host-owned GitHub account through its opaque selection ID. Provider tokens are never accepted.
              *
@@ -74845,6 +74964,14 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
              */
             reportQueuedCommandWait: async (params: CommandsReportQueuedCommandWaitRequest): Promise<CommandsReportQueuedCommandWaitResult> =>
                 connection.sendRequest("session.commands.reportQueuedCommandWait", { ...params, sessionId }),
+        },
+        /** @experimental */
+        taskAnalytics: {
+            /**
+             * Judges an offline eval run's final task analytics unit before the host starts its process shutdown, and records how long that held the exit. A no-op unless the process opted in to offline eval capture. Requires the trusted in-process CLI host.
+             */
+            flushBeforeExit: async (): Promise<void> =>
+                connection.sendRequest("session.taskAnalytics.flushBeforeExit", { sessionId }),
         },
         /** @experimental */
         ui: {
