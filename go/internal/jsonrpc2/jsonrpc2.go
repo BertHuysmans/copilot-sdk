@@ -96,6 +96,7 @@ type Client struct {
 	processDone            chan struct{}  // closed when the underlying process exits
 	processErrorPtr        *error         // points to the process error
 	processErrorMu         sync.RWMutex   // protects processErrorPtr
+	processOutputDrain     time.Duration  // maximum stderr drain after the process exits
 	onClose                func()         // called when the read loop exits unexpectedly
 	onCloseRunning         sync.WaitGroup // held while onClose runs; Add only under mu while running
 }
@@ -119,12 +120,12 @@ func NewClient(stdin io.WriteCloser, stdout io.ReadCloser) *Client {
 	return c
 }
 
-// SetProcessDone sets a channel that will be closed when the process exits,
-// and stores the error pointer that should be returned to pending/future requests.
-// The error is read directly from the pointer after the channel closes, avoiding
-// a race between an async goroutine and callers checking the error.
-func (c *Client) SetProcessDone(done chan struct{}, errPtr *error) {
+// SetProcessDone configures process exit reporting before Start. The error
+// pointer is read only after done closes. outputDrain is any additional time
+// the process monitor may spend draining stderr before publishing the error.
+func (c *Client) SetProcessDone(done chan struct{}, errPtr *error, outputDrain time.Duration) {
 	c.processDone = done
+	c.processOutputDrain = outputDrain
 	c.processErrorMu.Lock()
 	c.processErrorPtr = errPtr
 	c.processErrorMu.Unlock()
@@ -386,7 +387,10 @@ func (c *Client) RequestWithInlineResponse(ctx context.Context, method string, p
 		}
 		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
-	if method == "session.sendAndWait" || method == "session.featureFlags.read" || method == "localModels.watch" || method == "feedback.upload.read" || method == "taskAnalytics.classifyTrajectory" || method == "session.resume" {
+	if method == "host.transports.start" {
+		return c.waitForTransportStart(ctx, requestID, responseChan)
+	}
+	if method == "session.sendAndWait" || method == "session.featureFlags.read" || method == "localModels.watch" || method == "feedback.upload.read" || method == "taskAnalytics.classifyTrajectory" || method == "session.resume" || method == "host.transports.wait" {
 		defer func() {
 			if ctx.Err() != nil {
 				c.mu.Lock()
@@ -465,11 +469,71 @@ func (c *Client) RequestWithInlineResponse(ctx context.Context, method string, p
 	}
 }
 
+// A canceled start still owns its response until any returned listener stops.
+func (c *Client) waitForTransportStart(ctx context.Context, requestID string, responses <-chan *Response) (json.RawMessage, error) {
+	cancelled := ctx.Done()
+	var cancellationError error
+	settle := func(resultData json.RawMessage, responseError error) (json.RawMessage, error) {
+		if responseError != nil {
+			var rpcError *Error
+			if ctx.Err() != nil && cancellationError == nil && errors.As(responseError, &rpcError) &&
+				rpcError.Code == -32800 && rpcError.Message == "Request cancelled" && len(rpcError.Data) == 0 {
+				return nil, ctx.Err()
+			}
+			return nil, errors.Join(responseError, cancellationError)
+		}
+		if ctx.Err() == nil {
+			return resultData, nil
+		}
+		var result struct {
+			TransportID string `json:"transportId"`
+		}
+		if err := json.Unmarshal(resultData, &result); err != nil {
+			return nil, errors.Join(err, cancellationError)
+		}
+		_, cleanup := c.Request(context.WithoutCancel(ctx), "host.transports.stop", map[string]string{
+			"transportId": result.TransportID,
+		})
+		if cleanup != nil || cancellationError != nil {
+			return nil, errors.Join(cleanup, cancellationError)
+		}
+		return nil, ctx.Err()
+	}
+	for {
+		select {
+		case <-cancelled:
+			cancelled = nil
+			cancellationError = c.sendMessage(context.WithoutCancel(ctx), map[string]any{
+				"jsonrpc": version, "method": "$/cancelRequest",
+				"params": map[string]string{"id": requestID},
+			})
+		case response := <-responses:
+			if response.Error != nil {
+				return settle(nil, response.Error)
+			}
+			return settle(response.Result, nil)
+		case <-c.connectionClosed:
+			if c.processDone != nil {
+				return settle(c.responseAfterConnectionClosed(context.WithoutCancel(ctx), responses))
+			}
+			return settle(responseAfterShutdown(responses, fmt.Errorf("connection closed")))
+		case <-c.processDone:
+			err := c.getProcessError()
+			if err == nil {
+				err = fmt.Errorf("process exited unexpectedly")
+			}
+			return settle(responseAfterShutdown(responses, err))
+		case <-c.stopChan:
+			return settle(responseAfterShutdown(responses, fmt.Errorf("client stopped")))
+		}
+	}
+}
+
 // responseAfterConnectionClosed settles a request whose connection closed while
 // the CLI process is watched. The connection usually closes because the process
-// exited, and the exit is reported moments later with the error that carries
-// the CLI's stderr, so wait up to processExitGracePeriod for it. A process still
-// running after that has lost its connection, and no reply will ever come.
+// exited, but the process error may not be ready until stderr has drained.
+// Allow that drain in addition to the usual grace period for process exit.
+// A process still running after that has lost its connection.
 func (c *Client) responseAfterConnectionClosed(ctx context.Context, responseChan <-chan *Response) (json.RawMessage, error) {
 	select {
 	case response := <-responseChan:
@@ -481,7 +545,7 @@ func (c *Client) responseAfterConnectionClosed(ctx context.Context, responseChan
 	default:
 	}
 
-	timer := time.NewTimer(processExitGracePeriod)
+	timer := time.NewTimer(processExitGracePeriod + c.processOutputDrain)
 	defer timer.Stop()
 	select {
 	case <-c.processDone:

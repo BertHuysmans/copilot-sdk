@@ -147,6 +147,24 @@ class RpcHandlerDispatcherTest {
         return MAPPER.readTree(body);
     }
 
+    /**
+     * Re-registers the handlers on an inline executor, so a handler task has
+     * finished when {@link #invokeHandler} returns.
+     */
+    private void runHandlersInline() {
+        new RpcHandlerDispatcher(sessions, lifecycleEvents::add, Runnable::run, gitHubTokenProviders, sessions.values())
+                .registerHandlers(rpc);
+    }
+
+    /**
+     * Asserts that no response was written before this call, by writing a marker
+     * response and reading it as the next message on the connection.
+     */
+    private void assertNoResponseSent() throws Exception {
+        rpc.sendResponse(999L, null);
+        assertEquals(999, readResponse().path("id").asInt(), "No response may precede the marker");
+    }
+
     /** Write a JSON-RPC message to the client, as the server would. */
     private void sendToClient(JsonNode message) throws Exception {
         byte[] content = MAPPER.writeValueAsBytes(message);
@@ -188,19 +206,9 @@ class RpcHandlerDispatcherTest {
 
     private static void awaitQuietly(CountDownLatch latch) {
         try {
-            latch.await(10, TimeUnit.SECONDS);
+            latch.await();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        }
-    }
-
-    private static void waitUntil(Supplier<Boolean> condition, String message) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!condition.get()) {
-            if (System.nanoTime() > deadline) {
-                fail(message);
-            }
-            Thread.sleep(10);
         }
     }
 
@@ -324,11 +332,11 @@ class RpcHandlerDispatcherTest {
             params.put("providerName", "mi");
         }
 
+        runHandlersInline();
         invokeHandler(method, "86", params);
 
-        assertTrue(called.await(SOCKET_TIMEOUT_MS, TimeUnit.MILLISECONDS), "The provider must be called");
-        serverSideSocket.setSoTimeout(500);
-        assertThrows(java.net.SocketTimeoutException.class, this::readResponse);
+        assertEquals(0, called.getCount(), "The provider must be called");
+        assertNoResponseSent();
     }
 
     /**
@@ -486,6 +494,8 @@ class RpcHandlerDispatcherTest {
         var overlapped = new AtomicBoolean();
         var firstRunning = new CountDownLatch(1);
         var releaseFirst = new CountDownLatch(1);
+        int eventCount = 50;
+        var allDelivered = new CountDownLatch(eventCount);
         session.on(event -> {
             if (active.incrementAndGet() > 1) {
                 overlapped.set(true);
@@ -498,18 +508,22 @@ class RpcHandlerDispatcherTest {
                 }
             } finally {
                 active.decrementAndGet();
+                allDelivered.countDown();
             }
         });
 
         var sent = new ArrayList<String>();
-        sent.add(sendSessionEvent("s1"));
-        assertTrue(firstRunning.await(5, TimeUnit.SECONDS), "handler should receive the first event");
-        for (int i = 1; i < 50; i++) {
+        try {
             sent.add(sendSessionEvent("s1"));
+            assertTrue(firstRunning.await(5, TimeUnit.SECONDS), "handler should receive the first event");
+            for (int i = 1; i < eventCount; i++) {
+                sent.add(sendSessionEvent("s1"));
+            }
+        } finally {
+            releaseFirst.countDown();
         }
-        releaseFirst.countDown();
 
-        waitUntil(() -> received.size() == sent.size(), "all events should be delivered");
+        allDelivered.await();
         assertEquals(sent, received, "events must reach the handler in arrival order");
         assertFalse(overlapped.get(), "a session's handler must receive one event at a time");
     }
@@ -518,17 +532,20 @@ class RpcHandlerDispatcherTest {
     void handlerErrorDoesNotStopLaterEvents() throws Exception {
         CopilotSession session = createSession("s1");
         var received = new CopyOnWriteArrayList<String>();
+        var delivered = new CountDownLatch(2);
         session.on(event -> {
             received.add(event.getId().toString());
+            delivered.countDown();
             if (received.size() == 1) {
                 throw new AssertionError("handler failure");
             }
         });
 
-        sendSessionEvent("s1");
+        String first = sendSessionEvent("s1");
         String second = sendSessionEvent("s1");
 
-        waitUntil(() -> received.contains(second), "an event after a handler error should still be delivered");
+        delivered.await();
+        assertEquals(List.of(first, second), received, "an event after a handler error should still be delivered");
     }
 
     // ===== session.lifecycle tests =====
@@ -1520,11 +1537,11 @@ class RpcHandlerDispatcherTest {
         params.put("sessionId", "s1");
         params.putObject("sections").putObject("identity").put("content", "Original identity");
 
+        runHandlersInline();
         invokeHandler("systemMessage.transform", "46", params);
 
-        assertTrue(called.await(SOCKET_TIMEOUT_MS, TimeUnit.MILLISECONDS), "The callback must be called");
-        serverSideSocket.setSoTimeout(500);
-        assertThrows(java.net.SocketTimeoutException.class, this::readResponse);
+        assertEquals(0, called.getCount(), "The callback must be called");
+        assertNoResponseSent();
     }
 
     @Test

@@ -28,7 +28,7 @@ public record SessionsReadPersistedEventsParams(
     @JsonProperty("sessionId") String sessionId,
     /** Opaque, process-local, single-use cursor returned by the previous persisted-event read. Omit on the first call and issue continuations sequentially; reusing the same cursor returns an expired terminal page. */
     @JsonProperty("cursor") String cursor,
-    /** Maximum number of events to return in this batch (1–1000, default 200). Pages may contain fewer events to keep the serialized event array within a soft 1 MiB budget including resolved binary assets; one oversized event is returned alone to guarantee progress. */
+    /** Maximum number of independently returnable events in this batch (1–1000, default 200). A recorded built-in ask_user response, its direct durable session.binary_asset children, and intervening ancestry-transparent receipts stay in one chronological reconstruction unit, so this count and the soft 1 MiB serialized event-array budget may be exceeded when that unit is the page's first item. Other pages may contain fewer events to preserve the unit or stay within the byte budget; one other oversized event is returned alone to guarantee progress. */
     @JsonProperty("max") Long max,
     /** Direction to page through persisted history. Forward starts at the beginning; backward starts with the newest events. Events in each page remain chronological. This selects the initial read only; a continuation always uses the direction bound into its cursor. */
     @JsonProperty("direction") EventsReadDirection direction

@@ -77,6 +77,333 @@ from e2e.testharness import CLI_PATH
 from e2e.testharness.provider_options import byok_inference
 
 
+@pytest.fixture
+async def extension_notifications():
+    loop = asyncio.get_running_loop()
+    client = CopilotClient(mode="empty", runtime=RuntimeConnection.for_tcp("127.0.0.1", 1))
+    rpc = JsonRpcClient(Mock())
+    rpc._loop = loop
+    rpc._running = True
+    client._client = rpc
+    client._register_client_global_handlers()
+    method = "runtimeHost.extensionHostStateChanged"
+    handler = rpc.notification_method_handlers[method]
+    admitted = {}
+    tasks = []
+
+    async def deliver(params):
+        task = asyncio.current_task()
+        tasks.append(task)
+        admitted[params["sessionId"]].set_result(task)
+        outcome = handler(params)
+        if inspect.isawaitable(outcome):
+            await outcome
+
+    rpc.set_notification_method_handler(method, deliver)
+
+    def notify(session_id):
+        admitted[session_id] = loop.create_future()
+        rpc._handle_message(
+            {"jsonrpc": "2.0", "method": method, "params": {"sessionId": session_id}}
+        )
+        return admitted[session_id]
+
+    try:
+        yield client, rpc, notify
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await rpc.stop()
+
+
+@pytest.mark.asyncio
+async def test_extension_notification_enablement_awaits_start_and_preserves_other_callbacks(
+    monkeypatch,
+):
+    client = CopilotClient(mode="empty", runtime=RuntimeConnection.for_tcp("127.0.0.1", 1))
+    rpc = Mock()
+    rpc.request = AsyncMock(return_value=None)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def start():
+        started.set()
+        await release.wait()
+        return rpc
+
+    monkeypatch.setattr(client, "_started_client", start)
+    enabling = asyncio.create_task(client.set_extension_host_state_notifications_enabled(True))
+    try:
+        await started.wait()
+        rpc.request.assert_not_called()
+        release.set()
+        await enabling
+        rpc.request.assert_awaited_once_with(
+            "host.callbacks.registerApplication", {"extensionHostStateChanged": True}
+        )
+        rpc.request.reset_mock()
+        await client.set_extension_host_state_notifications_enabled(False)
+        rpc.request.assert_awaited_once_with(
+            "host.callbacks.registerApplication", {"extensionHostStateChanged": False}
+        )
+    finally:
+        release.set()
+        await enabling
+
+
+@pytest.mark.asyncio
+async def test_extension_async_observers_are_serialized_off_reader(
+    extension_notifications, monkeypatch, caplog
+):
+    client, rpc, notify = extension_notifications
+    release = asyncio.Event()
+    requests = asyncio.Queue()
+    observed = []
+    sync_observed = []
+    responses = []
+
+    async def send(message):
+        requests.put_nowait(message)
+
+    monkeypatch.setattr(rpc, "_send_message", send)
+
+    async def observer(session_id):
+        observed.append(session_id)
+        if session_id == "first":
+            await release.wait()
+            responses.append(await client.ping("from observer"))
+            raise ValueError("observer failure")
+
+    client.on_extension_host_state_changed(observer)
+    client.on_extension_host_state_changed(sync_observed.append)
+
+    try:
+        first = await notify("first")
+        assert observed == ["first"], "The async observer did not start"
+        second = await notify("second")
+        assert observed == ["first"], "The second notification overlapped the first observer"
+        release.set()
+        request = await requests.get()
+        assert request["method"] == "ping"
+        assert request["params"] == {"message": "from observer"}
+        rpc._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "result": {
+                    "message": "observer response",
+                    "protocolVersion": 1,
+                    "timestamp": "2026-11-26T00:00:00Z",
+                },
+            }
+        )
+        await asyncio.gather(first, second)
+        assert observed == ["first", "second"]
+        assert sync_observed == ["first", "second"]
+        assert [response.message for response in responses] == ["observer response"]
+        assert "Extension-state observer failed" in caplog.text
+        assert "observer failure" in caplog.text
+    finally:
+        release.set()
+
+
+@pytest.mark.asyncio
+async def test_extension_observers_snapshot_before_event_loop_dispatch():
+    loop = asyncio.get_running_loop()
+    client = CopilotClient(mode="empty", runtime=RuntimeConnection.for_tcp("127.0.0.1", 1))
+    rpc = JsonRpcClient(Mock())
+    rpc._loop = loop
+    rpc._running = True
+    client._client = rpc
+    client._register_client_global_handlers()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    third_delivered = asyncio.Event()
+    fourth_delivered = asyncio.Event()
+    observed = []
+    late_observed = []
+    retired_observed = []
+    reentrant_observed = []
+
+    def reentrant_observer(session_id):
+        reentrant_observed.append(session_id)
+        if session_id == "fourth":
+            fourth_delivered.set()
+
+    async def observer(session_id):
+        observed.append(session_id)
+        if session_id == "first":
+            entered.set()
+            await release.wait()
+        elif session_id == "second":
+            client.on_extension_host_state_changed(reentrant_observer)
+
+    def late_observer(session_id):
+        late_observed.append(session_id)
+        if session_id == "third":
+            third_delivered.set()
+
+    def notify(session_id):
+        rpc._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "runtimeHost.extensionHostStateChanged",
+                "params": {"sessionId": session_id},
+            }
+        )
+
+    client.on_extension_host_state_changed(observer)
+    try:
+        notify("first")
+        await entered.wait()
+        unsubscribe = client.on_extension_host_state_changed(retired_observed.append)
+        reader = threading.Thread(target=notify, args=("second",))
+        reader.start()
+        # Keep the event loop here until the reader queues the notification.
+        reader.join()
+        client.on_extension_host_state_changed(late_observer)
+        unsubscribe()
+        notify("third")
+        release.set()
+        await third_delivered.wait()
+        notify("fourth")
+        await fourth_delivered.wait()
+        assert observed == ["first", "second", "third", "fourth"]
+        assert late_observed == ["third", "fourth"]
+        assert retired_observed == []
+        assert reentrant_observed == ["fourth"]
+    finally:
+        release.set()
+        await rpc.stop()
+
+
+@pytest.mark.asyncio
+async def test_extension_observers_only_receive_notifications_queued_after_subscription(
+    extension_notifications,
+):
+    client, _, notify = extension_notifications
+    release = asyncio.Event()
+    observed = []
+    late_observed = []
+
+    async def blocker(session_id):
+        observed.append(session_id)
+        if session_id == "first":
+            await release.wait()
+
+    client.on_extension_host_state_changed(blocker)
+    try:
+        first = await notify("first")
+        second = await notify("second")
+        client.on_extension_host_state_changed(late_observed.append)
+        third = await notify("third")
+        release.set()
+        await asyncio.gather(first, second, third)
+        assert observed == ["first", "second", "third"]
+        assert late_observed == ["third"]
+    finally:
+        release.set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_dispatch", [False, True], ids=["observer-future", "dispatch-task"])
+async def test_extension_observer_cancellation_isolated_unless_dispatch_canceled(
+    extension_notifications, cancel_dispatch, caplog
+):
+    client, rpc, notify = extension_notifications
+    observer_result = asyncio.get_running_loop().create_future()
+    observed = []
+    client.on_extension_host_state_changed(
+        lambda session_id: observer_result if session_id == "first" else None
+    )
+    client.on_extension_host_state_changed(observed.append)
+
+    first = await notify("first")
+    assert not first.done()
+    assert not rpc.is_closed
+    if cancel_dispatch:
+        first.cancel()
+    else:
+        observer_result.cancel()
+    result = (await asyncio.gather(first, return_exceptions=True))[0]
+    if cancel_dispatch:
+        assert isinstance(result, asyncio.CancelledError)
+        assert observed == []
+        assert "Extension-state observer failed" not in caplog.text
+    else:
+        assert result is None, "Observer cancellation escaped the notification dispatch"
+        assert observed == ["first"]
+        assert "Extension-state observer failed" in caplog.text
+    second = await notify("second")
+    await second
+    assert observed == (["second"] if cancel_dispatch else ["first", "second"])
+
+
+@pytest.mark.asyncio
+async def test_extension_subscription_cleanup_does_not_remove_later_registration():
+    client = CopilotClient(mode="empty", runtime=RuntimeConnection.for_tcp("127.0.0.1", 1))
+    rpc = JsonRpcClient(Mock())
+    rpc._running = True
+    client._client = rpc
+    client._register_client_global_handlers()
+    notify = rpc.notification_method_handlers["runtimeHost.extensionHostStateChanged"]
+    observed = []
+    handler = observed.append
+    unsubscribe_first = client._on_extension_host_state_changed(handler)
+    unsubscribe_first()
+    unsubscribe_second = client.on_extension_host_state_changed(handler)
+    unsubscribe_first()
+    await notify({"sessionId": "active"})
+    unsubscribe_second()
+    await notify({"sessionId": "disposed"})
+    assert observed == ["active"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retirement", ["unsubscribe", "close", "replace"])
+async def test_extension_notifications_discard_retired_connection(
+    extension_notifications, retirement
+):
+    client, rpc, notify = extension_notifications
+    release = asyncio.Event()
+    observed = []
+
+    async def blocker(session_id):
+        if session_id == "live":
+            await release.wait()
+
+    client.on_extension_host_state_changed(blocker)
+    unsubscribe = client.on_extension_host_state_changed(observed.append)
+    try:
+        first = await notify("live")
+        queued = await notify("queued")
+        assert not first.done()
+        assert not queued.done()
+        if retirement == "unsubscribe":
+            unsubscribe()
+        elif retirement == "close":
+            rpc._report_close()
+        else:
+            replacement = JsonRpcClient(Mock())
+            replacement._running = True
+            client._client = replacement
+            client._register_client_global_handlers()
+            await replacement.notification_method_handlers["runtimeHost.extensionHostStateChanged"](
+                {"sessionId": "new-connection"}
+            )
+            assert observed == ["new-connection"]
+            await replacement.stop()
+        release.set()
+        await asyncio.gather(first, queued)
+        expected = ["new-connection"] if retirement == "replace" else []
+        assert observed == expected, "A retired observer delivered a queued notification"
+    finally:
+        release.set()
+        unsubscribe()
+
+
 @pytest.mark.parametrize("transport", ["stdio", "inprocess"])
 async def test_internal_test_options_override_only_owned_runtime(monkeypatch, tmp_path, transport):
     (tmp_path / "copilot-runtime").touch()
@@ -1526,10 +1853,10 @@ class TestClientShutdown:
         process.kill.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_stop_still_shuts_down_runtime_when_session_detach_never_answers(
-        self, monkeypatch
-    ):
+    async def test_stop_still_shuts_down_runtime_when_session_detach_never_answers(self):
         calls: list[str] = []
+        loop = asyncio.get_running_loop()
+        detaches_started = loop.create_future()
         process = Mock()
         process.poll.side_effect = [None, 0]
         process.wait.return_value = 0
@@ -1541,9 +1868,10 @@ class TestClientShutdown:
         async def detach(method, params):
             assert method == "session.detach"
             calls.append(f"session.detach {params['sessionId']}")
+            if len(calls) == 2:
+                detaches_started.set_result(None)
             await asyncio.Event().wait()
 
-        monkeypatch.setattr(client_module, "_RUNTIME_SHUTDOWN_TIMEOUT_SECONDS", 0.2)
         client = CopilotClient(
             mode="coding-agent", runtime=RuntimeConnection.for_spawned_stdio(path="copilot")
         )
@@ -1567,17 +1895,26 @@ class TestClientShutdown:
             task = asyncio.create_task(blocked())
             tasks.append(task)
             session._pending_external_tools["request-1"] = task
-            await asyncio.wait_for(started.wait(), timeout=1)
+            await started.wait()
 
+        stopping = None
         try:
-            with pytest.raises(ExceptionGroup) as raised:
-                await asyncio.wait_for(client.stop(), timeout=5)
+            with patch.object(loop, "time", return_value=loop.time()) as clock:
+                stopping = asyncio.create_task(client.stop())
+                # Admit both hung RPCs before expiring their shared deadline.
+                await asyncio.wait(
+                    (detaches_started, stopping), return_when=asyncio.FIRST_COMPLETED
+                )
+                assert detaches_started.done(), calls
+                assert sorted(calls) == ["session.detach first", "session.detach second"]
+                clock.return_value += client_module._RUNTIME_SHUTDOWN_TIMEOUT_SECONDS
+                with pytest.raises(ExceptionGroup) as raised:
+                    await stopping
 
-            assert calls[0] == "session.detach first"
             assert calls[-1] == "runtime.shutdown"
             assert [error.message for error in raised.value.exceptions] == [
                 f"Failed to disconnect session {session_id}: session.detach did not complete "
-                "within the 0.2s shutdown timeout"
+                f"within the {client_module._RUNTIME_SHUTDOWN_TIMEOUT_SECONDS}s shutdown timeout"
                 for session_id in ("first", "second")
             ]
             assert client._sessions == {}
@@ -1585,9 +1922,13 @@ class TestClientShutdown:
             for session in sessions:
                 with pytest.raises(RuntimeError, match="disconnected"):
                     session.on(lambda _: None)
-            await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=1)
+            await asyncio.gather(*tasks, return_exceptions=True)
             assert all(task.cancelled() for task in tasks)
         finally:
+            detaches_started.cancel()
+            if stopping is not None:
+                stopping.cancel()
+                await asyncio.gather(stopping, return_exceptions=True)
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -1883,7 +2224,7 @@ class TestClientShutdown:
         stopping = asyncio.create_task(client.force_stop())
         try:
             completed, _ = await asyncio.wait(
-                [stopping, wait_entered], timeout=5, return_when=asyncio.FIRST_COMPLETED
+                [stopping, wait_entered], return_when=asyncio.FIRST_COMPLETED
             )
             assert wait_entered in completed, "force_stop returned before waiting for CLI exit"
             assert not stopping.done(), "force_stop completed while the CLI was still running"
@@ -1891,7 +2232,7 @@ class TestClientShutdown:
             assert client._cli_process is process
 
             release_exit.set()
-            await asyncio.wait_for(stopping, timeout=5)
+            await stopping
             process.kill.assert_called_once()
             process.wait.assert_called_once_with(
                 timeout=client_module._CLI_PROCESS_EXIT_TIMEOUT_SECONDS
@@ -1930,7 +2271,7 @@ class TestClientShutdown:
             loop.call_soon_threadsafe(close_entered.set)
             try:
                 assert threading.current_thread() is not event_loop_thread
-                assert release_close.wait(15), "stdin closer was not released"
+                release_close.wait()
             finally:
                 close_finished.set()
 
@@ -1943,19 +2284,17 @@ class TestClientShutdown:
         process.wait.side_effect = wait
         stopping = asyncio.create_task(client.force_stop())
         try:
-            await asyncio.wait_for(close_entered.wait(), timeout=5)
+            await close_entered.wait()
             assert not stopping.done(), "force_stop failed before stdin closure was released"
-            await asyncio.wait_for(wait_entered.wait(), timeout=5)
+            await wait_entered.wait()
             if release_before_timeout:
                 release_close.set()
-                await asyncio.wait_for(stopping, timeout=5)
+                await stopping
                 assert client._process is None
                 assert client._cli_process is None
             else:
                 with pytest.raises(subprocess.TimeoutExpired) as raised:
-                    await asyncio.wait_for(
-                        stopping, timeout=client_module._CLI_PROCESS_EXIT_TIMEOUT_SECONDS + 5
-                    )
+                    await stopping
                 assert raised.value.cmd == process.args
                 assert raised.value.timeout == client_module._CLI_PROCESS_EXIT_TIMEOUT_SECONDS
                 assert client._process is process
@@ -1968,7 +2307,7 @@ class TestClientShutdown:
         finally:
             release_close.set()
             await asyncio.gather(stopping, return_exceptions=True)
-            assert await asyncio.to_thread(close_finished.wait, 5), "stdin closer did not finish"
+            await asyncio.to_thread(close_finished.wait)
             process.stdin.close.side_effect = None
             await client.force_stop()
 
@@ -1989,7 +2328,7 @@ class TestClientShutdown:
 
         def occupy_worker():
             loop.call_soon_threadsafe(worker_entered.set)
-            assert release_worker.wait(15), "executor worker was not released"
+            release_worker.wait()
 
         process.stdin.close.side_effect = lambda: loop.call_soon_threadsafe(stdin_closed.set)
         process.wait.side_effect = lambda **_: loop.call_soon_threadsafe(process_reaped.set)
@@ -1997,20 +2336,17 @@ class TestClientShutdown:
             loop.set_default_executor(executor)
             occupied = loop.run_in_executor(None, occupy_worker)
             try:
-                await asyncio.wait_for(worker_entered.wait(), timeout=5)
+                await worker_entered.wait()
                 with pytest.raises(subprocess.TimeoutExpired):
-                    await asyncio.wait_for(
-                        client.force_stop(),
-                        timeout=client_module._CLI_PROCESS_EXIT_TIMEOUT_SECONDS + 5,
-                    )
+                    await client.force_stop()
                 process.kill.assert_called_once()
                 process.stdin.close.assert_not_called()
                 process.wait.assert_not_called()
 
                 release_worker.set()
-                await asyncio.wait_for(occupied, timeout=5)
-                await asyncio.wait_for(stdin_closed.wait(), timeout=5)
-                await asyncio.wait_for(process_reaped.wait(), timeout=5)
+                await occupied
+                await stdin_closed.wait()
+                await process_reaped.wait()
                 process.stdin.close.assert_called_once()
                 process.wait.assert_called_once_with(
                     timeout=client_module._CLI_PROCESS_EXIT_TIMEOUT_SECONDS
@@ -3649,6 +3985,7 @@ class TestCreateSessionConfig:
                     "limits": {"max_ai_credits": 30},
                     "autopilot": {"continuation_enabled": False, "max_continues": 0},
                 },
+                extension_sources={"session": False},
             )
             await client.resume_session(
                 session.session_id,
@@ -3657,6 +3994,7 @@ class TestCreateSessionConfig:
                 filesystem={"track_file_changes": False},
                 agents={"excluded_builtin_agents": ["task"]},
                 execution={"limits": {"max_ai_credits": 15}, "autopilot": {"max_continues": 2}},
+                extension_sources={"session": True},
             )
 
             assert captured["session.create"]["inference"]["enableCitations"] is True
@@ -3672,6 +4010,8 @@ class TestCreateSessionConfig:
             assert captured["session.resume"]["agents"]["excludedBuiltinAgents"] == ["task"]
             assert captured["session.resume"]["execution"]["limits"] == {"maxAiCredits": 15}
             assert captured["session.resume"]["execution"]["autopilot"] == {"maxContinues": 2}
+            assert captured["session.create"]["extensionSources"] == {"session": False}
+            assert captured["session.resume"]["extensionSources"] == {"session": True}
         finally:
             await client.force_stop()
 
@@ -4121,6 +4461,51 @@ class TestSessionEventRouting:
 
 
 class TestSessionFsConfig:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("capability", "interface"),
+        [
+            ("binary", "SessionFsBinaryProvider"),
+            ("read_file_range", "SessionFsReadFileRangeProvider"),
+            ("sqlite", "SessionFsSqliteProvider"),
+        ],
+    )
+    async def test_unopened_provider_validates_capabilities_without_resolving_other_callbacks(
+        self, capability, interface
+    ):
+        provider = Mock(spec=SessionFsProvider)
+        resolve = Mock(return_value=provider)
+        client = CopilotClient(
+            mode="coding-agent",
+            runtime=RuntimeConnection.for_spawned_stdio(path=CLI_PATH),
+            session_fs={
+                "initial_working_directory": "/",
+                "session_state_path": "/session-state",
+                "conventions": "posix",
+                "capabilities": {capability: True},
+            },
+            resolve_session_fs_provider=resolve,
+        )
+        rpc = JsonRpcClient(Mock())
+        client._client = rpc
+        client._register_client_session_api_handlers()
+        with pytest.raises(RuntimeError, match="No canvas handler"):
+            await rpc.request_handlers["canvas.close"](
+                {
+                    "sessionId": "unopened",
+                    "instanceId": "canvas",
+                    "canvasId": "canvas",
+                    "extensionId": "extension",
+                }
+            )
+        resolve.assert_not_called()
+        with pytest.raises(ValueError, match=f"does not implement {interface}"):
+            await rpc.request_handlers["sessionFs.readFile"](
+                {"sessionId": "unopened", "path": "/file"}
+            )
+        resolve.assert_called_once_with("unopened")
+        provider.read_file.assert_not_called()
+
     @pytest.mark.asyncio
     async def test_binary_write_preserves_bytes_and_rejects_invalid_base64(self):
         provider = Mock(spec=SessionFsProvider)

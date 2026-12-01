@@ -4,7 +4,7 @@
 
 // This Node example exercises the Rust SDK through cli-native, not the Node SDK.
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, realpath, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -32,11 +32,9 @@ if (values.help || !values.root) {
 } else {
     try {
         await main();
-        // Native addons can retain Node handles after their owned runtime stops.
-        process.stdout.write("", () => process.exit(0));
     } catch (error) {
         console.error(error);
-        process.stderr.write("", () => process.exit(1));
+        process.exitCode = 1;
     }
 }
 
@@ -116,6 +114,7 @@ async function main() {
     const cliNative = require(await realpath(cliNativePath));
     const sessionFixture = [
         "session",
+        "configured",
         "hmac",
         "api-token",
         "cycle",
@@ -176,13 +175,23 @@ async function main() {
             GH_CONFIG_DIR: join(home, "gh"),
         },
     });
+    const startupDirectory = join(root, "startup-default");
     if (values.scenario === "configured") {
+        await mkdir(startupDirectory);
         process.env.AGENT_GITHUB_TOKEN = "ghs_synthetic_ambient_token";
     }
     const options = deepFreeze({
         configDir,
         disableAutoLogin: true,
         runtimeLibraryPath: runtimeImage,
+        ...(values.scenario === "configured"
+            ? {
+                  hostConfigurationJson: JSON.stringify({
+                      configDirectory: configDir,
+                      workingDirectory: startupDirectory,
+                  }),
+              }
+            : {}),
         ...(values.scenario === "configured" ? { githubTokenEnv: "AGENT_GITHUB_TOKEN" } : {}),
     });
     const originalAuthOptions = structuredClone(authOptions);
@@ -222,8 +231,8 @@ async function main() {
         // There is no serverId: the Rust SDK owns startup and admits this original owner.
         if (values.scenario === "configured") {
             cliNative.cliRuntimeConfigure(entrypoint, options, owner);
-            assert.equal(cliNative.cliRuntimeConnectionId(), null, "Configuration must not start an engine");
-            await cliNative.cliRuntimeStartConfigured(false);
+            assert.equal(cliNative.cliRuntimeConnectionId(), null, "Configuration must not start the SDK host");
+            console.log("Configured SDK host: lazy");
         } else {
             await cliNative.cliRuntimeStart(entrypoint, options, owner);
         }
@@ -346,9 +355,97 @@ async function main() {
             console.log("Utility catalog: independent after owner revocation");
         } else {
             if (sessionFixture) {
-                sessionId = await createExampleSession(cliNative, root);
+                let hostDirectory;
+                if (values.scenario === "configured") {
+                    const initialSessionId = await createExampleSession(cliNative, root, {
+                        workingDirectory: undefined,
+                    });
+                    try {
+                        const snapshot = JSON.parse(
+                            await cliNative.cliRuntimeCall(
+                                "session.metadata.snapshot",
+                                JSON.stringify({ sessionId: initialSessionId }),
+                            ),
+                        );
+                        assert.equal(snapshot.workingDirectory, startupDirectory);
+                        console.log("SDK startup defaults: applied before create");
+                    } finally {
+                        await cliNative.cliRuntimeCall(
+                            "sessions.close",
+                            JSON.stringify({ sessionId: initialSessionId }),
+                        );
+                    }
+                    hostDirectory = join(root, "host-default");
+                    await mkdir(hostDirectory);
+                    await cliNative.cliRuntimeCall(
+                        "host.configureSessionDefaults",
+                        JSON.stringify({ workingDirectory: hostDirectory }),
+                    );
+                }
+                sessionId = await createExampleSession(
+                    cliNative,
+                    root,
+                    hostDirectory ? { workingDirectory: undefined } : {},
+                );
                 assert.equal(typeof sessionId, "string", "SDK create must return a session identity");
                 console.log("SDK session: created");
+                if (values.scenario === "configured") {
+                    const host = await cliNative.cliRuntimeSessionPrepareHost(
+                        runtimeImage,
+                        undefined,
+                        JSON.stringify({
+                            constructionPlan: { nativeSessionId: sessionId, sessionId },
+                            nativeSessionId: sessionId,
+                            allowRemoteNativeHandlers: false,
+                            largeOutputDefaultDir: root,
+                            pathSeparator: process.platform === "win32" ? "\\" : "/",
+                            sessionFsIsLocal: true,
+                            sessionFsInitialCwd: root,
+                            sessionFsSqliteSupported: true,
+                            sessionFsBinarySupported: true,
+                        }),
+                    );
+                    try {
+                        await cliNative.cliRuntimeSessionOpen(runtimeImage, sessionId, host.registrationToken);
+                        const snapshot = JSON.parse(
+                            await cliNative.cliRuntimeSessionInvoke(
+                                sessionId,
+                                "session.metadata.snapshot",
+                                "{}",
+                                host.registrationToken,
+                            ),
+                        );
+                        assert.equal(snapshot.ok, true, JSON.stringify(snapshot));
+                        assert.equal(snapshot.result.sessionId, sessionId);
+                        assert.equal(snapshot.result.workingDirectory, hostDirectory);
+                        console.log("SDK host defaults: applied before create");
+                        console.log("SDK session bridge: same canonical host");
+                    } finally {
+                        await cliNative.cliRuntimeSessionRelease(sessionId, host.registrationToken, host);
+                    }
+                    const hostId = randomUUID();
+                    const invokeHost = async (method, params) =>
+                        JSON.parse(await cliNative.cliRuntimeCall(method, JSON.stringify(params)));
+                    try {
+                        const listener = await invokeHost("host.start", {
+                            hostId,
+                            localServer: { hostname: "127.0.0.1", port: 0 },
+                            authentication: { mode: "none" },
+                        });
+                        assert.equal(
+                            typeof listener.url,
+                            "string",
+                            "The SDK must start the runtime-owned AHP listener",
+                        );
+                        const publication = await invokeHost("host.publishSession", { hostId, sessionId });
+                        assert.equal(publication.sessionId, sessionId);
+                        const unpublished = await invokeHost("host.unpublishSession", { hostId, sessionId });
+                        assert.equal(unpublished.unpublished, true);
+                        console.log("SDK AHP owner: same canonical host");
+                    } finally {
+                        await invokeHost("host.dispose", { hostId });
+                    }
+                }
                 const list = async () =>
                     JSON.parse(
                         await cliNative.cliRuntimeCall(

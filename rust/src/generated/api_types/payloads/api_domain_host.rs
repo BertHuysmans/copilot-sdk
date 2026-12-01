@@ -3288,6 +3288,38 @@ pub struct RemoteEnableResult {
 }
 crate::record_serde::wire_record!(RemoteEnableResult { remote_steerable: "remoteSteerable", started: "started" if is_none, url: "url" if is_none, warning: "warning" if is_none });
 
+/// Reads a registered task link. A trusted in-process CLI host can select its live local attachment.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct RemoteGetFrontendUrlRequest {
+    /// Original local attachment identity. Only the trusted in-process CLI host can use this field.
+    pub attach_id: Option<i64>,
+}
+crate::record_serde::wire_record!(RemoteGetFrontendUrlRequest { attach_id: "attachId" if is_none });
+
+/// The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct RemoteGetFrontendUrlResult {
+    /// Registered task URL, including its configured frontend origin, or null without an attachment.
+    pub frontend_url: Option<String>,
+}
+crate::record_serde::wire_record!(RemoteGetFrontendUrlResult {
+    frontend_url: "frontendUrl"
+});
+
 /// Authenticate resources using the connection owner's renewable credential.
 ///
 /// <div class="warning">
@@ -6369,6 +6401,9 @@ pub(crate) enum GitHubSecretGistUseCase {
     /// Export a research report under the existing research account policy.
     #[serde(rename = "research")]
     Research,
+    /// Export debug logs under the existing debug account policy.
+    #[serde(rename = "debug")]
+    Debug,
     /// Unknown variant for forward compatibility.
     #[default]
     #[serde(other)]
@@ -6379,12 +6414,13 @@ impl<'de> Deserialize<'de> for GitHubSecretGistUseCase {
         let index = crate::enum_serde::deserialize_variant(
             deserializer,
             "GitHubSecretGistUseCase",
-            &["session", "research", "Unknown"],
-            Some(2),
+            &["session", "research", "debug", "Unknown"],
+            Some(3),
         )?;
         Ok(match index {
             0 => Self::Session,
             1 => Self::Research,
+            2 => Self::Debug,
             _ => Self::Unknown,
         })
     }

@@ -35,7 +35,7 @@ SDK directories can be outside the checkout. Leading and trailing whitespace is 
 
 If adopting a `hooks.directories` replacement fails or is canceled before the new hook service takes ownership, the previous directory option and live hook service remain in place. Overlapping failed updates restore the retained value rather than another failed update's directories. A failed update doesn't roll back a newer accepted update.
 
-Explicit agent and file-hook directories don't require ambient configuration discovery. `hooks.enableRepositoryHooks` controls repository-origin hooks, including conventional `.github/hooks`, but not explicit SDK hook directories or callback `hooks.handlers`. Managed restrictions and hook disables still apply.
+Explicit agent and file-hook directories don't require ambient configuration discovery. `hooks.enableRepositoryHooks` controls repository-origin hooks, including conventional `.github/hooks`, but not explicit SDK hook directories or callback `hooks.handlers`. `hooks.enableHostHooks: false` stops user and plugin hooks, including hooks in the user or plugin custom agents Copilot discovers, without affecting explicit SDK hook directories, agents from `agents.directories`, callbacks, repository hooks, or managed-policy hooks. Managed restrictions and hook disables still apply.
 
 Directory inputs are discovery configuration, not general filesystem grants. They don't widen `filesystem.additionalDirectories`. Existing file-hook sandbox rules remain in effect.
 

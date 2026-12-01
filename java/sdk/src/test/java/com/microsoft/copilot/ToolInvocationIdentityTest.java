@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +32,8 @@ public class ToolInvocationIdentityTest {
         when(rpc.invoke(eq("session.detach"), any(), eq(CopilotSession.SessionDetachResponse.class)))
                 .thenReturn(CompletableFuture.completedFuture(new CopilotSession.SessionDetachResponse(true, null)));
         var session = new CopilotSession("session-1", rpc);
+        // Run tool handlers inline so each dispatch has invoked its handler on return.
+        session.setExecutor(Runnable::run);
         var invocations = new LinkedBlockingQueue<ToolInvocation>();
         session.registerTools(List.of(ToolDefinition.create("calc", "Calculates", Map.of(), invocation -> {
             invocations.add(invocation);
@@ -50,7 +51,7 @@ public class ToolInvocationIdentityTest {
 
             var byToolCallId = new HashMap<String, ToolInvocation>();
             for (int i = 0; i < 3; i++) {
-                var invocation = invocations.poll(1, TimeUnit.SECONDS);
+                var invocation = invocations.poll();
                 assertNotNull(invocation, "tool handler did not start");
                 byToolCallId.put(invocation.getToolCallId(), invocation);
             }

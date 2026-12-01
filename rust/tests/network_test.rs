@@ -358,6 +358,7 @@ async fn dropped_registration_is_rolled_back_when_rejected() {
     let (client_reader, client_writer) = tokio::io::split(client_io);
     let (mut reader, mut writer) = tokio::io::split(runtime_io);
     let (reject, rejected) = oneshot::channel::<()>();
+    let (received, request_received) = oneshot::channel::<()>();
     let runtime = tokio::spawn(async move {
         let connect = read_frame(&mut reader).await;
         write_frame(
@@ -372,13 +373,14 @@ async fn dropped_registration_is_rolled_back_when_rejected() {
         for (reply, wait) in [
             (
                 json!({ "error": { "code": -32603, "message": "runtime scope is held" } }),
-                Some(rejected),
+                Some((received, rejected)),
             ),
             (json!({ "result": null }), None),
         ] {
             let request = read_frame(&mut reader).await;
-            if let Some(wait) = wait {
-                wait.await.unwrap();
+            if let Some((received, rejected)) = wait {
+                let _ = received.send(());
+                rejected.await.unwrap();
             }
             let mut response = json!({ "jsonrpc": "2.0", "id": request["id"] });
             response
@@ -398,16 +400,20 @@ async fn dropped_registration_is_rolled_back_when_rejected() {
     )
     .unwrap();
     client.verify_protocol_version().await.unwrap();
-    let dropped = timeout(
-        Duration::from_millis(50),
-        client.register_network(
+    // Stop waiting once the runtime holds the request, dropping the registration.
+    let dropped = {
+        let registration = client.register_network(
             NetworkConfig::new()
                 .with_scope(NetworkScope::Runtime)
                 .with_resolve_proxy(resolve_proxy)
                 .with_authenticate_negotiate(authenticate_negotiate),
-        ),
-    )
-    .await;
+        );
+        tokio::pin!(registration);
+        tokio::select! {
+            result = &mut registration => Some(result),
+            _ = request_received => None,
+        }
+    };
     reject.send(()).unwrap();
     // The rejected registration's handlers are removed in the background.
     let retried = timeout(WAIT, async {
@@ -428,7 +434,7 @@ async fn dropped_registration_is_rolled_back_when_rejected() {
     client.force_stop();
     assert_eq!(
         (
-            dropped.is_err(),
+            dropped.is_none(),
             matches!(retried, Ok(Ok(()))),
             registrations
         ),

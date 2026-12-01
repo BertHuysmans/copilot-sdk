@@ -130,6 +130,7 @@ public sealed class FfiRuntimeHostLifetimeTests
     [Fact]
     public async Task Dispose_Retains_Callback_Until_Connection_Close_Succeeds()
     {
+        using var watchdog = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var allowClose = false;
         var closeCalls = 0;
         var shutdownCalls = 0;
@@ -170,12 +171,28 @@ public sealed class FfiRuntimeHostLifetimeTests
 
         host.Dispose();
 
-        Assert.Equal(0, Volatile.Read(ref callbackReleaseCalls));
-        Assert.Equal(0, Volatile.Read(ref shutdownCalls));
+        var failure = Record.Exception(() =>
+        {
+            Assert.Equal(0, Volatile.Read(ref callbackReleaseCalls));
+            Assert.Equal(0, Volatile.Read(ref shutdownCalls));
+        });
 
         Volatile.Write(ref allowClose, true);
-        await cleanupCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        AssertNoCleanupRetryScheduled(hostType, host);
+        try
+        {
+            // Observe the automatic retry, not thread-pool scheduling latency.
+            // One watchdog bounds the test, including cleanup after assertion failure.
+            await cleanupCompleted.Task.WaitAsync(Timeout.InfiniteTimeSpan, watchdog.Token);
+            AssertNoCleanupRetryScheduled(hostType, host);
+        }
+        catch (Exception ex) when (failure is not null)
+        {
+            throw new AggregateException(failure, ex);
+        }
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
         Assert.Equal(1, Volatile.Read(ref callbackReleaseCalls));
         Assert.Equal(1, Volatile.Read(ref shutdownCalls));
 

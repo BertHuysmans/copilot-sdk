@@ -54,21 +54,6 @@ public record AutopilotObjectiveState(
     public AutopilotObjectiveState {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param id the {@code id} property
-     * @param objective the {@code objective} property
-     * @param status the {@code status} property
-     * @param turnCount the {@code turnCount} property
-     * @param pauseReason the {@code pauseReason} property
-     * @param completionSummary the {@code completionSummary} property
-     * @param creditCountNanoAiu the {@code creditCountNanoAiu} property
-     * @param creditLimit the {@code creditLimit} property
-     */
-    public AutopilotObjectiveState(Long id, String objective, AutopilotObjectiveStatus status, Long turnCount, String pauseReason, String completionSummary, String creditCountNanoAiu, AutopilotObjectiveCreditLimit creditLimit) {
-        this(id, objective, status, turnCount, null, null, pauseReason, completionSummary, creditCountNanoAiu, creditLimit);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

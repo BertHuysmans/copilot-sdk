@@ -36,7 +36,9 @@ ACP accepts only loopback addresses. Non-loopback JSON-RPC requires a connection
     /** SDK JSON-RPC connection token. Required for non-loopback JSON-RPC listeners; unsupported for ACP. */
     @JsonProperty("connectionToken") String connectionToken,
     /** Required ACP launcher inputs. Omit for JSON-RPC. */
-    @JsonProperty("acp") HostAcpTransportOptions acp
+    @JsonProperty("acp") HostAcpTransportOptions acp,
+    /** Optional JSON-RPC host bootstrap. Requires the owning native SDK connection. */
+    @JsonProperty("bootstrap") HostJsonRpcBootstrapOptions bootstrap
 ) {
 
     /**
@@ -66,6 +68,7 @@ ACP accepts only loopback addresses. Non-loopback JSON-RPC requires a connection
         private Long port;
         private String connectionToken;
         private HostAcpTransportOptions acp;
+        private HostJsonRpcBootstrapOptions bootstrap;
 
         /**
          * Sets the {@code protocol} property.
@@ -140,6 +143,18 @@ ACP accepts only loopback addresses. Non-loopback JSON-RPC requires a connection
         }
 
         /**
+         * Sets the {@code bootstrap} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        @com.microsoft.copilot.CopilotExperimental
+        public Builder bootstrap(HostJsonRpcBootstrapOptions value) {
+            this.bootstrap = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
@@ -148,7 +163,7 @@ ACP accepts only loopback addresses. Non-loopback JSON-RPC requires a connection
         public HostTransportsStartParams build() {
             if (protocol == null) throw new IllegalStateException("Missing required property: protocol");
             if (transport == null) throw new IllegalStateException("Missing required property: transport");
-            return new HostTransportsStartParams(protocol, transport, hostname, port, connectionToken, acp);
+            return new HostTransportsStartParams(protocol, transport, hostname, port, connectionToken, acp, bootstrap);
         }
     }
 }

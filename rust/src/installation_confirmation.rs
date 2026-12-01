@@ -97,7 +97,6 @@ impl InstallationConfirmationDispatcher {
             warn!("confirmation request retired before dispatch");
             return;
         };
-        let request_cancelled = pending.cancellation().clone();
         let connection_closed = client.rpc.connection_closed_token();
         let context = InstallationConfirmationContext {
             cancellation: connection_closed.child_token(),
@@ -105,6 +104,7 @@ impl InstallationConfirmationDispatcher {
         let handler = self.handler.read().clone();
         let dispatcher = self.clone();
         tokio::spawn(async move {
+            let request_cancelled = pending.cancellation();
             let outcome = tokio::select! {
                 biased;
                 _ = connection_closed.cancelled() => return,

@@ -25,7 +25,9 @@ public record SessionOpenHookOptions(
     /** Explicit discovery-only file-hook roots, separate from callback hooks and filesystem grants. Available without enableConfigDiscovery or enableFileHooks, which controls repository-origin hooks only; hook/managed disables still apply. Relative SDK paths resolve once when supplied against the request's effective workingDirectory; retained roots do not move on cwd changes. Null and omission are equivalent; [] clears only the explicit SDK contribution. */
     @JsonProperty("directories") List<String> directories,
     /** Live gate for repository-origin file hooks, including the primary repository, trusted repository-configured roots, and accepted startup additional directories (including CLI --add-dir). False suppresses these hooks; explicit hookDirectories and SDK callbacks are independent. Additional-root eligibility and the DISABLE_ADDITIONAL_DIRECTORY_HOOKS escape hatch are captured at create/cold resume, not expanded by later grants or feature-flag changes. Discovery uses containing Git roots, so supply only trusted repositories: commands and prompts need no further approval. Policy, hook-disable settings, and sandbox rules still apply. Provider-backed sessions skip repository hooks with a warning on omission, skip silently on false, and reject explicit true. */
-    @JsonProperty("enableRepositoryHooks") Boolean enableRepositoryHooks
+    @JsonProperty("enableRepositoryHooks") Boolean enableRepositoryHooks,
+    /** Live gate for host-discovered hooks: user hook files in the Copilot home hooks directory, hooks in the user settings file, and plugin hooks (installed plugins and plugin directories), including their startup prompts and hooks inside user or plugin custom agents the runtime discovers. Defaults to true. False stops these hooks without changing managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, hooks inside agents from explicit agent directories, or repository hooks (controlled by enableRepositoryHooks). */
+    @JsonProperty("enableHostHooks") Boolean enableHostHooks
 ) {
 
     /**
@@ -49,6 +51,7 @@ public record SessionOpenHookOptions(
         private Builder() {}
         private List<String> directories;
         private Boolean enableRepositoryHooks;
+        private Boolean enableHostHooks;
 
         /**
          * Sets the {@code directories} property.
@@ -73,13 +76,24 @@ public record SessionOpenHookOptions(
         }
 
         /**
+         * Sets the {@code enableHostHooks} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder enableHostHooks(Boolean value) {
+            this.enableHostHooks = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
          * @since 2.0.0
          */
         public SessionOpenHookOptions build() {
-            return new SessionOpenHookOptions(directories, enableRepositoryHooks);
+            return new SessionOpenHookOptions(directories, enableRepositoryHooks, enableHostHooks);
         }
     }
 }

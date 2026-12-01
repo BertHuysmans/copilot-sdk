@@ -61,21 +61,6 @@ public record SlashCommandInfo(
     public SlashCommandInfo {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param name the {@code name} property
-     * @param aliases the {@code aliases} property
-     * @param description the {@code description} property
-     * @param kind the {@code kind} property
-     * @param input the {@code input} property
-     * @param allowDuringAgentExecution the {@code allowDuringAgentExecution} property
-     * @param experimental the {@code experimental} property
-     * @param schedulable the {@code schedulable} property
-     */
-    public SlashCommandInfo(String name, List<String> aliases, String description, SlashCommandKind kind, SlashCommandInput input, Boolean allowDuringAgentExecution, Boolean experimental, Boolean schedulable) {
-        this(name, null, null, null, null, null, null, null, aliases, description, kind, input, allowDuringAgentExecution, experimental, schedulable);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

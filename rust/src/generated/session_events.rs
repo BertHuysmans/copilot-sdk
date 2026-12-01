@@ -151,7 +151,7 @@ pub use payloads::{
     SessionCompactionStartData, SessionCompactionSummarizedData, SessionCompletionReceiptData,
     SessionContextChangedData, SessionContextClearedData, SessionCustomAgentsUpdatedData,
     SessionCustomNotificationData, SessionErrorData, SessionEventData, SessionEventType,
-    SessionExtensionsAttachmentsPushedData, SessionExtensionsLoadedData,
+    SessionExtensionsAttachmentsPushedData, SessionExtensionsLoadedData, SessionFeedbackNudgeData,
     SessionFusionCompletedData, SessionFusionResolvedData, SessionFusionRouteFailedData,
     SessionFusionRouteStartedData, SessionHandoffData, SessionIdleData, SessionIndexedSearchData,
     SessionInfoData, SessionJournalLinkData, SessionLimitsConfig,

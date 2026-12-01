@@ -56,18 +56,6 @@ public final class UserInputRequestedEvent extends SessionEvent {
         public UserInputRequestedEventData {}
 
         /**
-         * Creates a text-only value using the existing v2 positional signature.
-         * @param requestId the requestId property
-         * @param question the question property
-         * @param choices the choices property
-         * @param allowFreeform the allowFreeform property
-         * @param toolCallId the toolCallId property
-         */
-        public UserInputRequestedEventData(String requestId, String question, List<String> choices, Boolean allowFreeform, String toolCallId) {
-            this(requestId, question, choices, allowFreeform, toolCallId, null);
-        }
-
-        /**
          * Returns a named builder.
          * @return a new builder
          * @since 2.0.0

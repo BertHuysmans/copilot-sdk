@@ -16,3 +16,7 @@ func openLibrary(path string) (uintptr, error) {
 	}
 	return uintptr(handle), nil
 }
+
+func lookupSymbol(handle uintptr, name string) (uintptr, error) {
+	return syscall.GetProcAddress(syscall.Handle(handle), name)
+}

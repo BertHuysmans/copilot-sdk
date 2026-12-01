@@ -74,6 +74,22 @@ public final class SessionModelApi {
     }
 
     /**
+     * Resolves a default model from fresh host settings, the host environment, and the caller's exact catalog snapshot, without retaining the current model or reasoning override. Does not fetch models, read the session catalog cache, or mutate selection. Requires a trusted host because the request supplies a settings context.
+     * <p>
+     * Note: the {@code sessionId} field in the params record is overridden
+     * by the session-scoped wrapper; any value provided is ignored.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<ModelResolveDefaultResult> resolveDefault(SessionModelResolveDefaultParams params) {
+        com.fasterxml.jackson.databind.node.ObjectNode _p = MAPPER.valueToTree(params);
+        _p.put("sessionId", this.sessionId);
+        return caller.invoke("session.model.resolveDefault", _p, ModelResolveDefaultResult.class);
+    }
+
+    /**
      * Reads the session's cached startup model state without fetching a catalog or resolving credentials. An interactive host can claim the one-time enablement prompt after applying its startup configuration. Claims remain shared with the owning host and are scoped to this session's lifetime.
      * <p>
      * Note: the {@code sessionId} field in the params record is overridden

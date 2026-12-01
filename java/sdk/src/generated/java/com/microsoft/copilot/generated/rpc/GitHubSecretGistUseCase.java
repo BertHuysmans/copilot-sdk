@@ -23,7 +23,9 @@ enum GitHubSecretGistUseCase {
     /** The {@code session} variant. */
     SESSION("session"),
     /** The {@code research} variant. */
-    RESEARCH("research");
+    RESEARCH("research"),
+    /** The {@code debug} variant. */
+    DEBUG("debug");
 
     private final String value;
     GitHubSecretGistUseCase(String value) { this.value = value; }

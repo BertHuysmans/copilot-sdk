@@ -139,7 +139,6 @@ impl EntraTokenDispatcher {
         let Some(pending) = client.rpc.cancellable_requests.claim(request.id) else {
             return;
         };
-        let request_cancelled = pending.cancellation().clone();
         let connection_closed = client.rpc.connection_closed_token();
         let context = EntraTokenProviderContext {
             cancellation: connection_closed.child_token(),
@@ -147,6 +146,7 @@ impl EntraTokenDispatcher {
         drop(client);
         let dispatcher = self.clone();
         tokio::spawn(async move {
+            let request_cancelled = pending.cancellation();
             let outcome = tokio::select! {
                 biased;
                 _ = connection_closed.cancelled() => return,

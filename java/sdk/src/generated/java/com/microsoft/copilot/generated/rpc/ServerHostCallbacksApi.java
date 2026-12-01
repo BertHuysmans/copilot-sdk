@@ -37,4 +37,15 @@ public final class ServerHostCallbacksApi {
         return caller.invoke("host.callbacks.register", params, Void.class);
     }
 
+    /**
+     * Updates application callback capabilities only on the original SDK runtime controller. Omitted flags preserve their current values; false disables the selected callback. This registration does not change foreground or spawn callbacks. The runtime retains session and process ownership.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<Void> registerApplication(HostCallbacksRegisterApplicationParams params) {
+        return caller.invoke("host.callbacks.registerApplication", params, Void.class);
+    }
+
 }

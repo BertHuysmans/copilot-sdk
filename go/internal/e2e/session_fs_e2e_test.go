@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	copilot "github.com/microsoft/copilot-sdk/go/v2"
@@ -37,6 +39,66 @@ func TestSessionFSE2E(t *testing.T) {
 		opts.SessionFS = sessionFSConfig
 	})
 	t.Cleanup(func() { client.ForceStop() })
+
+	t.Run("should fork provider storage without a destination session handle", func(t *testing.T) {
+		ctx.ConfigureForTest(t)
+		var resolvedMu sync.Mutex
+		var resolved []string
+		forkClient := ctx.NewClient(func(opts *copilot.ClientOptions) {
+			opts.SessionFS = sessionFSConfig
+			opts.ResolveSessionFSProvider = func(sessionID string) copilot.SessionFSProvider {
+				resolvedMu.Lock()
+				resolved = append(resolved, sessionID)
+				resolvedMu.Unlock()
+				return &testSessionFSHandler{root: providerRoot, sessionID: sessionID}
+			}
+		})
+		t.Cleanup(func() { forkClient.ForceStop() })
+		source, err := forkClient.CreateSession(t.Context(), &copilot.CreateSessionOptions{
+			Permissions: copilot.SessionPermissionOptions{OnRequest: copilot.PermissionHandler.ApproveAll},
+			State:       copilot.SessionStateOptions{CreateSessionFSProvider: createSessionFSHandler},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := source.RPC.History.ImportConversation(t.Context(), &rpc.SessionHistoryImportConversationRequest{
+			Events: []rpc.HistoryImportConversationEvent{
+				rpc.HistoryImportConversationEventUserMessage{Data: rpc.HistoryImportUserMessage{Content: "provider history"}},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		path := sessionStatePath + "/files/provider-fork.txt"
+		original := p(source.SessionID, path)
+		if err := os.MkdirAll(filepath.Dir(original), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(original, []byte("provider fork witness\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fork, err := forkClient.RPC.Sessions.Fork(t.Context(), &rpc.SessionsForkRequest{SessionID: source.SessionID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fork.SessionID == source.SessionID {
+			t.Fatalf("fork reused source ID %s", source.SessionID)
+		}
+		resolvedMu.Lock()
+		destinationResolved := slices.Contains(resolved, fork.SessionID)
+		resolvedMu.Unlock()
+		if !destinationResolved {
+			t.Fatalf("resolver did not receive destination %s", fork.SessionID)
+		}
+		for _, sessionID := range []string{source.SessionID, fork.SessionID} {
+			content, err := os.ReadFile(p(sessionID, path))
+			if err != nil || string(content) != "provider fork witness\n" {
+				t.Fatalf("provider file for %s: %q, %v", sessionID, content, err)
+			}
+		}
+		if err := source.Disconnect(); err != nil {
+			t.Fatal(err)
+		}
+	})
 
 	t.Run("should view an image that exists only in the binary session fs provider", func(t *testing.T) {
 		ctx.ConfigureForTest(t)

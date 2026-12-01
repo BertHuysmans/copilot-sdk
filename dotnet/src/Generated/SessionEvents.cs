@@ -122,6 +122,7 @@ namespace Microsoft.Copilot;
 [JsonDerivedType(typeof(SessionErrorEvent), "session.error")]
 [JsonDerivedType(typeof(SessionExtensionsLoadedEvent), "session.extensions_loaded")]
 [JsonDerivedType(typeof(SessionExtensionsAttachmentsPushedEvent), "session.extensions.attachments_pushed")]
+[JsonDerivedType(typeof(SessionFeedbackNudgeEvent), "session.feedback_nudge")]
 [JsonDerivedType(typeof(SessionFusionCompletedEvent), "session.fusion_completed")]
 [JsonDerivedType(typeof(SessionFusionResolvedEvent), "session.fusion_resolved")]
 [JsonDerivedType(typeof(SessionFusionRouteFailedEvent), "session.fusion_route_failed")]
@@ -452,6 +453,8 @@ internal sealed partial class SessionEventJsonConverter : JsonConverter<SessionE
                     return SessionEventsJsonContext.Default.McpToolsListChangedEvent;
                 if (type.SequenceEqual("session.canvas.removed"u8))
                     return SessionEventsJsonContext.Default.SessionCanvasRemovedEvent;
+                if (type.SequenceEqual("session.feedback_nudge"u8))
+                    return SessionEventsJsonContext.Default.SessionFeedbackNudgeEvent;
                 if (type.SequenceEqual("session.indexed_search"u8))
                     return SessionEventsJsonContext.Default.SessionIndexedSearchEvent;
                 break;
@@ -1108,6 +1111,20 @@ public sealed partial class SessionAutoTierRecommendationEvent : SessionEvent
     /// <summary>The <c>session.auto_tier_recommendation</c> event payload.</summary>
     [JsonPropertyName("data")]
     public required SessionAutoTierRecommendationData Data { get; set; }
+}
+
+/// <summary>Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.</summary>
+/// <remarks>Represents the <c>session.feedback_nudge</c> event.</remarks>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+public sealed partial class SessionFeedbackNudgeEvent : SessionEvent
+{
+    /// <inheritdoc />
+    [JsonIgnore]
+    public override string Type => "session.feedback_nudge";
+
+    /// <summary>The <c>session.feedback_nudge</c> event payload.</summary>
+    [JsonPropertyName("data")]
+    public required SessionFeedbackNudgeData Data { get; set; }
 }
 
 /// <summary>A transient Auto preference failure emitted when the runtime cannot mint or accept a usable model and token pair. The previously effective preference remains active, so SDK clients can surface a non-blocking failure without changing their committed-tier state. This event is ephemeral and is not persisted or replayed on resume.</summary>
@@ -3788,6 +3805,27 @@ public sealed partial class SessionAutoTierRecommendationData
     public required RecommendedAutoTier RecommendedAutoTier { get; set; }
 }
 
+/// <summary>Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+public sealed partial class SessionFeedbackNudgeData
+{
+    /// <summary>User aborts after the first frustrated message.</summary>
+    [JsonPropertyName("abortCount")]
+    public required long AbortCount { get; set; }
+
+    /// <summary>Failed or abandoned task outcomes after the first frustrated message.</summary>
+    [JsonPropertyName("failedTaskCount")]
+    public required long FailedTaskCount { get; set; }
+
+    /// <summary>User messages the sentiment judge classified as frustrated with high confidence.</summary>
+    [JsonPropertyName("frustratedMessageCount")]
+    public required long FrustratedMessageCount { get; set; }
+
+    /// <summary>User-initiated model switches after the first frustrated message.</summary>
+    [JsonPropertyName("modelSwitchCount")]
+    public required long ModelSwitchCount { get; set; }
+}
+
 /// <summary>A transient Auto preference failure emitted when the runtime cannot mint or accept a usable model and token pair. The previously effective preference remains active, so SDK clients can surface a non-blocking failure without changing their committed-tier state. This event is ephemeral and is not persisted or replayed on resume.</summary>
 public sealed partial class SessionAutoTierSwitchFailedData
 {
@@ -6267,6 +6305,12 @@ public sealed partial class PromptCacheBreakData
     [JsonPropertyName("contributingReasons")]
     public required string[] ContributingReasons { get; set; }
 
+    /// <summary>Tokens the provider re-processed that the previous request had cached and this request still sent: the frontier capped at this prompt, less the tokens that survived.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("excessTokens")]
+    internal long? ExcessTokens { get; set; }
+
     /// <summary>Prior cached prompt frontier in tokens.</summary>
     [JsonPropertyName("frontierTokens")]
     public required long FrontierTokens { get; set; }
@@ -6291,11 +6335,59 @@ public sealed partial class PromptCacheBreakData
     [JsonPropertyName("retentionRatio")]
     public required double RetentionRatio { get; set; }
 
+    /// <summary>Field groups of the first rewritten message that changed: role, content, tool_calls, reasoning, or other.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteChangedFields")]
+    internal string[]? RewriteChangedFields { get; set; }
+
+    /// <summary>Whether the surviving cached tokens reach at least half of rewriteTokenOffset; false means the cache was lost before the rewrite point.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteExplainsShortfall")]
+    internal bool? RewriteExplainsShortfall { get; set; }
+
+    /// <summary>Whether rewriteMessageIndex is the exact first rewritten message rather than an upper bound.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteIndexExact")]
+    internal bool? RewriteIndexExact { get; set; }
+
+    /// <summary>Every conversation message before this index is unchanged; equals rewriteMessageIndex when the rewrite position is exact.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteIndexLowerBound")]
+    internal long? RewriteIndexLowerBound { get; set; }
+
+    /// <summary>Whether the rewrite inserted a message in front of the previous one rather than editing it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteIsInsertion")]
+    internal bool? RewriteIsInsertion { get; set; }
+
     /// <summary>Index of the first conversation message whose content changed.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonInclude]
     [JsonPropertyName("rewriteMessageIndex")]
     internal long? RewriteMessageIndex { get; set; }
+
+    /// <summary>Part kinds of the first rewritten message, for example text, image, or tool_call.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewritePartKinds")]
+    internal string[]? RewritePartKinds { get; set; }
+
+    /// <summary>Part kinds the first rewritten message had in the previous request.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewritePreviousPartKinds")]
+    internal string[]? RewritePreviousPartKinds { get; set; }
+
+    /// <summary>Role of the first rewritten message, when its position is exact.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteRole")]
+    internal string? RewriteRole { get; set; }
 
     /// <summary>Shape of the history rewrite, for example whether the history grew or shrank.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -6308,6 +6400,12 @@ public sealed partial class PromptCacheBreakData
     [JsonInclude]
     [JsonPropertyName("rewriteSource")]
     internal string[]? RewriteSource { get; set; }
+
+    /// <summary>Estimated prompt tokens before the earliest possible rewrite position.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonInclude]
+    [JsonPropertyName("rewriteTokenOffset")]
+    internal long? RewriteTokenOffset { get; set; }
 
     /// <summary>Cached prefix tokens lost since the prior call.</summary>
     [JsonPropertyName("shortfallTokens")]
@@ -26969,6 +27067,8 @@ public readonly struct ExtensionsLoadedExtensionStatus : IEquatable<ExtensionsLo
 [JsonSerializable(typeof(SessionExtensionsAttachmentsPushedEvent))]
 [JsonSerializable(typeof(SessionExtensionsLoadedData))]
 [JsonSerializable(typeof(SessionExtensionsLoadedEvent))]
+[JsonSerializable(typeof(SessionFeedbackNudgeData))]
+[JsonSerializable(typeof(SessionFeedbackNudgeEvent))]
 [JsonSerializable(typeof(SessionFusionCompletedData))]
 [JsonSerializable(typeof(SessionFusionCompletedEvent))]
 [JsonSerializable(typeof(SessionFusionResolvedData))]

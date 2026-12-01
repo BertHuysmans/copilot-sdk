@@ -293,13 +293,13 @@ class GeneratedTypesJacksonRoundTripTest {
     }
 
     @Test
-    void recordConstructorsMatchPublishedDescriptors() throws Exception {
+    void recordConstructorsExposeOnlyCanonicalConstructor() throws Exception {
         var records = discoverGeneratedClasses().stream().filter(Class::isRecord)
                 .filter(record -> Modifier.isPublic(record.getModifiers()))
                 .filter(GeneratedTypesJacksonRoundTripTest::isSelectedBuilderOwner).toList();
         assertFalse(records.isEmpty(), "Should discover generated records");
         for (Class<?> record : records) {
-            GeneratedBuilderEvolutionTest.assertCanonicalAndPublishedConstructors(record);
+            GeneratedBuilderEvolutionTest.assertCanonicalConstructorOnly(record);
         }
     }
 

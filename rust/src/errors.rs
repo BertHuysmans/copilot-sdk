@@ -256,7 +256,7 @@ impl fmt::Display for SessionErrorKind {
 pub enum ErrorKind {
     /// JSON-RPC transport or protocol violation.
     Protocol(ProtocolErrorKind),
-    /// The CLI returned a JSON-RPC error response.
+    /// A JSON-RPC error response.
     Rpc {
         /// JSON-RPC error code.
         code: i32,
@@ -358,11 +358,28 @@ impl Error {
         }
     }
 
-    /// An [`ErrorKind::Rpc`] error from a JSON-RPC error response. The wire code
-    /// is an `i64`, as the CLI's is; the public code is an `i32`, which every
-    /// code the CLI sends fits. A wider code saturates, and the message keeps
-    /// its exact value.
-    pub(crate) fn from_rpc<C>(code: i64, message: C, data: Option<Value>) -> Self
+    /// Creates an [`ErrorKind::Rpc`] error for a JSON-RPC response or callback.
+    ///
+    /// Request handlers preserve its code, message, and data in their replies.
+    /// Other error kinds use the internal-error code without data.
+    ///
+    /// The wire code is an `i64`. The public code is an `i32`, which every code
+    /// the CLI sends fits. A wider code saturates, and the message keeps its exact value.
+    ///
+    /// ```
+    /// # fn register(client: &copilot_sdk::Client) -> copilot_sdk::Result<()> {
+    /// client.register_request_handler("application.confirm", |_, _| async {
+    ///     Err(copilot_sdk::Error::from_rpc(
+    ///         -32023,
+    ///         "Application confirmation failed",
+    ///         Some(serde_json::json!({ "reason": "approval_required" })),
+    ///     ))
+    /// })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn from_rpc<C>(code: i64, message: C, data: Option<Value>) -> Self
     where
         C: Into<Cow<'static, str>>,
     {

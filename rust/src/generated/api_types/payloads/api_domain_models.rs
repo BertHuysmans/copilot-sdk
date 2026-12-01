@@ -624,6 +624,57 @@ pub(crate) struct ModelRefinePromptRequest {
 }
 crate::record_serde::wire_record!(ModelRefinePromptRequest { attach_id: "attachId" if is_none, text: "text" });
 
+/// Host inputs for resolving the default model without retaining an agent's selection.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelResolveDefaultRequest {
+    /// Original local attachment, supplied only by the trusted CLI bridge.
+    pub attach_id: Option<i64>,
+    /// Whether the session currently permits Auto as a fallback.
+    pub auto_available: bool,
+    /// Explicit command-line selection, when present.
+    pub cli_model: Option<String>,
+    /// The host's current GPT-default experiment evaluation.
+    pub gpt_default_enabled: bool,
+    /// Staff status captured by the host. Missing status means false.
+    pub is_staff: Option<bool>,
+    /// The caller's exact catalog snapshot, in its original order.
+    /// An unavailable catalog must be an empty array, not a cached session catalog.
+    pub models: Vec<ModelDefaultResolutionCatalogEntry>,
+    /// Settings paths and host environment, read afresh for this request.
+    pub settings_context: ModelPickerSettingsContext,
+}
+crate::record_serde::wire_record!(ModelResolveDefaultRequest { attach_id: "attachId" if is_none, auto_available: "autoAvailable", cli_model: "cliModel" if is_none, gpt_default_enabled: "gptDefaultEnabled", is_staff: "isStaff" if is_none, models: "models", settings_context: "settingsContext" });
+
+/// Default selection facts. Resolution does not change the session or persisted settings.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelResolveDefaultResult {
+    /// Resolved model, omitted when no supported default exists.
+    pub model_id: Option<String>,
+    /// Provider identity attached to the resolved saved selection.
+    pub provider_id: Option<String>,
+    /// Reasoning effort to restore. Null explicitly clears an agent override.
+    pub reasoning_effort: Option<String>,
+    /// Resolver source annotation, distinct from a later model-switch source.
+    pub source: String,
+    /// Nonfatal selection warning. The runtime also logs resolver diagnostics.
+    pub warning: Option<String>,
+}
+crate::record_serde::wire_record!(ModelResolveDefaultResult { model_id: "modelId" if is_none, provider_id: "providerId" if is_none, reasoning_effort: "reasoningEffort", source: "source", warning: "warning" if is_none });
+
 /// Host-supplied exact model selection IDs to allow for this running session. CAPI IDs are intersected with repository `.github/allowed_models.txt` policy; provider-qualified IDs remain exempt from repository-only policy but are restricted by this host list. Omit or pass null to clear the host restriction; an explicit empty or disjoint list is rejected. Validation and pre-selection fallback failures preserve the previous restriction. Failures after a fallback selection commits retain the new restriction and selected model; callers should inspect current session state after such an error.
 ///
 /// <div class="warning">

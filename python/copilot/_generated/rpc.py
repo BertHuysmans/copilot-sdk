@@ -8377,14 +8377,19 @@ class ExtensionSources:
     """Discover personal extensions when true; exclude them when false. Omission preserves
     existing discovery.
     """
+    session: bool | None = None
+    """Permit session-owned extensions, including agent-authored extensions. Defaults to true;
+    management and file authoring are unaffected.
+    """
 
     @staticmethod
     def from_dict(obj: Any) -> 'ExtensionSources':
         assert isinstance(obj, dict)
         plugins = from_union([from_bool, from_none], obj.get("plugins"))
         project = from_union([from_bool, from_none], obj.get("project"))
+        session = from_union([from_bool, from_none], obj.get("session"))
         user = from_union([from_bool, from_none], obj.get("user"))
-        return ExtensionSources(plugins, project, user)
+        return ExtensionSources(plugins, project, user, session)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -8392,6 +8397,8 @@ class ExtensionSources:
             result["plugins"] = from_union([from_bool, from_none], self.plugins)
         if self.project is not None:
             result["project"] = from_union([from_bool, from_none], self.project)
+        if self.session is not None:
+            result["session"] = from_union([from_bool, from_none], self.session)
         if self.user is not None:
             result["user"] = from_union([from_bool, from_none], self.user)
         return result
@@ -8432,6 +8439,26 @@ class ExtensionsEnableRequest:
     def to_dict(self) -> dict:
         result: dict = {}
         result["id"] = from_str(self.id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _ExtensionsSetManagementToolsRequest:
+    """The live extension management gate for the current session service."""
+
+    enabled: bool
+    """Whether extension management tools can change extension state."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_ExtensionsSetManagementToolsRequest':
+        assert isinstance(obj, dict)
+        enabled = from_bool(obj.get("enabled"))
+        return _ExtensionsSetManagementToolsRequest(enabled)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["enabled"] = from_bool(self.enabled)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -10058,6 +10085,8 @@ class _GitHubSecretGistFile:
 # Experimental: this enum is part of an experimental API and may change or be removed.
 class _GitHubSecretGistUseCase(Enum):
     """The export purpose that selects existing account policy and error messages."""
+    # Export debug logs under the existing debug account policy.
+    DEBUG = "debug"
     # Export a research report under the existing research account policy.
     RESEARCH = "research"
     # Export a session transcript under the existing session account policy.
@@ -12042,6 +12071,60 @@ class HostCallbackCaller:
         result["isExtension"] = from_bool(self.is_extension)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostApplicationCallbacksRegisterRequest:
+    """Application callbacks from the original SDK-owned runtime controller."""
+
+    cli_documentation_help: bool | None = None
+    """Ask the original application for its CLI documentation help."""
+
+    extension_host_state_changed: bool | None = None
+    """Notify the original application when extension negotiation or configuration settles."""
+
+    mcp_oauth: bool | None = None
+    """Forward host-driven MCP OAuth store, progress, and authorization requests to this
+    application.
+    """
+    memory_snapshots: bool | None = None
+    """Allow memory snapshot requests to the original application."""
+
+    session_disposal: bool | None = None
+    """Ask the application to release session-local resources during canonical shutdown."""
+
+    shutdown: bool | None = None
+    """Ask the original application to finish its cleanup and final telemetry before runtime
+    shutdown.
+    """
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostApplicationCallbacksRegisterRequest':
+        assert isinstance(obj, dict)
+        cli_documentation_help = from_union([from_bool, from_none], obj.get("cliDocumentationHelp"))
+        extension_host_state_changed = from_union([from_bool, from_none], obj.get("extensionHostStateChanged"))
+        mcp_oauth = from_union([from_bool, from_none], obj.get("mcpOauth"))
+        memory_snapshots = from_union([from_bool, from_none], obj.get("memorySnapshots"))
+        session_disposal = from_union([from_bool, from_none], obj.get("sessionDisposal"))
+        shutdown = from_union([from_bool, from_none], obj.get("shutdown"))
+        return _HostApplicationCallbacksRegisterRequest(cli_documentation_help, extension_host_state_changed, mcp_oauth, memory_snapshots, session_disposal, shutdown)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.cli_documentation_help is not None:
+            result["cliDocumentationHelp"] = from_union([from_bool, from_none], self.cli_documentation_help)
+        if self.extension_host_state_changed is not None:
+            result["extensionHostStateChanged"] = from_union([from_bool, from_none], self.extension_host_state_changed)
+        if self.mcp_oauth is not None:
+            result["mcpOauth"] = from_union([from_bool, from_none], self.mcp_oauth)
+        if self.memory_snapshots is not None:
+            result["memorySnapshots"] = from_union([from_bool, from_none], self.memory_snapshots)
+        if self.session_disposal is not None:
+            result["sessionDisposal"] = from_union([from_bool, from_none], self.session_disposal)
+        if self.shutdown is not None:
+            result["shutdown"] = from_union([from_bool, from_none], self.shutdown)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class HostAuthenticateRequest:
@@ -12201,10 +12284,10 @@ class HostGitHubEnvironmentOptions:
     """Human-readable environment display name."""
 
     require_connection_binding: bool | None = None
-    """Require sealed, connection-bound authentication (default true), independent of listener
-    address. False permits unsealed direct credentials and unbound sealed relay credentials;
-    use only when the caller fully controls and trusts the direct transport. Relay token
-    encryption remains mandatory.
+    """Require sealed, connection-bound authentication for relay clients (default true). False
+    permits unbound sealed relay credentials for compatibility; these credentials are
+    replayable. Direct listeners always require sealed, connection-bound authentication.
+    Relay token encryption remains mandatory.
     """
 
     @staticmethod
@@ -12476,6 +12559,95 @@ class HostForegroundSessionResult:
             result["error"] = from_union([from_str, from_none], self.error)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostManagedSessionOptions:
+    """Foreground-session inputs for a locally discoverable background host."""
+
+    home_directory: str
+    """Operating-system home directory used for local discovery."""
+
+    started_at: str
+    """Application launch identity used by ownership-checked exit cleanup."""
+
+    version: str
+    """Application version recorded in discovery."""
+
+    working_directory: str
+    """Working directory for the foreground session."""
+
+    agent: str | None = None
+    """Custom agent selected before discovery publication."""
+
+    allow_all: bool | None = None
+    """Approve tools and allow unrestricted paths and URLs."""
+
+    allow_all_paths: bool | None = None
+    """Allow unrestricted paths."""
+
+    allow_all_tools: bool | None = None
+    """Approve tool requests without an interactive prompt."""
+
+    allow_all_urls: bool | None = None
+    """Allow unrestricted URLs."""
+
+    copilot_home: str | None = None
+    """Optional application state root used for local discovery."""
+
+    limits: SessionLimitsConfig | None = None
+    """Initial execution limits."""
+
+    model: str | None = None
+    """Initial model selection."""
+
+    name: str | None = None
+    """Initial friendly session name."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostManagedSessionOptions':
+        assert isinstance(obj, dict)
+        home_directory = from_str(obj.get("homeDirectory"))
+        started_at = from_str(obj.get("startedAt"))
+        version = from_str(obj.get("version"))
+        working_directory = from_str(obj.get("workingDirectory"))
+        agent = from_union([from_str, from_none], obj.get("agent"))
+        allow_all = from_union([from_bool, from_none], obj.get("allowAll"))
+        allow_all_paths = from_union([from_bool, from_none], obj.get("allowAllPaths"))
+        allow_all_tools = from_union([from_bool, from_none], obj.get("allowAllTools"))
+        allow_all_urls = from_union([from_bool, from_none], obj.get("allowAllUrls"))
+        copilot_home = from_union([from_str, from_none], obj.get("copilotHome"))
+        limits = from_union([SessionLimitsConfig.from_dict, from_none], obj.get("limits"))
+        model = from_union([from_str, from_none], obj.get("model"))
+        name = from_union([from_str, from_none], obj.get("name"))
+        return _HostManagedSessionOptions(home_directory, started_at, version, working_directory, agent, allow_all, allow_all_paths, allow_all_tools, allow_all_urls, copilot_home, limits, model, name)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["homeDirectory"] = from_str(self.home_directory)
+        result["startedAt"] = from_str(self.started_at)
+        result["version"] = from_str(self.version)
+        result["workingDirectory"] = from_str(self.working_directory)
+        if self.agent is not None:
+            result["agent"] = from_union([from_str, from_none], self.agent)
+        if self.allow_all is not None:
+            result["allowAll"] = from_union([from_bool, from_none], self.allow_all)
+        if self.allow_all_paths is not None:
+            result["allowAllPaths"] = from_union([from_bool, from_none], self.allow_all_paths)
+        if self.allow_all_tools is not None:
+            result["allowAllTools"] = from_union([from_bool, from_none], self.allow_all_tools)
+        if self.allow_all_urls is not None:
+            result["allowAllUrls"] = from_union([from_bool, from_none], self.allow_all_urls)
+        if self.copilot_home is not None:
+            result["copilotHome"] = from_union([from_str, from_none], self.copilot_home)
+        if self.limits is not None:
+            result["limits"] = from_union([lambda x: to_class(SessionLimitsConfig, x), from_none], self.limits)
+        if self.model is not None:
+            result["model"] = from_union([from_str, from_none], self.model)
+        if self.name is not None:
+            result["name"] = from_union([from_str, from_none], self.name)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class HostListSessionsRequest:
@@ -12582,6 +12754,183 @@ class HostLocalServerOptions:
             result["token"] = from_union([from_str, from_none], self.token)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMCPOauthAuthorizationURLRequest:
+    """Authorization URL from a specific host-driven MCP OAuth flow."""
+
+    authorization_url: str
+    """URL the application presents to the user."""
+
+    flow_id: str
+    """Identifier of the active host-driven flow."""
+
+    session_id: str
+    """Canonical native session identifier."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMCPOauthAuthorizationURLRequest':
+        assert isinstance(obj, dict)
+        authorization_url = from_str(obj.get("authorizationUrl"))
+        flow_id = from_str(obj.get("flowId"))
+        session_id = from_str(obj.get("sessionId"))
+        return _HostMCPOauthAuthorizationURLRequest(authorization_url, flow_id, session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["authorizationUrl"] = from_str(self.authorization_url)
+        result["flowId"] = from_str(self.flow_id)
+        result["sessionId"] = from_str(self.session_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMCPOauthFlowStatusRequest:
+    """Progress from a specific host-driven MCP OAuth flow."""
+
+    flow_id: str
+    """Identifier of the active host-driven flow."""
+
+    session_id: str
+    """Canonical native session identifier."""
+
+    status: str
+    """Runtime OAuth flow status."""
+
+    message: str | None = None
+    """Optional explanation for the status."""
+
+    payload_json: str | None = None
+    """Optional serialized flow details."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMCPOauthFlowStatusRequest':
+        assert isinstance(obj, dict)
+        flow_id = from_str(obj.get("flowId"))
+        session_id = from_str(obj.get("sessionId"))
+        status = from_str(obj.get("status"))
+        message = from_union([from_none, from_str], obj.get("message"))
+        payload_json = from_union([from_none, from_str], obj.get("payloadJson"))
+        return _HostMCPOauthFlowStatusRequest(flow_id, session_id, status, message, payload_json)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["flowId"] = from_str(self.flow_id)
+        result["sessionId"] = from_str(self.session_id)
+        result["status"] = from_str(self.status)
+        result["message"] = from_union([from_none, from_str], self.message)
+        result["payloadJson"] = from_union([from_none, from_str], self.payload_json)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMCPOauthStoreRequest:
+    """An MCP OAuth store operation on the application's registered store."""
+
+    args: Any
+    """Arguments for that store method."""
+
+    method: str
+    """Store method already selected by the runtime's OAuth store implementation."""
+
+    session_id: str
+    """Canonical native session identifier."""
+
+    store_id: str
+    """Application store identifier from the host-driven flow."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMCPOauthStoreRequest':
+        assert isinstance(obj, dict)
+        args = obj.get("args")
+        method = from_str(obj.get("method"))
+        session_id = from_str(obj.get("sessionId"))
+        store_id = from_str(obj.get("storeId"))
+        return _HostMCPOauthStoreRequest(args, method, session_id, store_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["args"] = self.args
+        result["method"] = from_str(self.method)
+        result["sessionId"] = from_str(self.session_id)
+        result["storeId"] = from_str(self.store_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMCPOauthStoreResult:
+    """The application store's response to a read or write."""
+
+    ok: bool
+    """Whether the store operation succeeded."""
+
+    error: str | None = None
+    """Store failure text."""
+
+    value: Any = None
+    """Successful store result, including null for an absent grant."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMCPOauthStoreResult':
+        assert isinstance(obj, dict)
+        ok = from_bool(obj.get("ok"))
+        error = from_union([from_str, from_none], obj.get("error"))
+        value = obj.get("value")
+        return _HostMCPOauthStoreResult(ok, error, value)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["ok"] = from_bool(self.ok)
+        if self.error is not None:
+            result["error"] = from_union([from_str, from_none], self.error)
+        if self.value is not None:
+            result["value"] = self.value
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMemorySnapshotRequest:
+    """A runtime request for an application memory snapshot."""
+
+    capture_full_memory: bool
+    """Include the application's detailed memory information."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMemorySnapshotRequest':
+        assert isinstance(obj, dict)
+        capture_full_memory = from_bool(obj.get("captureFullMemory"))
+        return _HostMemorySnapshotRequest(capture_full_memory)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["captureFullMemory"] = from_bool(self.capture_full_memory)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostMemorySnapshotResult:
+    """Memory information returned by the original application."""
+
+    snapshot: str | None = None
+    """Application memory snapshot, or null when no snapshot is available."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostMemorySnapshotResult':
+        assert isinstance(obj, dict)
+        snapshot = from_union([from_none, from_str], obj.get("snapshot"))
+        return _HostMemorySnapshotResult(snapshot)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["snapshot"] = from_union([from_none, from_str], self.snapshot)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 class HostPolicyPreCheckDecision(Enum):
     """Non-prompting host-policy decision. Defer preserves the runtime's existing judge and
@@ -12638,6 +12987,51 @@ class HostPolicyPreCheckRequest:
         result["sessionId"] = from_str(self.session_id)
         if self.agent_mode is not None:
             result["agentMode"] = from_union([lambda x: to_enum(SessionMode, x), from_none], self.agent_mode)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostPrepareMCPGitHubAuthRequest:
+    """Explicit GitHub-account approvals for MCP servers supplied by the runtime owner."""
+
+    additional_config_json: str
+    """Unprepared explicit MCP server configuration, serialized as JSON."""
+
+    specifications: list[str]
+    """Explicit server-name and approved-origin pairs from the application."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostPrepareMCPGitHubAuthRequest':
+        assert isinstance(obj, dict)
+        additional_config_json = from_str(obj.get("additionalConfigJson"))
+        specifications = from_list(from_str, obj.get("specifications"))
+        return _HostPrepareMCPGitHubAuthRequest(additional_config_json, specifications)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["additionalConfigJson"] = from_str(self.additional_config_json)
+        result["specifications"] = from_list(from_str, self.specifications)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostPrepareMCPGitHubAuthResult:
+    """Remaining MCP configuration after the canonical runtime records GitHub-account approvals."""
+
+    additional_config_json: str
+    """Explicit MCP configuration after approved servers move into native grant storage."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostPrepareMCPGitHubAuthResult':
+        assert isinstance(obj, dict)
+        additional_config_json = from_str(obj.get("additionalConfigJson"))
+        return _HostPrepareMCPGitHubAuthResult(additional_config_json)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["additionalConfigJson"] = from_str(self.additional_config_json)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -12768,6 +13162,148 @@ class HostRegisterSessionRequest:
             result["title"] = from_union([from_str, from_none], self.title)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostReleaseSessionRetentionRequest:
+    """Release a session retention lease from its original controller connection."""
+
+    retention_id: int
+    """Runtime lease identifier from host.retainSession."""
+
+    session_id: str
+    """Session associated with the lease."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostReleaseSessionRetentionRequest':
+        assert isinstance(obj, dict)
+        retention_id = from_int(obj.get("retentionId"))
+        session_id = from_str(obj.get("sessionId"))
+        return _HostReleaseSessionRetentionRequest(retention_id, session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["retentionId"] = from_int(self.retention_id)
+        result["sessionId"] = from_str(self.session_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostReleaseSessionRetentionResult:
+    """Whether the caller released its session retention lease."""
+
+    released: bool
+    """False for an unknown, foreign, or already released lease."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostReleaseSessionRetentionResult':
+        assert isinstance(obj, dict)
+        released = from_bool(obj.get("released"))
+        return _HostReleaseSessionRetentionResult(released)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["released"] = from_bool(self.released)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostRetainSessionRequest:
+    """A session retained by the original runtime controller."""
+
+    session_id: str
+    """Existing local session to retain independently of foreground selection."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostRetainSessionRequest':
+        assert isinstance(obj, dict)
+        session_id = from_str(obj.get("sessionId"))
+        return _HostRetainSessionRequest(session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["sessionId"] = from_str(self.session_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostRetainSessionResult:
+    """A connection-owned session retention lease."""
+
+    retention_id: int
+    """Runtime lease identifier, released automatically when its connection closes."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostRetainSessionResult':
+        assert isinstance(obj, dict)
+        retention_id = from_int(obj.get("retentionId"))
+        return _HostRetainSessionResult(retention_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["retentionId"] = from_int(self.retention_id)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+class _HostSessionCleanupErrorKind(Enum):
+    """Rendered cleanup error or a native error from failed rendering."""
+    RENDERED = "rendered"
+    RENDERING_FAILURE = "renderingFailure"
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+class _HostSessionCleanupRenderingFailureKind(Enum):
+    """A callback failed at the Node native boundary."""
+    NAPI = "napi"
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionCleanupRequest:
+    """An application cleanup request within the runtime-owned session close operation."""
+
+    detach_session_end_hooks: bool
+    """Whether session-end hooks may finish independently of the caller."""
+
+    session_id: str
+    """Canonical public session identifier."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionCleanupRequest':
+        assert isinstance(obj, dict)
+        detach_session_end_hooks = from_bool(obj.get("detachSessionEndHooks"))
+        session_id = from_str(obj.get("sessionId"))
+        return _HostSessionCleanupRequest(detach_session_end_hooks, session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["detachSessionEndHooks"] = from_bool(self.detach_session_end_hooks)
+        result["sessionId"] = from_str(self.session_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionClosedRequest:
+    """A request to release application references after canonical session shutdown."""
+
+    session_id: str
+    """Canonical public session identifier."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionClosedRequest':
+        assert isinstance(obj, dict)
+        session_id = from_str(obj.get("sessionId"))
+        return _HostSessionClosedRequest(session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["sessionId"] = from_str(self.session_id)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class HostSessionCreateResult:
@@ -12828,6 +13364,26 @@ class HostSessionReleasedNotification:
         result: dict = {}
         result["handoffId"] = from_str(self.handoff_id)
         result["hostId"] = from_str(self.host_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSetForegroundSessionRequest:
+    """The foreground selection already made by the original runtime controller."""
+
+    session_id: str | None = None
+    """Existing local session, or null to clear the foreground selection."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSetForegroundSessionRequest':
+        assert isinstance(obj, dict)
+        session_id = from_union([from_none, from_str], obj.get("sessionId"))
+        return _HostSetForegroundSessionRequest(session_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["sessionId"] = from_union([from_none, from_str], self.session_id)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -12898,6 +13454,46 @@ class HostStartResult:
             result["token"] = from_union([from_str, from_none], self.token)
         if self.url is not None:
             result["url"] = from_union([from_str, from_none], self.url)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostTelemetryOptions:
+    """Resolved attribution and policy for an application-owned runtime."""
+
+    client_type: str
+    """First-party client type: cli-interactive, cli-prompt, cli-acp, or cli-server."""
+
+    config_staff: bool
+    """Whether this application has staff configuration."""
+
+    has_custom_provider: bool
+    """Whether a custom model provider disables first-party uploads."""
+
+    server_mode: bool
+    """Whether this application runs in server mode."""
+
+    streamer_mode: bool
+    """Whether streamer mode disables sensitive diagnostics."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostTelemetryOptions':
+        assert isinstance(obj, dict)
+        client_type = from_str(obj.get("clientType"))
+        config_staff = from_bool(obj.get("configStaff"))
+        has_custom_provider = from_bool(obj.get("hasCustomProvider"))
+        server_mode = from_bool(obj.get("serverMode"))
+        streamer_mode = from_bool(obj.get("streamerMode"))
+        return _HostTelemetryOptions(client_type, config_staff, has_custom_provider, server_mode, streamer_mode)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["clientType"] = from_str(self.client_type)
+        result["configStaff"] = from_bool(self.config_staff)
+        result["hasCustomProvider"] = from_bool(self.has_custom_provider)
+        result["serverMode"] = from_bool(self.server_mode)
+        result["streamerMode"] = from_bool(self.streamer_mode)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -19529,6 +20125,52 @@ class ModelContextTierOption:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
+class ModelDefaultResolutionBilling:
+    """Default resolution only needs the catalog billing multiplier."""
+
+    multiplier: float | None = None
+    """Cost multiplier used by the default ordering."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelDefaultResolutionBilling':
+        assert isinstance(obj, dict)
+        multiplier = from_union([from_float, from_none], obj.get("multiplier"))
+        return ModelDefaultResolutionBilling(multiplier)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.multiplier is not None:
+            result["multiplier"] = from_union([to_float, from_none], self.multiplier)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class ModelDefaultResolutionIssue:
+    """A captured catalog advisory. Unknown fields do not affect model resolution."""
+
+    code: str | None = None
+    """Advisory code. Missing or non-string input reads as an empty string."""
+
+    message: str | None = None
+    """Advisory text. Missing or non-string input reads as an empty string."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelDefaultResolutionIssue':
+        assert isinstance(obj, dict)
+        code = from_union([from_str, from_none], obj.get("code"))
+        message = from_union([from_str, from_none], obj.get("message"))
+        return ModelDefaultResolutionIssue(code, message)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.code is not None:
+            result["code"] = from_union([from_str, from_none], self.code)
+        if self.message is not None:
+            result["message"] = from_union([from_str, from_none], self.message)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
 class ModelDescribeClientCatalogRequest:
     """Options for the client's session-authenticated description catalog."""
 
@@ -19985,6 +20627,48 @@ class _ModelRefinePromptRequest:
         result["text"] = from_str(self.text)
         if self.attach_id is not None:
             result["attachId"] = from_union([from_int, from_none], self.attach_id)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class ModelResolveDefaultResult:
+    """Default selection facts. Resolution does not change the session or persisted settings."""
+
+    source: str
+    """Resolver source annotation, distinct from a later model-switch source."""
+
+    model_id: str | None = None
+    """Resolved model, omitted when no supported default exists."""
+
+    provider_id: str | None = None
+    """Provider identity attached to the resolved saved selection."""
+
+    reasoning_effort: str | None = None
+    """Reasoning effort to restore. Null explicitly clears an agent override."""
+
+    warning: str | None = None
+    """Nonfatal selection warning. The runtime also logs resolver diagnostics."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelResolveDefaultResult':
+        assert isinstance(obj, dict)
+        source = from_str(obj.get("source"))
+        model_id = from_union([from_str, from_none], obj.get("modelId"))
+        provider_id = from_union([from_str, from_none], obj.get("providerId"))
+        reasoning_effort = from_union([from_none, from_str], obj.get("reasoningEffort"))
+        warning = from_union([from_str, from_none], obj.get("warning"))
+        return ModelResolveDefaultResult(source, model_id, provider_id, reasoning_effort, warning)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["source"] = from_str(self.source)
+        if self.model_id is not None:
+            result["modelId"] = from_union([from_str, from_none], self.model_id)
+        if self.provider_id is not None:
+            result["providerId"] = from_union([from_str, from_none], self.provider_id)
+        result["reasoningEffort"] = from_union([from_none, from_str], self.reasoning_effort)
+        if self.warning is not None:
+            result["warning"] = from_union([from_str, from_none], self.warning)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -24179,6 +24863,51 @@ class RemoteEnableResult:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
+class RemoteGetFrontendURLRequest:
+    """Reads a registered task link. A trusted in-process CLI host can select its live local
+    attachment.
+    """
+    attach_id: int | None = None
+    """Original local attachment identity. Only the trusted in-process CLI host can use this
+    field.
+    """
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'RemoteGetFrontendURLRequest':
+        assert isinstance(obj, dict)
+        attach_id = from_union([from_int, from_none], obj.get("attachId"))
+        return RemoteGetFrontendURLRequest(attach_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.attach_id is not None:
+            result["attachId"] = from_union([from_int, from_none], self.attach_id)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class RemoteGetFrontendURLResult:
+    """The runtime-registered task link for this session. The URL is null when no Mission
+    Control attachment exists.
+    """
+    frontend_url: str | None = None
+    """Registered task URL, including its configured frontend origin, or null without an
+    attachment.
+    """
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'RemoteGetFrontendURLResult':
+        assert isinstance(obj, dict)
+        frontend_url = from_union([from_none, from_str], obj.get("frontendUrl"))
+        return RemoteGetFrontendURLResult(frontend_url)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["frontendUrl"] = from_union([from_none, from_str], self.frontend_url)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
 class RemoteHostAuthenticateResourcesRequest:
     """Authenticate resources using the connection owner's renewable credential."""
 
@@ -24946,6 +25675,14 @@ class RuntimeCommandCatalogRequest:
         if self.include_unavailable is not None:
             result["includeUnavailable"] = from_union([from_bool, from_none], self.include_unavailable)
         return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+class _SessionFeatureFlagsMode(Enum):
+    # Retains the CLI assignment source and its refresh lifecycle.
+    CLI = "cli"
+    # Creates static local flags without an online assignment source.
+    LOCAL = "local"
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 class SessionLifecycleMode(Enum):
@@ -27047,6 +27784,27 @@ class SessionAuthLogoutUserRequest:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
+class SessionAuthStateRequest:
+    """Options for resolving the session credential owner's current identity without applying
+    credentials.
+    """
+    timeout_ms: int | None = None
+    """Bounds the lookup in milliseconds. Omission or null means no deadline."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'SessionAuthStateRequest':
+        assert isinstance(obj, dict)
+        timeout_ms = from_union([from_none, from_int], obj.get("timeoutMs"))
+        return SessionAuthStateRequest(timeout_ms)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.timeout_ms is not None:
+            result["timeoutMs"] = from_union([from_none, from_int], self.timeout_ms)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
 class SessionAuthSwitchRequest:
     """Parameters for switching the session's active authentication."""
 
@@ -27370,14 +28128,6 @@ class _SessionExtensionsSetManagementToolsEnabledRequest:
         result: dict = {}
         result["enabled"] = from_bool(self.enabled)
         return result
-
-# Internal: this type is an internal SDK API and is not part of the public surface.
-# Experimental: this type is part of an experimental API and may change or be removed.
-class _SessionFeatureFlagsMode(Enum):
-    # Retains the CLI assignment source and its refresh lifecycle.
-    CLI = "cli"
-    # Creates static local flags without an online assignment source.
-    LOCAL = "local"
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
@@ -27920,6 +28670,27 @@ class SessionFSWriteFileRequest:
         result["sessionId"] = from_str(self.session_id)
         if self.mode is not None:
             result["mode"] = from_union([from_int, from_none], self.mode)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class SessionGitHubAuthResolveCurrentStateRequest:
+    """Options for resolving the session credential owner's current identity without applying
+    credentials.
+    """
+    timeout_ms: int | None = None
+    """Bounds the lookup in milliseconds. Omission or null means no deadline."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'SessionGitHubAuthResolveCurrentStateRequest':
+        assert isinstance(obj, dict)
+        timeout_ms = from_union([from_none, from_int], obj.get("timeoutMs"))
+        return SessionGitHubAuthResolveCurrentStateRequest(timeout_ms)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.timeout_ms is not None:
+            result["timeoutMs"] = from_union([from_none, from_int], self.timeout_ms)
         return result
 
 @dataclass
@@ -29137,6 +29908,49 @@ class _UtilityPromptResultKind(Enum):
 # Internal: this type is an internal SDK API and is not part of the public surface.
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
+class _SessionModelResolveDefaultResult:
+    """Default selection facts. Resolution does not change the session or persisted settings."""
+
+    source: str
+    """Resolver source annotation, distinct from a later model-switch source."""
+
+    model_id: str | None = None
+    """Resolved model, omitted when no supported default exists."""
+
+    provider_id: str | None = None
+    """Provider identity attached to the resolved saved selection."""
+
+    reasoning_effort: str | None = None
+    """Reasoning effort to restore. Null explicitly clears an agent override."""
+
+    warning: str | None = None
+    """Nonfatal selection warning. The runtime also logs resolver diagnostics."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_SessionModelResolveDefaultResult':
+        assert isinstance(obj, dict)
+        source = from_str(obj.get("source"))
+        model_id = from_union([from_str, from_none], obj.get("modelId"))
+        provider_id = from_union([from_str, from_none], obj.get("providerId"))
+        reasoning_effort = from_union([from_none, from_str], obj.get("reasoningEffort"))
+        warning = from_union([from_str, from_none], obj.get("warning"))
+        return _SessionModelResolveDefaultResult(source, model_id, provider_id, reasoning_effort, warning)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["source"] = from_str(self.source)
+        if self.model_id is not None:
+            result["modelId"] = from_union([from_str, from_none], self.model_id)
+        if self.provider_id is not None:
+            result["providerId"] = from_union([from_str, from_none], self.provider_id)
+        result["reasoningEffort"] = from_union([from_none, from_str], self.reasoning_effort)
+        if self.warning is not None:
+            result["warning"] = from_union([from_str, from_none], self.warning)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
 class _SessionNameGenerateRequest:
     """Input for utility-model session name generation."""
 
@@ -29281,18 +30095,30 @@ class SessionOpenHookOptions:
     settings, and sandbox rules still apply. Provider-backed sessions skip repository hooks
     with a warning on omission, skip silently on false, and reject explicit true.
     """
+    enable_host_hooks: bool | None = None
+    """Live gate for host-discovered hooks: user hook files in the Copilot home hooks directory,
+    hooks in the user settings file, and plugin hooks (installed plugins and plugin
+    directories), including their startup prompts and hooks inside user or plugin custom
+    agents the runtime discovers. Defaults to true. False stops these hooks without changing
+    managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks,
+    explicit hook directories, hooks inside agents from explicit agent directories, or
+    repository hooks (controlled by enableRepositoryHooks).
+    """
 
     @staticmethod
     def from_dict(obj: Any) -> 'SessionOpenHookOptions':
         assert isinstance(obj, dict)
         directories = from_union([lambda x: from_list(from_str, x), from_none], obj.get("directories"))
+        enable_host_hooks = from_union([from_bool, from_none], obj.get("enableHostHooks"))
         enable_repository_hooks = from_union([from_bool, from_none], obj.get("enableRepositoryHooks"))
-        return SessionOpenHookOptions(directories, enable_repository_hooks)
+        return SessionOpenHookOptions(directories, enable_repository_hooks, enable_host_hooks)
 
     def to_dict(self) -> dict:
         result: dict = {}
         if self.directories is not None:
             result["directories"] = from_union([lambda x: from_list(from_str, x), from_none], self.directories)
+        if self.enable_host_hooks is not None:
+            result["enableHostHooks"] = from_union([from_bool, from_none], self.enable_host_hooks)
         if self.enable_repository_hooks is not None:
             result["enableRepositoryHooks"] = from_union([from_bool, from_none], self.enable_repository_hooks)
         return result
@@ -30790,18 +31616,27 @@ class SessionUpdateHookOptions:
     repository-configured roots. Does not control explicit hookDirectories or SDK callback
     hooks.
     """
+    enable_host_hooks: bool | None = None
+    """Whether to run host-discovered user and plugin hooks. False stops them at the next hook
+    event; true reloads them from disk without replaying sessionStart hooks or startup
+    prompts. Does not control managed-policy hooks, hooks of plugins that managed policy
+    requires, SDK callback hooks, explicit hook directories, or repository hooks.
+    """
 
     @staticmethod
     def from_dict(obj: Any) -> 'SessionUpdateHookOptions':
         assert isinstance(obj, dict)
         directories = from_union([lambda x: from_list(from_str, x), from_none], obj.get("directories"))
+        enable_host_hooks = from_union([from_bool, from_none], obj.get("enableHostHooks"))
         enable_repository_hooks = from_union([from_bool, from_none], obj.get("enableRepositoryHooks"))
-        return SessionUpdateHookOptions(directories, enable_repository_hooks)
+        return SessionUpdateHookOptions(directories, enable_repository_hooks, enable_host_hooks)
 
     def to_dict(self) -> dict:
         result: dict = {}
         if self.directories is not None:
             result["directories"] = from_union([lambda x: from_list(from_str, x), from_none], self.directories)
+        if self.enable_host_hooks is not None:
+            result["enableHostHooks"] = from_union([from_bool, from_none], self.enable_host_hooks)
         if self.enable_repository_hooks is not None:
             result["enableRepositoryHooks"] = from_union([from_bool, from_none], self.enable_repository_hooks)
         return result
@@ -41307,6 +42142,102 @@ class EnvironmentCapabilities:
             result["maxSessions"] = from_union([from_int, from_none], self.max_sessions)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _ExtensionsConfigureRequest:
+    """Host-owned extension installation inputs. The runtime retains the service, process
+    policy, and connection lifecycle.
+    """
+    blocked_env: list[str]
+    """Environment names excluded from inherited child environments."""
+
+    disabled_ids: list[str]
+    """Source-qualified extension identifiers disabled by the host."""
+
+    disabled_ids_from_settings: bool
+    """Whether disabled identifiers follow the persisted settings on subsequent reloads."""
+
+    home_directory: str
+    """Configuration home used for extension discovery and logs."""
+
+    launch_processes: bool
+    """Whether installation starts extension processes."""
+
+    management_tools_enabled: bool
+    """Whether extension management tools can change extension state."""
+
+    project_root: str
+    """Project root used for extension discovery."""
+
+    retain_processes_if_unchanged: bool
+    """Whether unchanged activations survive this installation."""
+
+    sdk_path: str
+    """SDK module path supplied to extension children."""
+
+    working_directory: str
+    """Working directory used for extension discovery and child processes."""
+
+    expose_management_tools: bool | None = None
+    """Whether this host offers the extension management tools to the model."""
+
+    include_sources: list[str] | None = None
+    """Discovery sources allowed by workspace trust. Omit to permit every policy-eligible source."""
+
+    initial_startup_token: str | None = None
+    """Existing runtime startup barrier to settle with this installation."""
+
+    session_state_path: str | None = None
+    """Session state directory, when workspace storage is enabled."""
+
+    settings_path: str | None = None
+    """Settings file used to persist extension preferences."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_ExtensionsConfigureRequest':
+        assert isinstance(obj, dict)
+        blocked_env = from_list(from_str, obj.get("blockedEnv"))
+        disabled_ids = from_list(from_str, obj.get("disabledIds"))
+        disabled_ids_from_settings = from_bool(obj.get("disabledIdsFromSettings"))
+        home_directory = from_str(obj.get("homeDirectory"))
+        launch_processes = from_bool(obj.get("launchProcesses"))
+        management_tools_enabled = from_bool(obj.get("managementToolsEnabled"))
+        project_root = from_str(obj.get("projectRoot"))
+        retain_processes_if_unchanged = from_bool(obj.get("retainProcessesIfUnchanged"))
+        sdk_path = from_str(obj.get("sdkPath"))
+        working_directory = from_str(obj.get("workingDirectory"))
+        expose_management_tools = from_union([from_bool, from_none], obj.get("exposeManagementTools"))
+        include_sources = from_union([lambda x: from_list(from_str, x), from_none], obj.get("includeSources"))
+        initial_startup_token = from_union([from_none, from_str], obj.get("initialStartupToken"))
+        session_state_path = from_union([from_none, from_str], obj.get("sessionStatePath"))
+        settings_path = from_union([from_none, from_str], obj.get("settingsPath"))
+        return _ExtensionsConfigureRequest(blocked_env, disabled_ids, disabled_ids_from_settings, home_directory, launch_processes, management_tools_enabled, project_root, retain_processes_if_unchanged, sdk_path, working_directory, expose_management_tools, include_sources, initial_startup_token, session_state_path, settings_path)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["blockedEnv"] = from_list(from_str, self.blocked_env)
+        result["disabledIds"] = from_list(from_str, self.disabled_ids)
+        result["disabledIdsFromSettings"] = from_bool(self.disabled_ids_from_settings)
+        result["homeDirectory"] = from_str(self.home_directory)
+        result["launchProcesses"] = from_bool(self.launch_processes)
+        result["managementToolsEnabled"] = from_bool(self.management_tools_enabled)
+        result["projectRoot"] = from_str(self.project_root)
+        result["retainProcessesIfUnchanged"] = from_bool(self.retain_processes_if_unchanged)
+        result["sdkPath"] = from_str(self.sdk_path)
+        result["workingDirectory"] = from_str(self.working_directory)
+        if self.expose_management_tools is not None:
+            result["exposeManagementTools"] = from_union([from_bool, from_none], self.expose_management_tools)
+        if self.include_sources is not None:
+            result["includeSources"] = from_union([lambda x: from_list(from_str, x), from_none], self.include_sources)
+        if self.initial_startup_token is not None:
+            result["initialStartupToken"] = from_union([from_none, from_str], self.initial_startup_token)
+        if self.session_state_path is not None:
+            result["sessionStatePath"] = from_union([from_none, from_str], self.session_state_path)
+        if self.settings_path is not None:
+            result["settingsPath"] = from_union([from_none, from_str], self.settings_path)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class GitHubRepositoryIdentity:
@@ -43289,9 +44220,13 @@ class SessionsReadPersistedEventsRequest:
     initial read only; a continuation always uses the direction bound into its cursor.
     """
     max: int | None = None
-    """Maximum number of events to return in this batch (1–1000, default 200). Pages may contain
-    fewer events to keep the serialized event array within a soft 1 MiB budget including
-    resolved binary assets; one oversized event is returned alone to guarantee progress.
+    """Maximum number of independently returnable events in this batch (1–1000, default 200). A
+    recorded built-in ask_user response, its direct durable session.binary_asset children,
+    and intervening ancestry-transparent receipts stay in one chronological reconstruction
+    unit, so this count and the soft 1 MiB serialized event-array budget may be exceeded when
+    that unit is the page's first item. Other pages may contain fewer events to preserve the
+    unit or stay within the byte budget; one other oversized event is returned alone to
+    guarantee progress.
     """
 
     @staticmethod
@@ -46604,6 +47539,66 @@ class HostPolicyPreCheckResult:
         result: dict = {}
         result["decision"] = to_enum(HostPolicyPreCheckDecision, self.decision)
         result["policyRevision"] = from_int(self.policy_revision)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionCleanupRenderingFailure:
+    """An error from the native callback boundary while rendering a cleanup failure."""
+
+    kind: _HostSessionCleanupRenderingFailureKind
+    """Native callback error discriminator."""
+
+    message: str
+    """Boundary error message."""
+
+    status: str
+    """Native callback status."""
+
+    cause: _HostSessionCleanupRenderingFailure | None = None
+    """The boundary error's cause, when present."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionCleanupRenderingFailure':
+        assert isinstance(obj, dict)
+        kind = _HostSessionCleanupRenderingFailureKind(obj.get("kind"))
+        message = from_str(obj.get("message"))
+        status = from_str(obj.get("status"))
+        cause = from_union([_HostSessionCleanupRenderingFailure.from_dict, from_none], obj.get("cause"))
+        return _HostSessionCleanupRenderingFailure(kind, message, status, cause)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["kind"] = to_enum(_HostSessionCleanupRenderingFailureKind, self.kind)
+        result["message"] = from_str(self.message)
+        result["status"] = from_str(self.status)
+        result["cause"] = from_union([lambda x: to_class(_HostSessionCleanupRenderingFailure, x), from_none], self.cause)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostTelemetryConfiguration:
+    """Application facts for the runtime-owned process telemetry pipeline."""
+
+    host_config_json: str
+    """Runtime telemetry service configuration serialized by the host."""
+
+    options: _HostTelemetryOptions
+    """Resolved application telemetry policy and attribution."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostTelemetryConfiguration':
+        assert isinstance(obj, dict)
+        host_config_json = from_str(obj.get("hostConfigJson"))
+        options = _HostTelemetryOptions.from_dict(obj.get("options"))
+        return _HostTelemetryConfiguration(host_config_json, options)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["hostConfigJson"] = from_str(self.host_config_json)
+        result["options"] = to_class(_HostTelemetryOptions, self.options)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -53941,6 +54936,47 @@ class ResponseFormat:
         result["type"] = to_enum(ResponseFormatType, self.type)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _SessionFeatureFlagConfiguration:
+    init_options: Any
+    """Host defaults applied during construction, before live flag reads."""
+
+    mode: _SessionFeatureFlagsMode
+    """Assignment source owned by the session lifecycle."""
+
+    first_launch_at_millis: float | None = None
+    """Installation first-launch time for experiment segmentation."""
+
+    settings_are_live: bool | None = None
+    """Whether the defaults came from the live settings document."""
+
+    streamer_mode: bool | None = None
+    """Whether experiment requests suppress account segmentation."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_SessionFeatureFlagConfiguration':
+        assert isinstance(obj, dict)
+        init_options = obj.get("initOptions")
+        mode = _SessionFeatureFlagsMode(obj.get("mode"))
+        first_launch_at_millis = from_union([from_float, from_none], obj.get("firstLaunchAtMillis"))
+        settings_are_live = from_union([from_bool, from_none], obj.get("settingsAreLive"))
+        streamer_mode = from_union([from_bool, from_none], obj.get("streamerMode"))
+        return _SessionFeatureFlagConfiguration(init_options, mode, first_launch_at_millis, settings_are_live, streamer_mode)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["initOptions"] = self.init_options
+        result["mode"] = to_enum(_SessionFeatureFlagsMode, self.mode)
+        if self.first_launch_at_millis is not None:
+            result["firstLaunchAtMillis"] = from_union([to_float, from_none], self.first_launch_at_millis)
+        if self.settings_are_live is not None:
+            result["settingsAreLive"] = from_union([from_bool, from_none], self.settings_are_live)
+        if self.streamer_mode is not None:
+            result["streamerMode"] = from_union([from_bool, from_none], self.streamer_mode)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class SandboxCredentialsConfig:
@@ -54434,47 +55470,6 @@ class SessionDynamicContextGetConfigResponse:
     def to_dict(self) -> dict:
         result: dict = {}
         result["config"] = from_union([lambda x: to_class(SessionDynamicContextConfig, x), from_none], self.config)
-        return result
-
-# Internal: this type is an internal SDK API and is not part of the public surface.
-# Experimental: this type is part of an experimental API and may change or be removed.
-@dataclass
-class _SessionFeatureFlagConfiguration:
-    init_options: Any
-    """Host defaults applied during construction, before live flag reads."""
-
-    mode: _SessionFeatureFlagsMode
-    """Assignment source owned by the session lifecycle."""
-
-    first_launch_at_millis: float | None = None
-    """Installation first-launch time for experiment segmentation."""
-
-    settings_are_live: bool | None = None
-    """Whether the defaults came from the live settings document."""
-
-    streamer_mode: bool | None = None
-    """Whether experiment requests suppress account segmentation."""
-
-    @staticmethod
-    def from_dict(obj: Any) -> '_SessionFeatureFlagConfiguration':
-        assert isinstance(obj, dict)
-        init_options = obj.get("initOptions")
-        mode = _SessionFeatureFlagsMode(obj.get("mode"))
-        first_launch_at_millis = from_union([from_float, from_none], obj.get("firstLaunchAtMillis"))
-        settings_are_live = from_union([from_bool, from_none], obj.get("settingsAreLive"))
-        streamer_mode = from_union([from_bool, from_none], obj.get("streamerMode"))
-        return _SessionFeatureFlagConfiguration(init_options, mode, first_launch_at_millis, settings_are_live, streamer_mode)
-
-    def to_dict(self) -> dict:
-        result: dict = {}
-        result["initOptions"] = self.init_options
-        result["mode"] = to_enum(_SessionFeatureFlagsMode, self.mode)
-        if self.first_launch_at_millis is not None:
-            result["firstLaunchAtMillis"] = from_union([to_float, from_none], self.first_launch_at_millis)
-        if self.settings_are_live is not None:
-            result["settingsAreLive"] = from_union([from_bool, from_none], self.settings_are_live)
-        if self.streamer_mode is not None:
-            result["streamerMode"] = from_union([from_bool, from_none], self.streamer_mode)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -61820,202 +62815,6 @@ class _UserSettingsWriteKeysRequest:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
-class RuntimeHostConfiguration:
-    """Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime
-    defaults.
-    Authentication remains with the live auth owner or the SDK's authentication configuration.
-    """
-    additional_mcp_servers: dict[str, Any] | None = None
-    """Additional MCP server defaults. Explicit session entries take precedence."""
-
-    additional_plugins: list[Any] | None = None
-    """Additional host plugin descriptors."""
-
-    allow_all_mcp_server_instructions: bool | None = None
-    """Whether sessions accept instructions from all configured MCP servers."""
-
-    builtin_plugins: list[Any] | None = None
-    """Host-owned built-in plugin descriptors."""
-
-    builtin_skills_directory: str | None = None
-    """Directory that contains host-provided built-in skills."""
-
-    claim_session_on_resume: bool | None = None
-    """Claim existing local storage before reading a resumed session, including resident resumes."""
-
-    config_directory: str | None = None
-    """State and configuration directory. Applied before authentication and settings
-    initialization.
-    """
-    connector_flag_environment: dict[str, str] | None = None
-    """Host flag-resolution environment, separate from the live credential owner."""
-
-    connectors_host_config_preference: bool | None = None
-    """Host-owned connectors setting, when it replaces the stored user preference."""
-
-    connectors_host_override: bool | None = None
-    """Explicit host override for the CONNECTORS flag."""
-
-    context_management_tools_config_preference: bool | None = None
-    """Explicit host preference for context-management tools."""
-
-    context_management_tools_subagents_config_preference: bool | None = None
-    """Explicit host preference for subagent context-management tools."""
-
-    events_log_directory: str | None = None
-    """Optional destination for session event logs."""
-
-    events_log_includes_subagents: bool | None = None
-    """Include subagent events in the configured event logs."""
-
-    exp_audience: RuntimeHostExpAudience | None = None
-    """Audience inputs used by the host's experiment assignment cache."""
-
-    experimental_feature_flags: Any = None
-    """Resolved host experimental feature flags."""
-
-    feature_flags: Any = None
-    """Resolved host feature flags. Session construction retains caller-specific flags
-    separately.
-    """
-    integration_id: str | None = None
-    """Consumer integration identity for sessions created by the host."""
-
-    managed_mcp_exp_override: Any = None
-    """Explicit host override for the managed MCP experiment."""
-
-    managed_mcp_host_override: bool | None = None
-    """Resolved host value of the MANAGED_MCP_SERVERS flag."""
-
-    mcp_apps_request_enabled: bool | None = None
-    """Whether the host supports MCP App requests."""
-
-    model_family: str | None = None
-    """Default model family for new sessions."""
-
-    non_experimental_feature_flags: Any = None
-    """Resolved host non-experimental feature flags."""
-
-    persist_unnamed_sessions: bool | None = None
-    """Persist local sessions that have no user-supplied name."""
-
-    reject_resume_of_session_in_use: bool | None = None
-    """Refuse cold resume when another live process owns the session. Claims before reading
-    history.
-    """
-    require_managed_settings: bool | None = None
-    """Require managed settings even when a session request does not opt in."""
-
-    session_capabilities: list[str] | None = None
-    """Capabilities that the host provides to its sessions."""
-
-    session_lifecycle_mode: SessionLifecycleMode | None = None
-    """Hook default for SDK creation and cold resume. Raw sessions.open retains its existing
-    defaults.
-    """
-    working_directory: str | None = None
-    """Working directory for host defaults and relative launcher paths; does not change process
-    cwd.
-    """
-
-    @staticmethod
-    def from_dict(obj: Any) -> 'RuntimeHostConfiguration':
-        assert isinstance(obj, dict)
-        additional_mcp_servers = from_union([lambda x: from_dict(lambda x: x, x), from_none], obj.get("additionalMcpServers"))
-        additional_plugins = from_union([lambda x: from_list(lambda x: x, x), from_none], obj.get("additionalPlugins"))
-        allow_all_mcp_server_instructions = from_union([from_bool, from_none], obj.get("allowAllMcpServerInstructions"))
-        builtin_plugins = from_union([lambda x: from_list(lambda x: x, x), from_none], obj.get("builtinPlugins"))
-        builtin_skills_directory = from_union([from_str, from_none], obj.get("builtinSkillsDirectory"))
-        claim_session_on_resume = from_union([from_bool, from_none], obj.get("claimSessionOnResume"))
-        config_directory = from_union([from_str, from_none], obj.get("configDirectory"))
-        connector_flag_environment = from_union([lambda x: from_dict(from_str, x), from_none], obj.get("connectorFlagEnvironment"))
-        connectors_host_config_preference = from_union([from_bool, from_none], obj.get("connectorsHostConfigPreference"))
-        connectors_host_override = from_union([from_bool, from_none], obj.get("connectorsHostOverride"))
-        context_management_tools_config_preference = from_union([from_bool, from_none], obj.get("contextManagementToolsConfigPreference"))
-        context_management_tools_subagents_config_preference = from_union([from_bool, from_none], obj.get("contextManagementToolsSubagentsConfigPreference"))
-        events_log_directory = from_union([from_str, from_none], obj.get("eventsLogDirectory"))
-        events_log_includes_subagents = from_union([from_bool, from_none], obj.get("eventsLogIncludesSubagents"))
-        exp_audience = from_union([RuntimeHostExpAudience.from_dict, from_none], obj.get("expAudience"))
-        experimental_feature_flags = obj.get("experimentalFeatureFlags")
-        feature_flags = obj.get("featureFlags")
-        integration_id = from_union([from_str, from_none], obj.get("integrationId"))
-        managed_mcp_exp_override = obj.get("managedMcpExpOverride")
-        managed_mcp_host_override = from_union([from_bool, from_none], obj.get("managedMcpHostOverride"))
-        mcp_apps_request_enabled = from_union([from_bool, from_none], obj.get("mcpAppsRequestEnabled"))
-        model_family = from_union([from_str, from_none], obj.get("modelFamily"))
-        non_experimental_feature_flags = obj.get("nonExperimentalFeatureFlags")
-        persist_unnamed_sessions = from_union([from_bool, from_none], obj.get("persistUnnamedSessions"))
-        reject_resume_of_session_in_use = from_union([from_bool, from_none], obj.get("rejectResumeOfSessionInUse"))
-        require_managed_settings = from_union([from_bool, from_none], obj.get("requireManagedSettings"))
-        session_capabilities = from_union([lambda x: from_list(from_str, x), from_none], obj.get("sessionCapabilities"))
-        session_lifecycle_mode = from_union([SessionLifecycleMode, from_none], obj.get("sessionLifecycleMode"))
-        working_directory = from_union([from_str, from_none], obj.get("workingDirectory"))
-        return RuntimeHostConfiguration(additional_mcp_servers, additional_plugins, allow_all_mcp_server_instructions, builtin_plugins, builtin_skills_directory, claim_session_on_resume, config_directory, connector_flag_environment, connectors_host_config_preference, connectors_host_override, context_management_tools_config_preference, context_management_tools_subagents_config_preference, events_log_directory, events_log_includes_subagents, exp_audience, experimental_feature_flags, feature_flags, integration_id, managed_mcp_exp_override, managed_mcp_host_override, mcp_apps_request_enabled, model_family, non_experimental_feature_flags, persist_unnamed_sessions, reject_resume_of_session_in_use, require_managed_settings, session_capabilities, session_lifecycle_mode, working_directory)
-
-    def to_dict(self) -> dict:
-        result: dict = {}
-        if self.additional_mcp_servers is not None:
-            result["additionalMcpServers"] = from_union([lambda x: from_dict(lambda x: x, x), from_none], self.additional_mcp_servers)
-        if self.additional_plugins is not None:
-            result["additionalPlugins"] = from_union([lambda x: from_list(lambda x: x, x), from_none], self.additional_plugins)
-        if self.allow_all_mcp_server_instructions is not None:
-            result["allowAllMcpServerInstructions"] = from_union([from_bool, from_none], self.allow_all_mcp_server_instructions)
-        if self.builtin_plugins is not None:
-            result["builtinPlugins"] = from_union([lambda x: from_list(lambda x: x, x), from_none], self.builtin_plugins)
-        if self.builtin_skills_directory is not None:
-            result["builtinSkillsDirectory"] = from_union([from_str, from_none], self.builtin_skills_directory)
-        if self.claim_session_on_resume is not None:
-            result["claimSessionOnResume"] = from_union([from_bool, from_none], self.claim_session_on_resume)
-        if self.config_directory is not None:
-            result["configDirectory"] = from_union([from_str, from_none], self.config_directory)
-        if self.connector_flag_environment is not None:
-            result["connectorFlagEnvironment"] = from_union([lambda x: from_dict(from_str, x), from_none], self.connector_flag_environment)
-        if self.connectors_host_config_preference is not None:
-            result["connectorsHostConfigPreference"] = from_union([from_bool, from_none], self.connectors_host_config_preference)
-        if self.connectors_host_override is not None:
-            result["connectorsHostOverride"] = from_union([from_bool, from_none], self.connectors_host_override)
-        if self.context_management_tools_config_preference is not None:
-            result["contextManagementToolsConfigPreference"] = from_union([from_bool, from_none], self.context_management_tools_config_preference)
-        if self.context_management_tools_subagents_config_preference is not None:
-            result["contextManagementToolsSubagentsConfigPreference"] = from_union([from_bool, from_none], self.context_management_tools_subagents_config_preference)
-        if self.events_log_directory is not None:
-            result["eventsLogDirectory"] = from_union([from_str, from_none], self.events_log_directory)
-        if self.events_log_includes_subagents is not None:
-            result["eventsLogIncludesSubagents"] = from_union([from_bool, from_none], self.events_log_includes_subagents)
-        if self.exp_audience is not None:
-            result["expAudience"] = from_union([lambda x: to_class(RuntimeHostExpAudience, x), from_none], self.exp_audience)
-        if self.experimental_feature_flags is not None:
-            result["experimentalFeatureFlags"] = self.experimental_feature_flags
-        if self.feature_flags is not None:
-            result["featureFlags"] = self.feature_flags
-        if self.integration_id is not None:
-            result["integrationId"] = from_union([from_str, from_none], self.integration_id)
-        if self.managed_mcp_exp_override is not None:
-            result["managedMcpExpOverride"] = self.managed_mcp_exp_override
-        if self.managed_mcp_host_override is not None:
-            result["managedMcpHostOverride"] = from_union([from_bool, from_none], self.managed_mcp_host_override)
-        if self.mcp_apps_request_enabled is not None:
-            result["mcpAppsRequestEnabled"] = from_union([from_bool, from_none], self.mcp_apps_request_enabled)
-        if self.model_family is not None:
-            result["modelFamily"] = from_union([from_str, from_none], self.model_family)
-        if self.non_experimental_feature_flags is not None:
-            result["nonExperimentalFeatureFlags"] = self.non_experimental_feature_flags
-        if self.persist_unnamed_sessions is not None:
-            result["persistUnnamedSessions"] = from_union([from_bool, from_none], self.persist_unnamed_sessions)
-        if self.reject_resume_of_session_in_use is not None:
-            result["rejectResumeOfSessionInUse"] = from_union([from_bool, from_none], self.reject_resume_of_session_in_use)
-        if self.require_managed_settings is not None:
-            result["requireManagedSettings"] = from_union([from_bool, from_none], self.require_managed_settings)
-        if self.session_capabilities is not None:
-            result["sessionCapabilities"] = from_union([lambda x: from_list(from_str, x), from_none], self.session_capabilities)
-        if self.session_lifecycle_mode is not None:
-            result["sessionLifecycleMode"] = from_union([lambda x: to_enum(SessionLifecycleMode, x), from_none], self.session_lifecycle_mode)
-        if self.working_directory is not None:
-            result["workingDirectory"] = from_union([from_str, from_none], self.working_directory)
-        return result
-
-# Experimental: this type is part of an experimental API and may change or be removed.
-@dataclass
 class CustomizationsReloadResult:
     """Results of reloading discovered session customizations. Inspect outcomes for reloaded,
     skipped, or failed subsystems; a rejection may follow partial mutation. Changes to the
@@ -63893,6 +64692,38 @@ class ProtocolStatusResponse:
         result["version"] = from_str(self.version)
         if self.host_diagnostics is not None:
             result["hostDiagnostics"] = from_union([lambda x: to_class(HostDiagnostics, x), from_none], self.host_diagnostics)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionCleanupError:
+    """A rendered application shutdown error."""
+
+    kind: _HostSessionCleanupErrorKind
+    """Rendered cleanup error or a native error from failed rendering."""
+
+    message: str | None = None
+    """Original failure text, sanitized by the runtime before publication."""
+
+    secondary: _HostSessionCleanupRenderingFailure | None = None
+    """Native boundary error from the failed rendering operation."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionCleanupError':
+        assert isinstance(obj, dict)
+        kind = _HostSessionCleanupErrorKind(obj.get("kind"))
+        message = from_union([from_str, from_none], obj.get("message"))
+        secondary = from_union([_HostSessionCleanupRenderingFailure.from_dict, from_none], obj.get("secondary"))
+        return _HostSessionCleanupError(kind, message, secondary)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["kind"] = to_enum(_HostSessionCleanupErrorKind, self.kind)
+        if self.message is not None:
+            result["message"] = from_union([from_str, from_none], self.message)
+        if self.secondary is not None:
+            result["secondary"] = from_union([lambda x: to_class(_HostSessionCleanupRenderingFailure, x), from_none], self.secondary)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -68156,45 +68987,230 @@ class RemoteHostCreateRequest:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
-class SandboxConfigUserPolicy:
-    """User-managed sandbox policy fragment merged into the auto-discovered base policy."""
+class RuntimeHostConfiguration:
+    """Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime
+    defaults.
 
-    capabilities: list[str] | None = None
-    """Additional Windows OS capability names. Default: ["packageQuery"]; set [] to opt out.
-    Only packageQuery is accepted; other names are ignored. Applies to every sandboxed child
-    and its descendants, including sandboxed MCP, LSP and extension processes. Does not grant
-    filesystem access to returned package locations. Managed lists constrain default and
-    requested names by exact intersection; an empty managed list denies all additional
-    capabilities. Ignored on other platforms. Learning-mode capabilities are not accepted.
+    Authentication remains with the live auth owner or the SDK's authentication configuration.
     """
-    filesystem: SandboxConfigUserPolicyFilesystem | None = None
-    """Filesystem rules to merge into the base policy."""
+    additional_mcp_servers: dict[str, Any] | None = None
+    """Additional MCP server defaults. Explicit session entries take precedence."""
 
-    network: SandboxConfigUserPolicyNetwork | None = None
-    """Network rules to merge into the base policy."""
+    additional_plugins: list[Any] | None = None
+    """Additional host plugin descriptors."""
 
-    seatbelt: SandboxConfigUserPolicySeatbelt | None = None
-    """macOS seatbelt options to merge into the base policy."""
+    allow_all_mcp_server_instructions: bool | None = None
+    """Whether sessions accept instructions from all configured MCP servers."""
+
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    application_telemetry: bool | None = field(default=None, kw_only=True)
+    """Let the original application configure process telemetry after startup policy resolves.
+    The runtime queues telemetry until host.configureTelemetry supplies those facts.
+    """
+    builtin_plugins: list[Any] | None = None
+    """Host-owned built-in plugin descriptors."""
+
+    builtin_skills_directory: str | None = None
+    """Directory that contains host-provided built-in skills."""
+
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    bundled_extension_sdk_path: str | None = field(default=None, kw_only=True)
+    """Bundled extension SDK path used when the selected session or host override is absent or
+    invalid.
+    """
+    claim_session_on_resume: bool | None = None
+    """Claim existing local storage before reading a resumed session, including resident resumes."""
+
+    config_directory: str | None = None
+    """State and configuration directory. Applied before authentication and settings
+    initialization.
+    """
+    connector_flag_environment: dict[str, str] | None = None
+    """Host flag-resolution environment, separate from the live credential owner."""
+
+    connectors_host_config_preference: bool | None = None
+    """Host-owned connectors setting, when it replaces the stored user preference."""
+
+    connectors_host_override: bool | None = None
+    """Explicit host override for the CONNECTORS flag."""
+
+    context_management_tools_config_preference: bool | None = None
+    """Explicit host preference for context-management tools."""
+
+    context_management_tools_subagents_config_preference: bool | None = None
+    """Explicit host preference for subagent context-management tools."""
+
+    events_log_directory: str | None = None
+    """Optional destination for session event logs."""
+
+    events_log_includes_subagents: bool | None = None
+    """Include subagent events in the configured event logs."""
+
+    exp_audience: RuntimeHostExpAudience | None = None
+    """Audience inputs used by the host's experiment assignment cache."""
+
+    experimental_feature_flags: Any = None
+    """Resolved host experimental feature flags."""
+
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    extension_sdk_path: str | None = field(default=None, kw_only=True)
+    """Default extension SDK override. An explicit session path takes precedence, even when
+    invalid.
+    """
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    feature_flag_configuration: _SessionFeatureFlagConfiguration | None = field(default=None, kw_only=True)
+    """Host defaults for the session's live feature service, separate from resolved assignments."""
+
+    feature_flags: Any = None
+    """Resolved host feature flags. Session construction retains caller-specific flags
+    separately.
+    """
+    integration_id: str | None = None
+    """Consumer integration identity for sessions created by the host."""
+
+    managed_mcp_exp_override: Any = None
+    """Explicit host override for the managed MCP experiment."""
+
+    managed_mcp_host_override: bool | None = None
+    """Resolved host value of the MANAGED_MCP_SERVERS flag."""
+
+    mcp_apps_request_enabled: bool | None = None
+    """Whether the host supports MCP App requests."""
+
+    model_family: str | None = None
+    """Default model family for new sessions."""
+
+    non_experimental_feature_flags: Any = None
+    """Resolved host non-experimental feature flags."""
+
+    persist_unnamed_sessions: bool | None = None
+    """Persist local sessions that have no user-supplied name."""
+
+    reject_resume_of_session_in_use: bool | None = None
+    """Refuse cold resume when another live process owns the session. Claims before reading
+    history.
+    """
+    require_managed_settings: bool | None = None
+    """Require managed settings even when a session request does not opt in."""
+
+    session_capabilities: list[str] | None = None
+    """Capabilities that the host provides to its sessions."""
+
+    session_lifecycle_mode: SessionLifecycleMode | None = None
+    """Hook default for SDK creation and cold resume. Raw sessions.open retains its existing
+    defaults.
+    """
+    working_directory: str | None = None
+    """Working directory for host defaults and relative launcher paths; does not change process
+    cwd.
+    """
 
     @staticmethod
-    def from_dict(obj: Any) -> 'SandboxConfigUserPolicy':
+    def from_dict(obj: Any) -> 'RuntimeHostConfiguration':
         assert isinstance(obj, dict)
-        capabilities = from_union([lambda x: from_list(from_str, x), from_none], obj.get("capabilities"))
-        filesystem = from_union([SandboxConfigUserPolicyFilesystem.from_dict, from_none], obj.get("filesystem"))
-        network = from_union([SandboxConfigUserPolicyNetwork.from_dict, from_none], obj.get("network"))
-        seatbelt = from_union([SandboxConfigUserPolicySeatbelt.from_dict, from_none], obj.get("seatbelt"))
-        return SandboxConfigUserPolicy(capabilities, filesystem, network, seatbelt)
+        additional_mcp_servers = from_union([lambda x: from_dict(lambda x: x, x), from_none], obj.get("additionalMcpServers"))
+        additional_plugins = from_union([lambda x: from_list(lambda x: x, x), from_none], obj.get("additionalPlugins"))
+        allow_all_mcp_server_instructions = from_union([from_bool, from_none], obj.get("allowAllMcpServerInstructions"))
+        application_telemetry = from_union([from_bool, from_none], obj.get("applicationTelemetry"))
+        builtin_plugins = from_union([lambda x: from_list(lambda x: x, x), from_none], obj.get("builtinPlugins"))
+        builtin_skills_directory = from_union([from_str, from_none], obj.get("builtinSkillsDirectory"))
+        bundled_extension_sdk_path = from_union([from_str, from_none], obj.get("bundledExtensionSdkPath"))
+        claim_session_on_resume = from_union([from_bool, from_none], obj.get("claimSessionOnResume"))
+        config_directory = from_union([from_str, from_none], obj.get("configDirectory"))
+        connector_flag_environment = from_union([lambda x: from_dict(from_str, x), from_none], obj.get("connectorFlagEnvironment"))
+        connectors_host_config_preference = from_union([from_bool, from_none], obj.get("connectorsHostConfigPreference"))
+        connectors_host_override = from_union([from_bool, from_none], obj.get("connectorsHostOverride"))
+        context_management_tools_config_preference = from_union([from_bool, from_none], obj.get("contextManagementToolsConfigPreference"))
+        context_management_tools_subagents_config_preference = from_union([from_bool, from_none], obj.get("contextManagementToolsSubagentsConfigPreference"))
+        events_log_directory = from_union([from_str, from_none], obj.get("eventsLogDirectory"))
+        events_log_includes_subagents = from_union([from_bool, from_none], obj.get("eventsLogIncludesSubagents"))
+        exp_audience = from_union([RuntimeHostExpAudience.from_dict, from_none], obj.get("expAudience"))
+        experimental_feature_flags = obj.get("experimentalFeatureFlags")
+        extension_sdk_path = from_union([from_str, from_none], obj.get("extensionSdkPath"))
+        feature_flag_configuration = from_union([_SessionFeatureFlagConfiguration.from_dict, from_none], obj.get("featureFlagConfiguration"))
+        feature_flags = obj.get("featureFlags")
+        integration_id = from_union([from_str, from_none], obj.get("integrationId"))
+        managed_mcp_exp_override = obj.get("managedMcpExpOverride")
+        managed_mcp_host_override = from_union([from_bool, from_none], obj.get("managedMcpHostOverride"))
+        mcp_apps_request_enabled = from_union([from_bool, from_none], obj.get("mcpAppsRequestEnabled"))
+        model_family = from_union([from_str, from_none], obj.get("modelFamily"))
+        non_experimental_feature_flags = obj.get("nonExperimentalFeatureFlags")
+        persist_unnamed_sessions = from_union([from_bool, from_none], obj.get("persistUnnamedSessions"))
+        reject_resume_of_session_in_use = from_union([from_bool, from_none], obj.get("rejectResumeOfSessionInUse"))
+        require_managed_settings = from_union([from_bool, from_none], obj.get("requireManagedSettings"))
+        session_capabilities = from_union([lambda x: from_list(from_str, x), from_none], obj.get("sessionCapabilities"))
+        session_lifecycle_mode = from_union([SessionLifecycleMode, from_none], obj.get("sessionLifecycleMode"))
+        working_directory = from_union([from_str, from_none], obj.get("workingDirectory"))
+        return RuntimeHostConfiguration(additional_mcp_servers=additional_mcp_servers, additional_plugins=additional_plugins, allow_all_mcp_server_instructions=allow_all_mcp_server_instructions, application_telemetry=application_telemetry, builtin_plugins=builtin_plugins, builtin_skills_directory=builtin_skills_directory, bundled_extension_sdk_path=bundled_extension_sdk_path, claim_session_on_resume=claim_session_on_resume, config_directory=config_directory, connector_flag_environment=connector_flag_environment, connectors_host_config_preference=connectors_host_config_preference, connectors_host_override=connectors_host_override, context_management_tools_config_preference=context_management_tools_config_preference, context_management_tools_subagents_config_preference=context_management_tools_subagents_config_preference, events_log_directory=events_log_directory, events_log_includes_subagents=events_log_includes_subagents, exp_audience=exp_audience, experimental_feature_flags=experimental_feature_flags, extension_sdk_path=extension_sdk_path, feature_flag_configuration=feature_flag_configuration, feature_flags=feature_flags, integration_id=integration_id, managed_mcp_exp_override=managed_mcp_exp_override, managed_mcp_host_override=managed_mcp_host_override, mcp_apps_request_enabled=mcp_apps_request_enabled, model_family=model_family, non_experimental_feature_flags=non_experimental_feature_flags, persist_unnamed_sessions=persist_unnamed_sessions, reject_resume_of_session_in_use=reject_resume_of_session_in_use, require_managed_settings=require_managed_settings, session_capabilities=session_capabilities, session_lifecycle_mode=session_lifecycle_mode, working_directory=working_directory)
 
     def to_dict(self) -> dict:
         result: dict = {}
-        if self.capabilities is not None:
-            result["capabilities"] = from_union([lambda x: from_list(from_str, x), from_none], self.capabilities)
-        if self.filesystem is not None:
-            result["filesystem"] = from_union([lambda x: to_class(SandboxConfigUserPolicyFilesystem, x), from_none], self.filesystem)
-        if self.network is not None:
-            result["network"] = from_union([lambda x: to_class(SandboxConfigUserPolicyNetwork, x), from_none], self.network)
-        if self.seatbelt is not None:
-            result["seatbelt"] = from_union([lambda x: to_class(SandboxConfigUserPolicySeatbelt, x), from_none], self.seatbelt)
+        if self.additional_mcp_servers is not None:
+            result["additionalMcpServers"] = from_union([lambda x: from_dict(lambda x: x, x), from_none], self.additional_mcp_servers)
+        if self.additional_plugins is not None:
+            result["additionalPlugins"] = from_union([lambda x: from_list(lambda x: x, x), from_none], self.additional_plugins)
+        if self.allow_all_mcp_server_instructions is not None:
+            result["allowAllMcpServerInstructions"] = from_union([from_bool, from_none], self.allow_all_mcp_server_instructions)
+        if self.application_telemetry is not None:
+            result["applicationTelemetry"] = from_union([from_bool, from_none], self.application_telemetry)
+        if self.builtin_plugins is not None:
+            result["builtinPlugins"] = from_union([lambda x: from_list(lambda x: x, x), from_none], self.builtin_plugins)
+        if self.builtin_skills_directory is not None:
+            result["builtinSkillsDirectory"] = from_union([from_str, from_none], self.builtin_skills_directory)
+        if self.bundled_extension_sdk_path is not None:
+            result["bundledExtensionSdkPath"] = from_union([from_str, from_none], self.bundled_extension_sdk_path)
+        if self.claim_session_on_resume is not None:
+            result["claimSessionOnResume"] = from_union([from_bool, from_none], self.claim_session_on_resume)
+        if self.config_directory is not None:
+            result["configDirectory"] = from_union([from_str, from_none], self.config_directory)
+        if self.connector_flag_environment is not None:
+            result["connectorFlagEnvironment"] = from_union([lambda x: from_dict(from_str, x), from_none], self.connector_flag_environment)
+        if self.connectors_host_config_preference is not None:
+            result["connectorsHostConfigPreference"] = from_union([from_bool, from_none], self.connectors_host_config_preference)
+        if self.connectors_host_override is not None:
+            result["connectorsHostOverride"] = from_union([from_bool, from_none], self.connectors_host_override)
+        if self.context_management_tools_config_preference is not None:
+            result["contextManagementToolsConfigPreference"] = from_union([from_bool, from_none], self.context_management_tools_config_preference)
+        if self.context_management_tools_subagents_config_preference is not None:
+            result["contextManagementToolsSubagentsConfigPreference"] = from_union([from_bool, from_none], self.context_management_tools_subagents_config_preference)
+        if self.events_log_directory is not None:
+            result["eventsLogDirectory"] = from_union([from_str, from_none], self.events_log_directory)
+        if self.events_log_includes_subagents is not None:
+            result["eventsLogIncludesSubagents"] = from_union([from_bool, from_none], self.events_log_includes_subagents)
+        if self.exp_audience is not None:
+            result["expAudience"] = from_union([lambda x: to_class(RuntimeHostExpAudience, x), from_none], self.exp_audience)
+        if self.experimental_feature_flags is not None:
+            result["experimentalFeatureFlags"] = self.experimental_feature_flags
+        if self.extension_sdk_path is not None:
+            result["extensionSdkPath"] = from_union([from_str, from_none], self.extension_sdk_path)
+        if self.feature_flag_configuration is not None:
+            result["featureFlagConfiguration"] = from_union([lambda x: to_class(_SessionFeatureFlagConfiguration, x), from_none], self.feature_flag_configuration)
+        if self.feature_flags is not None:
+            result["featureFlags"] = self.feature_flags
+        if self.integration_id is not None:
+            result["integrationId"] = from_union([from_str, from_none], self.integration_id)
+        if self.managed_mcp_exp_override is not None:
+            result["managedMcpExpOverride"] = self.managed_mcp_exp_override
+        if self.managed_mcp_host_override is not None:
+            result["managedMcpHostOverride"] = from_union([from_bool, from_none], self.managed_mcp_host_override)
+        if self.mcp_apps_request_enabled is not None:
+            result["mcpAppsRequestEnabled"] = from_union([from_bool, from_none], self.mcp_apps_request_enabled)
+        if self.model_family is not None:
+            result["modelFamily"] = from_union([from_str, from_none], self.model_family)
+        if self.non_experimental_feature_flags is not None:
+            result["nonExperimentalFeatureFlags"] = self.non_experimental_feature_flags
+        if self.persist_unnamed_sessions is not None:
+            result["persistUnnamedSessions"] = from_union([from_bool, from_none], self.persist_unnamed_sessions)
+        if self.reject_resume_of_session_in_use is not None:
+            result["rejectResumeOfSessionInUse"] = from_union([from_bool, from_none], self.reject_resume_of_session_in_use)
+        if self.require_managed_settings is not None:
+            result["requireManagedSettings"] = from_union([from_bool, from_none], self.require_managed_settings)
+        if self.session_capabilities is not None:
+            result["sessionCapabilities"] = from_union([lambda x: from_list(from_str, x), from_none], self.session_capabilities)
+        if self.session_lifecycle_mode is not None:
+            result["sessionLifecycleMode"] = from_union([lambda x: to_enum(SessionLifecycleMode, x), from_none], self.session_lifecycle_mode)
+        if self.working_directory is not None:
+            result["workingDirectory"] = from_union([from_str, from_none], self.working_directory)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -68238,6 +69254,49 @@ class SessionOpenExperimentOptions:
             result["enableExperimentalMode"] = from_union([from_bool, from_none], self.enable_experimental_mode)
         if self.flags is not None:
             result["flags"] = from_union([lambda x: from_dict(from_bool, x), from_none], self.flags)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class SandboxConfigUserPolicy:
+    """User-managed sandbox policy fragment merged into the auto-discovered base policy."""
+
+    capabilities: list[str] | None = None
+    """Additional Windows OS capability names. Default: ["packageQuery"]; set [] to opt out.
+    Only packageQuery is accepted; other names are ignored. Applies to every sandboxed child
+    and its descendants, including sandboxed MCP, LSP and extension processes. Does not grant
+    filesystem access to returned package locations. Managed lists constrain default and
+    requested names by exact intersection; an empty managed list denies all additional
+    capabilities. Ignored on other platforms. Learning-mode capabilities are not accepted.
+    """
+    filesystem: SandboxConfigUserPolicyFilesystem | None = None
+    """Filesystem rules to merge into the base policy."""
+
+    network: SandboxConfigUserPolicyNetwork | None = None
+    """Network rules to merge into the base policy."""
+
+    seatbelt: SandboxConfigUserPolicySeatbelt | None = None
+    """macOS seatbelt options to merge into the base policy."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'SandboxConfigUserPolicy':
+        assert isinstance(obj, dict)
+        capabilities = from_union([lambda x: from_list(from_str, x), from_none], obj.get("capabilities"))
+        filesystem = from_union([SandboxConfigUserPolicyFilesystem.from_dict, from_none], obj.get("filesystem"))
+        network = from_union([SandboxConfigUserPolicyNetwork.from_dict, from_none], obj.get("network"))
+        seatbelt = from_union([SandboxConfigUserPolicySeatbelt.from_dict, from_none], obj.get("seatbelt"))
+        return SandboxConfigUserPolicy(capabilities, filesystem, network, seatbelt)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.capabilities is not None:
+            result["capabilities"] = from_union([lambda x: from_list(from_str, x), from_none], self.capabilities)
+        if self.filesystem is not None:
+            result["filesystem"] = from_union([lambda x: to_class(SandboxConfigUserPolicyFilesystem, x), from_none], self.filesystem)
+        if self.network is not None:
+            result["network"] = from_union([lambda x: to_class(SandboxConfigUserPolicyNetwork, x), from_none], self.network)
+        if self.seatbelt is not None:
+            result["seatbelt"] = from_union([lambda x: to_class(SandboxConfigUserPolicySeatbelt, x), from_none], self.seatbelt)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -74034,6 +75093,41 @@ class WorkspacesListCheckpointsResult:
         result["checkpoints"] = from_list(lambda x: to_class(WorkspacesCheckpoints, x), self.checkpoints)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionCleanupFailure:
+    """A cleanup failure whose attribution the runtime verifies before publication."""
+
+    failure: _HostSessionCleanupError
+    """Rendered application error."""
+
+    generation: str
+    """Original native resource generation."""
+
+    native_session_id: str
+    """Native resource of the application facade."""
+
+    registration_token: str
+    """Original application binding token."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionCleanupFailure':
+        assert isinstance(obj, dict)
+        failure = _HostSessionCleanupError.from_dict(obj.get("failure"))
+        generation = from_str(obj.get("generation"))
+        native_session_id = from_str(obj.get("nativeSessionId"))
+        registration_token = from_str(obj.get("registrationToken"))
+        return _HostSessionCleanupFailure(failure, generation, native_session_id, registration_token)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["failure"] = to_class(_HostSessionCleanupError, self.failure)
+        result["generation"] = from_str(self.generation)
+        result["nativeSessionId"] = from_str(self.native_session_id)
+        result["registrationToken"] = from_str(self.registration_token)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class SkillsRemoveSourceOutcome:
@@ -74494,6 +75588,10 @@ class _GlobalStateLoadResult:
     """When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the
     once-per-day cap for non-staff users across restarts.
     """
+    feedback_nudge_last_shown_at: str | None = None
+    """When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces
+    the nudge's roughly monthly cap (weekly for staff) across restarts.
+    """
     first_launch_at: str | None = None
     """When the host first ran on this machine."""
 
@@ -74549,6 +75647,7 @@ class _GlobalStateLoadResult:
         app_tip_shown = from_union([from_bool, from_none], obj.get("appTipShown"))
         asked_setup_terminals = from_union([lambda x: from_list(from_str, x), from_none], obj.get("askedSetupTerminals"))
         auto_feedback_last_prompted_at = from_union([from_str, from_none], obj.get("autoFeedbackLastPromptedAt"))
+        feedback_nudge_last_shown_at = from_union([from_str, from_none], obj.get("feedbackNudgeLastShownAt"))
         first_launch_at = from_union([from_str, from_none], obj.get("firstLaunchAt"))
         installed_plugins = from_union([lambda x: from_list(InstalledPlugin.from_dict, x), from_none], obj.get("installedPlugins"))
         last_logged_in_user = from_union([_LoggedInUser.from_dict, from_none], obj.get("lastLoggedInUser"))
@@ -74565,7 +75664,7 @@ class _GlobalStateLoadResult:
         staff_update_channel_migration_at = from_union([from_str, from_none], obj.get("staffUpdateChannelMigrationAt"))
         suppress_init_folders = from_union([lambda x: from_list(from_str, x), from_none], obj.get("suppressInitFolders"))
         trusted_folders = from_union([lambda x: from_list(from_str, x), from_none], obj.get("trustedFolders"))
-        return _GlobalStateLoadResult(app_tip_shown, asked_setup_terminals, auto_feedback_last_prompted_at, first_launch_at, installed_plugins, last_logged_in_user, logged_in_users, reasoning_summaries_cleanup_done, recent_model_ids, sandbox_credential_proxy_ca_declined, sandbox_onboarding_shown, staff, staff_github, staff_log_level_migration_at, staff_microsoft, staff_model_reset_at, staff_update_channel_migration_at, suppress_init_folders, trusted_folders)
+        return _GlobalStateLoadResult(app_tip_shown, asked_setup_terminals, auto_feedback_last_prompted_at, feedback_nudge_last_shown_at, first_launch_at, installed_plugins, last_logged_in_user, logged_in_users, reasoning_summaries_cleanup_done, recent_model_ids, sandbox_credential_proxy_ca_declined, sandbox_onboarding_shown, staff, staff_github, staff_log_level_migration_at, staff_microsoft, staff_model_reset_at, staff_update_channel_migration_at, suppress_init_folders, trusted_folders)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -74575,6 +75674,8 @@ class _GlobalStateLoadResult:
             result["askedSetupTerminals"] = from_union([lambda x: from_list(from_str, x), from_none], self.asked_setup_terminals)
         if self.auto_feedback_last_prompted_at is not None:
             result["autoFeedbackLastPromptedAt"] = from_union([from_str, from_none], self.auto_feedback_last_prompted_at)
+        if self.feedback_nudge_last_shown_at is not None:
+            result["feedbackNudgeLastShownAt"] = from_union([from_str, from_none], self.feedback_nudge_last_shown_at)
         if self.first_launch_at is not None:
             result["firstLaunchAt"] = from_union([from_str, from_none], self.first_launch_at)
         if self.installed_plugins is not None:
@@ -77632,6 +78733,27 @@ class _SessionsListRemotePageResult:
             result["failure"] = from_union([lambda x: to_class(_RemoteSessionPageFailure, x), from_none], self.failure)
         if self.retry_after_ms is not None:
             result["retryAfterMs"] = from_union([from_int, from_none], self.retry_after_ms)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostSessionCleanupResult:
+    """Result of application cleanup before native shutdown."""
+
+    facade_shutdown_failure: _HostSessionCleanupFailure | None = None
+    """Application shutdown failure bound to its original native session generation."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostSessionCleanupResult':
+        assert isinstance(obj, dict)
+        facade_shutdown_failure = from_union([_HostSessionCleanupFailure.from_dict, from_none], obj.get("facadeShutdownFailure"))
+        return _HostSessionCleanupResult(facade_shutdown_failure)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.facade_shutdown_failure is not None:
+            result["facadeShutdownFailure"] = from_union([lambda x: to_class(_HostSessionCleanupFailure, x), from_none], self.facade_shutdown_failure)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -81962,6 +83084,37 @@ class ExtensionManagedPolicy:
             result["managedAllowedSources"] = from_union([lambda x: from_list(lambda x: to_enum(ManagedExtensionSource, x), x), from_none], self.managed_allowed_sources)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _ExtensionsHostState:
+    """Canonical extension policy and readiness for an existing local session."""
+
+    initial_startup_pending: bool
+    """Extension configuration, session negotiation, or initial extension startup remains active."""
+
+    user_opted_out: bool
+    """An SDK create or resume explicitly disabled extensions for this session."""
+
+    config_dir: str | None = None
+    """Configuration directory from the canonical session settings, when set."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_ExtensionsHostState':
+        assert isinstance(obj, dict)
+        initial_startup_pending = from_bool(obj.get("initialStartupPending"))
+        user_opted_out = from_bool(obj.get("userOptedOut"))
+        config_dir = from_union([from_none, from_str], obj.get("configDir"))
+        return _ExtensionsHostState(initial_startup_pending, user_opted_out, config_dir)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["initialStartupPending"] = from_bool(self.initial_startup_pending)
+        result["userOptedOut"] = from_bool(self.user_opted_out)
+        if self.config_dir is not None:
+            result["configDir"] = from_union([from_none, from_str], self.config_dir)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class FetchFileErrorData:
@@ -82594,6 +83747,71 @@ class HostAgentRegistrySpawnRequest:
         result["requestId"] = from_str(self.request_id)
         return result
 
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _HostJSONRpcBootstrapOptions:
+    """Startup inputs for a hosted JSON-RPC service, including IDE background hosts and
+    automation workers.
+    """
+    managed_session: _HostManagedSessionOptions | None = None
+    """Create a foreground session and publish local discovery until this transport stops."""
+
+    new_session_id: str | None = None
+    """Reserve unused local storage and use this default ID for standard-stream session creation."""
+
+    provider_context_id: str | None = None
+    """Provider configuration used to preload a session."""
+
+    remote: bool | None = None
+    """Enable remote task hosting and steering."""
+
+    remote_export: bool | None = None
+    """Host preference for session export."""
+
+    remote_sessions: bool | None = None
+    """Whether this host allows remote sessions."""
+
+    resume: str | None = None
+    """Resolve and preload a local session or a hostable remote task before accepting
+    connections.
+    """
+    sync_session: bool | None = None
+    """Explicit session synchronization preference."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_HostJSONRpcBootstrapOptions':
+        assert isinstance(obj, dict)
+        managed_session = from_union([_HostManagedSessionOptions.from_dict, from_none], obj.get("managedSession"))
+        new_session_id = from_union([from_str, from_none], obj.get("newSessionId"))
+        provider_context_id = from_union([from_str, from_none], obj.get("providerContextId"))
+        remote = from_union([from_bool, from_none], obj.get("remote"))
+        remote_export = from_union([from_bool, from_none], obj.get("remoteExport"))
+        remote_sessions = from_union([from_bool, from_none], obj.get("remoteSessions"))
+        resume = from_union([from_str, from_none], obj.get("resume"))
+        sync_session = from_union([from_bool, from_none], obj.get("syncSession"))
+        return _HostJSONRpcBootstrapOptions(managed_session, new_session_id, provider_context_id, remote, remote_export, remote_sessions, resume, sync_session)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.managed_session is not None:
+            result["managedSession"] = from_union([lambda x: to_class(_HostManagedSessionOptions, x), from_none], self.managed_session)
+        if self.new_session_id is not None:
+            result["newSessionId"] = from_union([from_str, from_none], self.new_session_id)
+        if self.provider_context_id is not None:
+            result["providerContextId"] = from_union([from_str, from_none], self.provider_context_id)
+        if self.remote is not None:
+            result["remote"] = from_union([from_bool, from_none], self.remote)
+        if self.remote_export is not None:
+            result["remoteExport"] = from_union([from_bool, from_none], self.remote_export)
+        if self.remote_sessions is not None:
+            result["remoteSessions"] = from_union([from_bool, from_none], self.remote_sessions)
+        if self.resume is not None:
+            result["resume"] = from_union([from_str, from_none], self.resume)
+        if self.sync_session is not None:
+            result["syncSession"] = from_union([from_bool, from_none], self.sync_session)
+        return result
+
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
 class HostTransportStartRequest:
@@ -82608,6 +83826,10 @@ class HostTransportStartRequest:
 
     acp: HostAcpTransportOptions | None = None
     """Required ACP launcher inputs. Omit for JSON-RPC."""
+
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    bootstrap: _HostJSONRpcBootstrapOptions | None = field(default=None, kw_only=True)
+    """Optional JSON-RPC host bootstrap. Requires the owning native SDK connection."""
 
     connection_token: str | None = None
     """SDK JSON-RPC connection token. Required for non-loopback JSON-RPC listeners; unsupported
@@ -82626,10 +83848,11 @@ class HostTransportStartRequest:
         protocol = HostTransportProtocol(obj.get("protocol"))
         transport = HostTransportKind(obj.get("transport"))
         acp = from_union([HostAcpTransportOptions.from_dict, from_none], obj.get("acp"))
+        bootstrap = from_union([_HostJSONRpcBootstrapOptions.from_dict, from_none], obj.get("bootstrap"))
         connection_token = from_union([from_str, from_none], obj.get("connectionToken"))
         hostname = from_union([from_str, from_none], obj.get("hostname"))
         port = from_union([from_int, from_none], obj.get("port"))
-        return HostTransportStartRequest(protocol, transport, acp, connection_token, hostname, port)
+        return HostTransportStartRequest(protocol=protocol, transport=transport, acp=acp, bootstrap=bootstrap, connection_token=connection_token, hostname=hostname, port=port)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -82637,6 +83860,8 @@ class HostTransportStartRequest:
         result["transport"] = to_enum(HostTransportKind, self.transport)
         if self.acp is not None:
             result["acp"] = from_union([lambda x: to_class(HostAcpTransportOptions, x), from_none], self.acp)
+        if self.bootstrap is not None:
+            result["bootstrap"] = from_union([lambda x: to_class(_HostJSONRpcBootstrapOptions, x), from_none], self.bootstrap)
         if self.connection_token is not None:
             result["connectionToken"] = from_union([from_str, from_none], self.connection_token)
         if self.hostname is not None:
@@ -84332,6 +85557,93 @@ class ModelApplyStartupOverlayRequest:
 
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
+class ModelDefaultResolutionPolicy:
+    """Policy state from the caller's catalog."""
+
+    state: str | None = None
+    """Model policy state, when supplied."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelDefaultResolutionPolicy':
+        assert isinstance(obj, dict)
+        state = from_union([from_str, from_none], obj.get("state"))
+        return ModelDefaultResolutionPolicy(state)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        if self.state is not None:
+            result["state"] = from_union([from_str, from_none], self.state)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class ModelDefaultResolutionCatalogEntry:
+    """Catalog facts used by default resolution, with the original catalog field names.
+    Other catalog fields do not affect resolution and are ignored on input.
+    """
+    id: str
+    """Model identifier."""
+
+    name: str
+    """Display name used in limitation warnings."""
+
+    billing: ModelDefaultResolutionBilling | None = None
+    """Billing facts used to select an eligible default."""
+
+    custom_model: dict[str, Any] | None = None
+    """Presence allows warn-only issues on a custom model."""
+
+    issues: list[ModelDefaultResolutionIssue] | None = None
+    """Issues used for availability, family aliases, and limitation warnings."""
+
+    model_picker_enabled: bool | None = None
+    """False excludes a provider model from default fallback."""
+
+    model_provider_id: str | None = None
+    """Provider identity used to validate saved provider/model pairs."""
+
+    policy: ModelDefaultResolutionPolicy | None = None
+    """Catalog policy state."""
+
+    preview: bool | None = None
+    """Preview models cannot satisfy a saved family alias."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelDefaultResolutionCatalogEntry':
+        assert isinstance(obj, dict)
+        id = from_str(obj.get("id"))
+        name = from_str(obj.get("name"))
+        billing = from_union([ModelDefaultResolutionBilling.from_dict, from_none], obj.get("billing"))
+        custom_model = from_union([lambda x: from_dict(lambda x: x, x), from_none], obj.get("custom_model"))
+        issues = from_union([lambda x: from_list(ModelDefaultResolutionIssue.from_dict, x), from_none], obj.get("issues"))
+        model_picker_enabled = from_union([from_bool, from_none], obj.get("model_picker_enabled"))
+        model_provider_id = from_union([from_str, from_none], obj.get("modelProviderId"))
+        policy = from_union([ModelDefaultResolutionPolicy.from_dict, from_none], obj.get("policy"))
+        preview = from_union([from_bool, from_none], obj.get("preview"))
+        return ModelDefaultResolutionCatalogEntry(id, name, billing, custom_model, issues, model_picker_enabled, model_provider_id, policy, preview)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["id"] = from_str(self.id)
+        result["name"] = from_str(self.name)
+        if self.billing is not None:
+            result["billing"] = from_union([lambda x: to_class(ModelDefaultResolutionBilling, x), from_none], self.billing)
+        if self.custom_model is not None:
+            result["custom_model"] = from_union([lambda x: from_dict(lambda x: x, x), from_none], self.custom_model)
+        if self.issues is not None:
+            result["issues"] = from_union([lambda x: from_list(lambda x: to_class(ModelDefaultResolutionIssue, x), x), from_none], self.issues)
+        if self.model_picker_enabled is not None:
+            result["model_picker_enabled"] = from_union([from_bool, from_none], self.model_picker_enabled)
+        if self.model_provider_id is not None:
+            result["modelProviderId"] = from_union([from_str, from_none], self.model_provider_id)
+        if self.policy is not None:
+            result["policy"] = from_union([lambda x: to_class(ModelDefaultResolutionPolicy, x), from_none], self.policy)
+        if self.preview is not None:
+            result["preview"] = from_union([from_bool, from_none], self.preview)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
 class ModelList:
     """List of Copilot models available to the resolved user, including capabilities and billing
     metadata.
@@ -84500,6 +85812,59 @@ class ModelProviderPrepareConfigurationRequest:
         result: dict = {}
         result["instance"] = to_class(ModelProviderInstance, self.instance)
         result["model"] = to_class(DiscoveredModel, self.model)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class ModelResolveDefaultRequest:
+    """Host inputs for resolving the default model without retaining an agent's selection."""
+
+    auto_available: bool
+    """Whether the session currently permits Auto as a fallback."""
+
+    gpt_default_enabled: bool
+    """The host's current GPT-default experiment evaluation."""
+
+    models: list[ModelDefaultResolutionCatalogEntry]
+    """The caller's exact catalog snapshot, in its original order.
+    An unavailable catalog must be an empty array, not a cached session catalog.
+    """
+    settings_context: ModelPickerSettingsContext
+    """Settings paths and host environment, read afresh for this request."""
+
+    attach_id: int | None = None
+    """Original local attachment, supplied only by the trusted CLI bridge."""
+
+    cli_model: str | None = None
+    """Explicit command-line selection, when present."""
+
+    is_staff: bool | None = None
+    """Staff status captured by the host. Missing status means false."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'ModelResolveDefaultRequest':
+        assert isinstance(obj, dict)
+        auto_available = from_bool(obj.get("autoAvailable"))
+        gpt_default_enabled = from_bool(obj.get("gptDefaultEnabled"))
+        models = from_list(ModelDefaultResolutionCatalogEntry.from_dict, obj.get("models"))
+        settings_context = ModelPickerSettingsContext.from_dict(obj.get("settingsContext"))
+        attach_id = from_union([from_int, from_none], obj.get("attachId"))
+        cli_model = from_union([from_str, from_none], obj.get("cliModel"))
+        is_staff = from_union([from_bool, from_none], obj.get("isStaff"))
+        return ModelResolveDefaultRequest(auto_available, gpt_default_enabled, models, settings_context, attach_id, cli_model, is_staff)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["autoAvailable"] = from_bool(self.auto_available)
+        result["gptDefaultEnabled"] = from_bool(self.gpt_default_enabled)
+        result["models"] = from_list(lambda x: to_class(ModelDefaultResolutionCatalogEntry, x), self.models)
+        result["settingsContext"] = to_class(ModelPickerSettingsContext, self.settings_context)
+        if self.attach_id is not None:
+            result["attachId"] = from_union([from_int, from_none], self.attach_id)
+        if self.cli_model is not None:
+            result["cliModel"] = from_union([from_str, from_none], self.cli_model)
+        if self.is_staff is not None:
+            result["isStaff"] = from_union([from_bool, from_none], self.is_staff)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -85759,6 +87124,61 @@ class SavedProviderConfigurationUpdateModelRequest:
         result["model"] = to_class(ProviderModelConfig, self.model)
         return result
 
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class SessionAuthState:
+    """One resolved credential owner's selection and credential-free identity."""
+
+    auth_info: AuthIdentity
+    """Public identity from the same resolved account. Contains no credential."""
+
+    selection_id: str
+    """Opaque credential-source identity, independent of Copilot user metadata."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'SessionAuthState':
+        assert isinstance(obj, dict)
+        auth_info = AuthIdentity.from_dict(obj.get("authInfo"))
+        selection_id = from_str(obj.get("selectionId"))
+        return SessionAuthState(auth_info, selection_id)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["authInfo"] = to_class(AuthIdentity, self.auth_info)
+        result["selectionId"] = from_str(self.selection_id)
+        return result
+
+# Internal: this type is an internal SDK API and is not part of the public surface.
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class _SessionExtensionsGetHostStateResult:
+    """Canonical extension policy and readiness for an existing local session."""
+
+    initial_startup_pending: bool
+    """Extension configuration, session negotiation, or initial extension startup remains active."""
+
+    user_opted_out: bool
+    """An SDK create or resume explicitly disabled extensions for this session."""
+
+    config_dir: str | None = None
+    """Configuration directory from the canonical session settings, when set."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> '_SessionExtensionsGetHostStateResult':
+        assert isinstance(obj, dict)
+        initial_startup_pending = from_bool(obj.get("initialStartupPending"))
+        user_opted_out = from_bool(obj.get("userOptedOut"))
+        config_dir = from_union([from_none, from_str], obj.get("configDir"))
+        return _SessionExtensionsGetHostStateResult(initial_startup_pending, user_opted_out, config_dir)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["initialStartupPending"] = from_bool(self.initial_startup_pending)
+        result["userOptedOut"] = from_bool(self.user_opted_out)
+        if self.config_dir is not None:
+            result["configDir"] = from_union([from_none, from_str], self.config_dir)
+        return result
+
 # Internal: this type is an internal SDK API and is not part of the public surface.
 # Experimental: this type is part of an experimental API and may change or be removed.
 @dataclass
@@ -86012,6 +87432,59 @@ class SessionModelList:
             result["providers"] = from_union([lambda x: from_list(lambda x: to_class(ModelProviderDescriptor, x), x), from_none], self.providers)
         if self.quota_snapshots is not None:
             result["quotaSnapshots"] = from_union([lambda x: from_dict(lambda x: x, x), from_none], self.quota_snapshots)
+        return result
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class SessionModelResolveDefaultRequest:
+    """Host inputs for resolving the default model without retaining an agent's selection."""
+
+    auto_available: bool
+    """Whether the session currently permits Auto as a fallback."""
+
+    gpt_default_enabled: bool
+    """The host's current GPT-default experiment evaluation."""
+
+    models: list[ModelDefaultResolutionCatalogEntry]
+    """The caller's exact catalog snapshot, in its original order.
+    An unavailable catalog must be an empty array, not a cached session catalog.
+    """
+    settings_context: ModelPickerSettingsContext
+    """Settings paths and host environment, read afresh for this request."""
+
+    attach_id: int | None = None
+    """Original local attachment, supplied only by the trusted CLI bridge."""
+
+    cli_model: str | None = None
+    """Explicit command-line selection, when present."""
+
+    is_staff: bool | None = None
+    """Staff status captured by the host. Missing status means false."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'SessionModelResolveDefaultRequest':
+        assert isinstance(obj, dict)
+        auto_available = from_bool(obj.get("autoAvailable"))
+        gpt_default_enabled = from_bool(obj.get("gptDefaultEnabled"))
+        models = from_list(ModelDefaultResolutionCatalogEntry.from_dict, obj.get("models"))
+        settings_context = ModelPickerSettingsContext.from_dict(obj.get("settingsContext"))
+        attach_id = from_union([from_int, from_none], obj.get("attachId"))
+        cli_model = from_union([from_str, from_none], obj.get("cliModel"))
+        is_staff = from_union([from_bool, from_none], obj.get("isStaff"))
+        return SessionModelResolveDefaultRequest(auto_available, gpt_default_enabled, models, settings_context, attach_id, cli_model, is_staff)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["autoAvailable"] = from_bool(self.auto_available)
+        result["gptDefaultEnabled"] = from_bool(self.gpt_default_enabled)
+        result["models"] = from_list(lambda x: to_class(ModelDefaultResolutionCatalogEntry, x), self.models)
+        result["settingsContext"] = to_class(ModelPickerSettingsContext, self.settings_context)
+        if self.attach_id is not None:
+            result["attachId"] = from_union([from_int, from_none], self.attach_id)
+        if self.cli_model is not None:
+            result["cliModel"] = from_union([from_str, from_none], self.cli_model)
+        if self.is_staff is not None:
+            result["isStaff"] = from_union([from_bool, from_none], self.is_staff)
         return result
 
 # Experimental: this type is part of an experimental API and may change or be removed.
@@ -88572,10 +90045,13 @@ class RPC:
     extension_launch_provider_resolve_result: ExtensionLaunchProviderResolveResult
     extension_list: ExtensionList
     extension_managed_policy: ExtensionManagedPolicy
+    extensions_configure_request: _ExtensionsConfigureRequest
     extensions_disable_request: ExtensionsDisableRequest
     extensions_enable_request: ExtensionsEnableRequest
+    extensions_host_state: _ExtensionsHostState
     extension_source: ExtensionSource
     extension_sources: ExtensionSources
+    extensions_set_management_tools_request: _ExtensionsSetManagementToolsRequest
     extension_status: ExtensionStatus
     external_tool_result: ExternalToolTextResultForLlm | str
     external_tool_text_result_for_llm: ExternalToolTextResultForLlm
@@ -88818,6 +90294,7 @@ class RPC:
     host_agent_registry_prepare_spawn_result: HostAgentRegistryPrepareSpawnResult
     host_agent_registry_spawn_prepared: HostAgentRegistrySpawnPrepared
     host_agent_registry_spawn_request: HostAgentRegistrySpawnRequest
+    host_application_callbacks_register_request: _HostApplicationCallbacksRegisterRequest
     host_authenticate_request: HostAuthenticateRequest
     host_authentication: HostAuthentication
     host_authentication_cancelled_notification: HostAuthenticationCancelledNotification
@@ -88841,27 +90318,51 @@ class RPC:
     host_foreground_session_request: HostForegroundSessionRequest
     host_foreground_session_result: HostForegroundSessionResult
     host_git_hub_environment_options: HostGitHubEnvironmentOptions
+    host_json_rpc_bootstrap_options: _HostJSONRpcBootstrapOptions
     host_list_sessions_request: HostListSessionsRequest
     host_list_sessions_result: HostListSessionsResult
     host_local_server_configuration: HostLocalServerConfiguration
     host_local_server_options: HostLocalServerOptions
+    host_managed_session_options: _HostManagedSessionOptions
+    host_mcp_oauth_authorization_url_request: _HostMCPOauthAuthorizationURLRequest
+    host_mcp_oauth_flow_status_request: _HostMCPOauthFlowStatusRequest
+    host_mcp_oauth_store_request: _HostMCPOauthStoreRequest
+    host_mcp_oauth_store_result: _HostMCPOauthStoreResult
+    host_memory_snapshot_request: _HostMemorySnapshotRequest
+    host_memory_snapshot_result: _HostMemorySnapshotResult
     host_policy_pre_check_decision: HostPolicyPreCheckDecision
     host_policy_pre_check_request: HostPolicyPreCheckRequest
     host_policy_pre_check_result: HostPolicyPreCheckResult
+    host_prepare_mcp_git_hub_auth_request: _HostPrepareMCPGitHubAuthRequest
+    host_prepare_mcp_git_hub_auth_result: _HostPrepareMCPGitHubAuthResult
     host_publish_session_request: HostPublishSessionRequest
     host_publish_session_result: HostPublishSessionResult
     host_ready_request: HostReadyRequest
     host_register_session_request: HostRegisterSessionRequest
+    host_release_session_retention_request: _HostReleaseSessionRetentionRequest
+    host_release_session_retention_result: _HostReleaseSessionRetentionResult
+    host_retain_session_request: _HostRetainSessionRequest
+    host_retain_session_result: _HostRetainSessionResult
     host_session_authentication: HostSessionAuthentication
+    host_session_cleanup_error: _HostSessionCleanupError
+    host_session_cleanup_failure: _HostSessionCleanupFailure
+    host_session_cleanup_rendering_failure: _HostSessionCleanupRenderingFailure
+    host_session_cleanup_rendering_failure_kind: _HostSessionCleanupRenderingFailureKind
+    host_session_cleanup_request: _HostSessionCleanupRequest
+    host_session_cleanup_result: _HostSessionCleanupResult
+    host_session_closed_request: _HostSessionClosedRequest
     host_session_create_callback: HostSessionCreateCallback
     host_session_create_request: HostSessionCreateRequest
     host_session_create_result: HostSessionCreateResult
     host_session_released_notification: HostSessionReleasedNotification
     host_session_release_request: HostSessionReleaseRequest
     host_session_summary: HostSessionSummary
+    host_set_foreground_session_request: _HostSetForegroundSessionRequest
     host_set_session_creation_policy_request: HostSetSessionCreationPolicyRequest
     host_start_request: HostStartRequest
     host_start_result: HostStartResult
+    host_telemetry_configuration: _HostTelemetryConfiguration
+    host_telemetry_options: _HostTelemetryOptions
     host_transport_kind: HostTransportKind
     host_transport_protocol: HostTransportProtocol
     host_transport_request: HostTransportRequest
@@ -89370,6 +90871,11 @@ class RPC:
     model_clear_startup_seed_request: _ModelClearStartupSeedRequest
     model_clear_startup_seed_result: _ModelClearStartupSeedResult
     model_context_tier_option: ModelContextTierOption
+    model_default_resolution_billing: ModelDefaultResolutionBilling
+    model_default_resolution_catalog_entry: ModelDefaultResolutionCatalogEntry
+    model_default_resolution_custom_model: dict[str, Any]
+    model_default_resolution_issue: ModelDefaultResolutionIssue
+    model_default_resolution_policy: ModelDefaultResolutionPolicy
     model_describe_client_catalog_request: ModelDescribeClientCatalogRequest
     model_describe_client_catalog_result: ModelDescribeClientCatalogResult
     model_generate_branch_slug_request: _ModelGenerateBranchSlugRequest
@@ -89415,6 +90921,8 @@ class RPC:
     model_provider_status: ModelProviderStatus
     model_provider_warning: ModelProviderWarning
     model_refine_prompt_request: _ModelRefinePromptRequest
+    model_resolve_default_request: ModelResolveDefaultRequest
+    model_resolve_default_result: ModelResolveDefaultResult
     model_selection_policy: ModelSelectionPolicy
     model_selection_policy_entry: ModelSelectionPolicyEntry
     model_set_allowed_models_request: ModelSetAllowedModelsRequest
@@ -89791,6 +91299,8 @@ class RPC:
     remote_control_transfer_result: RemoteControlTransferResult
     remote_enable_request: RemoteEnableRequest
     remote_enable_result: RemoteEnableResult
+    remote_get_frontend_url_request: RemoteGetFrontendURLRequest
+    remote_get_frontend_url_result: RemoteGetFrontendURLResult
     remote_host_authenticate_resources_request: RemoteHostAuthenticateResourcesRequest
     remote_host_authenticate_resources_result: RemoteHostAuthenticateResourcesResult
     remote_host_command: RemoteHostCommand
@@ -89975,6 +91485,8 @@ class RPC:
     session_agent_list_request: SessionAgentListRequest
     session_auth_login_request: SessionAuthLoginRequest
     session_auth_logout_user_request: SessionAuthLogoutUserRequest
+    session_auth_state: SessionAuthState
+    session_auth_state_request: SessionAuthStateRequest
     session_auth_status: SessionAuthStatus
     session_auth_switch_request: SessionAuthSwitchRequest
     session_bulk_delete_result: SessionBulkDeleteResult
@@ -89994,6 +91506,7 @@ class RPC:
     session_event_publish_request: SessionEventPublishRequest
     session_event_publish_result: SessionEventPublishResult
     session_extensions_configure_host_request: _SessionExtensionsConfigureHostRequest
+    session_extensions_get_host_state_result: _SessionExtensionsGetHostStateResult
     session_extensions_inspect_service_result: _SessionExtensionsInspectServiceResult
     session_extensions_set_management_tools_enabled_request: _SessionExtensionsSetManagementToolsEnabledRequest
     session_extensions_set_management_tools_enabled_result: bool
@@ -90046,6 +91559,7 @@ class RPC:
     session_git_hub_auth_get_all_auth_available_result: list[SessionAuthStatus]
     session_git_hub_auth_logout_result: bool
     session_git_hub_auth_logout_user_result: bool
+    session_git_hub_auth_resolve_current_state_request: SessionGitHubAuthResolveCurrentStateRequest
     session_handoff_confirmation_request: SessionHandoffConfirmationRequest
     session_handoff_confirmation_response: SessionHandoffConfirmationResponse
     session_handoff_progress_notification: SessionHandoffProgressNotification
@@ -90146,6 +91660,8 @@ class RPC:
     session_model_price_category: SessionModelPriceCategory
     session_model_refine_prompt_request: _SessionModelRefinePromptRequest
     session_model_refine_prompt_result: _SessionModelRefinePromptResult
+    session_model_resolve_default_request: SessionModelResolveDefaultRequest
+    session_model_resolve_default_result: _SessionModelResolveDefaultResult
     session_name_generate_request: _SessionNameGenerateRequest
     session_name_generate_result: _SessionNameGenerateResult
     session_name_match: SessionNameMatch
@@ -90775,6 +92291,7 @@ class RPC:
     host_authenticate_result: HostAuthenticationResult | None = None
     managed_settings_current_snapshot_result: ManagedSettingsResolvedData | None = None
     session_auth_info_result: AuthIdentity | None = None
+    session_auth_state_result: SessionAuthState | None = None
     session_context_attribution: SessionContextAttribution | None = None
     session_context_info: SessionContextInfo | None = None
     subagent_settings: SubagentSettingsConfig | None = None
@@ -91343,10 +92860,13 @@ class RPC:
         extension_launch_provider_resolve_result = ExtensionLaunchProviderResolveResult.from_dict(obj.get("ExtensionLaunchProviderResolveResult"))
         extension_list = ExtensionList.from_dict(obj.get("ExtensionList"))
         extension_managed_policy = ExtensionManagedPolicy.from_dict(obj.get("ExtensionManagedPolicy"))
+        extensions_configure_request = _ExtensionsConfigureRequest.from_dict(obj.get("ExtensionsConfigureRequest"))
         extensions_disable_request = ExtensionsDisableRequest.from_dict(obj.get("ExtensionsDisableRequest"))
         extensions_enable_request = ExtensionsEnableRequest.from_dict(obj.get("ExtensionsEnableRequest"))
+        extensions_host_state = _ExtensionsHostState.from_dict(obj.get("ExtensionsHostState"))
         extension_source = ExtensionSource(obj.get("ExtensionSource"))
         extension_sources = ExtensionSources.from_dict(obj.get("ExtensionSources"))
+        extensions_set_management_tools_request = _ExtensionsSetManagementToolsRequest.from_dict(obj.get("ExtensionsSetManagementToolsRequest"))
         extension_status = ExtensionStatus(obj.get("ExtensionStatus"))
         external_tool_result = from_union([ExternalToolTextResultForLlm.from_dict, from_str], obj.get("ExternalToolResult"))
         external_tool_text_result_for_llm = ExternalToolTextResultForLlm.from_dict(obj.get("ExternalToolTextResultForLlm"))
@@ -91590,6 +93110,7 @@ class RPC:
         host_agent_registry_prepare_spawn_result = _load_HostAgentRegistryPrepareSpawnResult(obj.get("HostAgentRegistryPrepareSpawnResult"))
         host_agent_registry_spawn_prepared = HostAgentRegistrySpawnPrepared.from_dict(obj.get("HostAgentRegistrySpawnPrepared"))
         host_agent_registry_spawn_request = HostAgentRegistrySpawnRequest.from_dict(obj.get("HostAgentRegistrySpawnRequest"))
+        host_application_callbacks_register_request = _HostApplicationCallbacksRegisterRequest.from_dict(obj.get("HostApplicationCallbacksRegisterRequest"))
         host_authenticate_request = HostAuthenticateRequest.from_dict(obj.get("HostAuthenticateRequest"))
         host_authentication = HostAuthentication.from_dict(obj.get("HostAuthentication"))
         host_authentication_cancelled_notification = HostAuthenticationCancelledNotification.from_dict(obj.get("HostAuthenticationCancelledNotification"))
@@ -91613,27 +93134,51 @@ class RPC:
         host_foreground_session_request = HostForegroundSessionRequest.from_dict(obj.get("HostForegroundSessionRequest"))
         host_foreground_session_result = HostForegroundSessionResult.from_dict(obj.get("HostForegroundSessionResult"))
         host_git_hub_environment_options = HostGitHubEnvironmentOptions.from_dict(obj.get("HostGitHubEnvironmentOptions"))
+        host_json_rpc_bootstrap_options = _HostJSONRpcBootstrapOptions.from_dict(obj.get("HostJsonRpcBootstrapOptions"))
         host_list_sessions_request = HostListSessionsRequest.from_dict(obj.get("HostListSessionsRequest"))
         host_list_sessions_result = HostListSessionsResult.from_dict(obj.get("HostListSessionsResult"))
         host_local_server_configuration = HostLocalServerConfiguration.from_dict(obj.get("HostLocalServerConfiguration"))
         host_local_server_options = HostLocalServerOptions.from_dict(obj.get("HostLocalServerOptions"))
+        host_managed_session_options = _HostManagedSessionOptions.from_dict(obj.get("HostManagedSessionOptions"))
+        host_mcp_oauth_authorization_url_request = _HostMCPOauthAuthorizationURLRequest.from_dict(obj.get("HostMcpOauthAuthorizationUrlRequest"))
+        host_mcp_oauth_flow_status_request = _HostMCPOauthFlowStatusRequest.from_dict(obj.get("HostMcpOauthFlowStatusRequest"))
+        host_mcp_oauth_store_request = _HostMCPOauthStoreRequest.from_dict(obj.get("HostMcpOauthStoreRequest"))
+        host_mcp_oauth_store_result = _HostMCPOauthStoreResult.from_dict(obj.get("HostMcpOauthStoreResult"))
+        host_memory_snapshot_request = _HostMemorySnapshotRequest.from_dict(obj.get("HostMemorySnapshotRequest"))
+        host_memory_snapshot_result = _HostMemorySnapshotResult.from_dict(obj.get("HostMemorySnapshotResult"))
         host_policy_pre_check_decision = HostPolicyPreCheckDecision(obj.get("HostPolicyPreCheckDecision"))
         host_policy_pre_check_request = HostPolicyPreCheckRequest.from_dict(obj.get("HostPolicyPreCheckRequest"))
         host_policy_pre_check_result = HostPolicyPreCheckResult.from_dict(obj.get("HostPolicyPreCheckResult"))
+        host_prepare_mcp_git_hub_auth_request = _HostPrepareMCPGitHubAuthRequest.from_dict(obj.get("HostPrepareMcpGitHubAuthRequest"))
+        host_prepare_mcp_git_hub_auth_result = _HostPrepareMCPGitHubAuthResult.from_dict(obj.get("HostPrepareMcpGitHubAuthResult"))
         host_publish_session_request = HostPublishSessionRequest.from_dict(obj.get("HostPublishSessionRequest"))
         host_publish_session_result = HostPublishSessionResult.from_dict(obj.get("HostPublishSessionResult"))
         host_ready_request = HostReadyRequest.from_dict(obj.get("HostReadyRequest"))
         host_register_session_request = HostRegisterSessionRequest.from_dict(obj.get("HostRegisterSessionRequest"))
+        host_release_session_retention_request = _HostReleaseSessionRetentionRequest.from_dict(obj.get("HostReleaseSessionRetentionRequest"))
+        host_release_session_retention_result = _HostReleaseSessionRetentionResult.from_dict(obj.get("HostReleaseSessionRetentionResult"))
+        host_retain_session_request = _HostRetainSessionRequest.from_dict(obj.get("HostRetainSessionRequest"))
+        host_retain_session_result = _HostRetainSessionResult.from_dict(obj.get("HostRetainSessionResult"))
         host_session_authentication = HostSessionAuthentication.from_dict(obj.get("HostSessionAuthentication"))
+        host_session_cleanup_error = _HostSessionCleanupError.from_dict(obj.get("HostSessionCleanupError"))
+        host_session_cleanup_failure = _HostSessionCleanupFailure.from_dict(obj.get("HostSessionCleanupFailure"))
+        host_session_cleanup_rendering_failure = _HostSessionCleanupRenderingFailure.from_dict(obj.get("HostSessionCleanupRenderingFailure"))
+        host_session_cleanup_rendering_failure_kind = _HostSessionCleanupRenderingFailureKind(obj.get("HostSessionCleanupRenderingFailureKind"))
+        host_session_cleanup_request = _HostSessionCleanupRequest.from_dict(obj.get("HostSessionCleanupRequest"))
+        host_session_cleanup_result = _HostSessionCleanupResult.from_dict(obj.get("HostSessionCleanupResult"))
+        host_session_closed_request = _HostSessionClosedRequest.from_dict(obj.get("HostSessionClosedRequest"))
         host_session_create_callback = HostSessionCreateCallback.from_dict(obj.get("HostSessionCreateCallback"))
         host_session_create_request = HostSessionCreateRequest.from_dict(obj.get("HostSessionCreateRequest"))
         host_session_create_result = HostSessionCreateResult.from_dict(obj.get("HostSessionCreateResult"))
         host_session_released_notification = HostSessionReleasedNotification.from_dict(obj.get("HostSessionReleasedNotification"))
         host_session_release_request = HostSessionReleaseRequest.from_dict(obj.get("HostSessionReleaseRequest"))
         host_session_summary = HostSessionSummary.from_dict(obj.get("HostSessionSummary"))
+        host_set_foreground_session_request = _HostSetForegroundSessionRequest.from_dict(obj.get("HostSetForegroundSessionRequest"))
         host_set_session_creation_policy_request = HostSetSessionCreationPolicyRequest.from_dict(obj.get("HostSetSessionCreationPolicyRequest"))
         host_start_request = HostStartRequest.from_dict(obj.get("HostStartRequest"))
         host_start_result = HostStartResult.from_dict(obj.get("HostStartResult"))
+        host_telemetry_configuration = _HostTelemetryConfiguration.from_dict(obj.get("HostTelemetryConfiguration"))
+        host_telemetry_options = _HostTelemetryOptions.from_dict(obj.get("HostTelemetryOptions"))
         host_transport_kind = HostTransportKind(obj.get("HostTransportKind"))
         host_transport_protocol = HostTransportProtocol(obj.get("HostTransportProtocol"))
         host_transport_request = HostTransportRequest.from_dict(obj.get("HostTransportRequest"))
@@ -92143,6 +93688,11 @@ class RPC:
         model_clear_startup_seed_request = _ModelClearStartupSeedRequest.from_dict(obj.get("ModelClearStartupSeedRequest"))
         model_clear_startup_seed_result = _ModelClearStartupSeedResult.from_dict(obj.get("ModelClearStartupSeedResult"))
         model_context_tier_option = ModelContextTierOption.from_dict(obj.get("ModelContextTierOption"))
+        model_default_resolution_billing = ModelDefaultResolutionBilling.from_dict(obj.get("ModelDefaultResolutionBilling"))
+        model_default_resolution_catalog_entry = ModelDefaultResolutionCatalogEntry.from_dict(obj.get("ModelDefaultResolutionCatalogEntry"))
+        model_default_resolution_custom_model = from_dict(lambda x: x, obj.get("ModelDefaultResolutionCustomModel"))
+        model_default_resolution_issue = ModelDefaultResolutionIssue.from_dict(obj.get("ModelDefaultResolutionIssue"))
+        model_default_resolution_policy = ModelDefaultResolutionPolicy.from_dict(obj.get("ModelDefaultResolutionPolicy"))
         model_describe_client_catalog_request = ModelDescribeClientCatalogRequest.from_dict(obj.get("ModelDescribeClientCatalogRequest"))
         model_describe_client_catalog_result = ModelDescribeClientCatalogResult.from_dict(obj.get("ModelDescribeClientCatalogResult"))
         model_generate_branch_slug_request = _ModelGenerateBranchSlugRequest.from_dict(obj.get("ModelGenerateBranchSlugRequest"))
@@ -92188,6 +93738,8 @@ class RPC:
         model_provider_status = ModelProviderStatus.from_dict(obj.get("ModelProviderStatus"))
         model_provider_warning = ModelProviderWarning.from_dict(obj.get("ModelProviderWarning"))
         model_refine_prompt_request = _ModelRefinePromptRequest.from_dict(obj.get("ModelRefinePromptRequest"))
+        model_resolve_default_request = ModelResolveDefaultRequest.from_dict(obj.get("ModelResolveDefaultRequest"))
+        model_resolve_default_result = ModelResolveDefaultResult.from_dict(obj.get("ModelResolveDefaultResult"))
         model_selection_policy = ModelSelectionPolicy.from_dict(obj.get("ModelSelectionPolicy"))
         model_selection_policy_entry = ModelSelectionPolicyEntry.from_dict(obj.get("ModelSelectionPolicyEntry"))
         model_set_allowed_models_request = ModelSetAllowedModelsRequest.from_dict(obj.get("ModelSetAllowedModelsRequest"))
@@ -92564,6 +94116,8 @@ class RPC:
         remote_control_transfer_result = RemoteControlTransferResult.from_dict(obj.get("RemoteControlTransferResult"))
         remote_enable_request = RemoteEnableRequest.from_dict(obj.get("RemoteEnableRequest"))
         remote_enable_result = RemoteEnableResult.from_dict(obj.get("RemoteEnableResult"))
+        remote_get_frontend_url_request = RemoteGetFrontendURLRequest.from_dict(obj.get("RemoteGetFrontendUrlRequest"))
+        remote_get_frontend_url_result = RemoteGetFrontendURLResult.from_dict(obj.get("RemoteGetFrontendUrlResult"))
         remote_host_authenticate_resources_request = RemoteHostAuthenticateResourcesRequest.from_dict(obj.get("RemoteHostAuthenticateResourcesRequest"))
         remote_host_authenticate_resources_result = RemoteHostAuthenticateResourcesResult.from_dict(obj.get("RemoteHostAuthenticateResourcesResult"))
         remote_host_command = RemoteHostCommand.from_dict(obj.get("RemoteHostCommand"))
@@ -92748,6 +94302,8 @@ class RPC:
         session_agent_list_request = SessionAgentListRequest.from_dict(obj.get("SessionAgentListRequest"))
         session_auth_login_request = SessionAuthLoginRequest.from_dict(obj.get("SessionAuthLoginRequest"))
         session_auth_logout_user_request = SessionAuthLogoutUserRequest.from_dict(obj.get("SessionAuthLogoutUserRequest"))
+        session_auth_state = SessionAuthState.from_dict(obj.get("SessionAuthState"))
+        session_auth_state_request = SessionAuthStateRequest.from_dict(obj.get("SessionAuthStateRequest"))
         session_auth_status = SessionAuthStatus.from_dict(obj.get("SessionAuthStatus"))
         session_auth_switch_request = SessionAuthSwitchRequest.from_dict(obj.get("SessionAuthSwitchRequest"))
         session_bulk_delete_result = SessionBulkDeleteResult.from_dict(obj.get("SessionBulkDeleteResult"))
@@ -92767,6 +94323,7 @@ class RPC:
         session_event_publish_request = SessionEventPublishRequest.from_dict(obj.get("SessionEventPublishRequest"))
         session_event_publish_result = SessionEventPublishResult.from_dict(obj.get("SessionEventPublishResult"))
         session_extensions_configure_host_request = _SessionExtensionsConfigureHostRequest.from_dict(obj.get("SessionExtensionsConfigureHostRequest"))
+        session_extensions_get_host_state_result = _SessionExtensionsGetHostStateResult.from_dict(obj.get("SessionExtensionsGetHostStateResult"))
         session_extensions_inspect_service_result = _SessionExtensionsInspectServiceResult.from_dict(obj.get("SessionExtensionsInspectServiceResult"))
         session_extensions_set_management_tools_enabled_request = _SessionExtensionsSetManagementToolsEnabledRequest.from_dict(obj.get("SessionExtensionsSetManagementToolsEnabledRequest"))
         session_extensions_set_management_tools_enabled_result = from_bool(obj.get("SessionExtensionsSetManagementToolsEnabledResult"))
@@ -92819,6 +94376,7 @@ class RPC:
         session_git_hub_auth_get_all_auth_available_result = from_list(SessionAuthStatus.from_dict, obj.get("SessionGitHubAuthGetAllAuthAvailableResult"))
         session_git_hub_auth_logout_result = from_bool(obj.get("SessionGitHubAuthLogoutResult"))
         session_git_hub_auth_logout_user_result = from_bool(obj.get("SessionGitHubAuthLogoutUserResult"))
+        session_git_hub_auth_resolve_current_state_request = SessionGitHubAuthResolveCurrentStateRequest.from_dict(obj.get("SessionGitHubAuthResolveCurrentStateRequest"))
         session_handoff_confirmation_request = SessionHandoffConfirmationRequest.from_dict(obj.get("SessionHandoffConfirmationRequest"))
         session_handoff_confirmation_response = SessionHandoffConfirmationResponse.from_dict(obj.get("SessionHandoffConfirmationResponse"))
         session_handoff_progress_notification = SessionHandoffProgressNotification.from_dict(obj.get("SessionHandoffProgressNotification"))
@@ -92919,6 +94477,8 @@ class RPC:
         session_model_price_category = SessionModelPriceCategory.from_dict(obj.get("SessionModelPriceCategory"))
         session_model_refine_prompt_request = _SessionModelRefinePromptRequest.from_dict(obj.get("SessionModelRefinePromptRequest"))
         session_model_refine_prompt_result = _SessionModelRefinePromptResult.from_dict(obj.get("SessionModelRefinePromptResult"))
+        session_model_resolve_default_request = SessionModelResolveDefaultRequest.from_dict(obj.get("SessionModelResolveDefaultRequest"))
+        session_model_resolve_default_result = _SessionModelResolveDefaultResult.from_dict(obj.get("SessionModelResolveDefaultResult"))
         session_name_generate_request = _SessionNameGenerateRequest.from_dict(obj.get("SessionNameGenerateRequest"))
         session_name_generate_result = _SessionNameGenerateResult.from_dict(obj.get("SessionNameGenerateResult"))
         session_name_match = SessionNameMatch.from_dict(obj.get("SessionNameMatch"))
@@ -93545,12 +95105,13 @@ class RPC:
         host_authenticate_result = from_union([HostAuthenticationResult.from_dict, from_none], obj.get("HostAuthenticateResult"))
         managed_settings_current_snapshot_result = from_union([ManagedSettingsResolvedData.from_dict, from_none], obj.get("ManagedSettingsCurrentSnapshotResult"))
         session_auth_info_result = from_union([AuthIdentity.from_dict, from_none], obj.get("SessionAuthInfoResult"))
+        session_auth_state_result = from_union([SessionAuthState.from_dict, from_none], obj.get("SessionAuthStateResult"))
         session_context_attribution = from_union([SessionContextAttribution.from_dict, from_none], obj.get("SessionContextAttribution"))
         session_context_info = from_union([SessionContextInfo.from_dict, from_none], obj.get("SessionContextInfo"))
         subagent_settings = from_union([SubagentSettingsConfig.from_dict, from_none], obj.get("SubagentSettings"))
         task_progress = from_union([from_none, TaskProgress.from_dict], obj.get("TaskProgress"))
         workspace_summary = from_union([WorkspaceSummary.from_dict, from_none], obj.get("WorkspaceSummary"))
-        return RPC(abort_request, abort_result, accepted_enqueue_command_result, account, account_all_users, account_auth_info, account_describe_auth_info_request, account_describe_auth_info_result, account_device_code_login_advance_request, account_device_code_login_begin_request, account_device_code_login_request, account_get_all_users_result, account_get_current_auth_result, account_get_gist_support_request, account_get_gist_support_result, account_get_git_hub_api_url_if_authenticated_result, account_get_host_url_request, account_get_host_url_result, account_get_quota_request, account_get_quota_result, account_get_token_env_var_result, account_get_web_url_request, account_get_web_url_result, account_health, account_kind, account_login_process_request, account_login_process_result, account_login_request, account_login_result, account_logout_current_result, account_logout_request, account_logout_result, account_quota_snapshot, account_relay_bootstrap_config, accounts_get_active_result, accounts_list, accounts_list_request, accounts_logout_request, accounts_set_credentials_request, accounts_switch_active_request, account_subscribe_copilot_free_request, account_subscribe_copilot_free_result, acp_serve_request, acp_telemetry_action, acp_telemetry_reply, acp_telemetry_request, adaptive_thinking_support, agent_discovery_path, agent_discovery_path_list, agent_discovery_path_scope, agent_fetch_remote_prompt_request, agent_fetch_remote_prompt_result, agent_file_location, agent_get_current_result, agent_info, agent_info_source, agent_list, agent_list_request, agent_registry_ensure_dir_result, agent_registry_error, agent_registry_list_entries_request, agent_registry_list_entries_result, agent_registry_live_target_entry, agent_registry_live_target_entry_attention_kind, agent_registry_live_target_entry_kind, agent_registry_live_target_entry_last_terminal_event, agent_registry_live_target_entry_status, agent_registry_location_request, agent_registry_log_capture, agent_registry_log_capture_open_error_reason, agent_registry_pid_request, agent_registry_remove_entry_result, agent_registry_spawn_error, agent_registry_spawn_permission_mode, agent_registry_spawn_registry_timeout, agent_registry_spawn_request, agent_registry_spawn_result, agent_registry_spawn_spawned, agent_registry_spawn_validation_error, agent_registry_spawn_validation_error_field, agent_registry_spawn_validation_error_reason, agent_reload_result, agents_create_file_request, agents_create_file_result, agents_custom_agent_initial_model_decision_params, agents_custom_agent_initial_model_decision_result, agents_discover_request, agent_select_request, agent_select_result, agent_set_prompt_request, agents_generate_file_content_request, agents_generate_file_content_result, agents_get_available_builtins_request, agents_get_available_builtins_result, agents_get_builtin_definition_request, agents_get_builtin_definition_result, agents_get_builtin_listing_definition_request, agents_get_builtin_listing_definition_result, agents_get_builtins_result, agents_get_discovery_paths_request, agents_list_tool_categories_result, agents_load_file_prompt_request, agents_load_file_prompt_result, agents_validate_name_request, agents_validate_name_result, agents_validate_spawn_agent_name_request, agents_validate_spawn_agent_name_result, agents_validate_spawn_cwd_request, agents_validate_spawn_cwd_result, agent_tool_category, agent_tool_category_id, ahp_connection_authenticate_request, ahp_connection_create_request, ahp_connection_create_session_request, ahp_connection_create_session_result, ahp_connection_dispose_session_request, ahp_connection_event, ahp_connection_log_open_request, ahp_connection_log_request, ahp_connection_log_write_request, ahp_connection_model_selection, ahp_connection_project_options, ahp_connection_read_events_result, ahp_connection_request, ahp_connection_resource_auth_result, ahp_connections_authenticate_result, ahp_connection_select_session_request, ahp_connection_select_session_result, ahp_connection_session_options, ahp_connection_state_result, ahp_connection_transport, ahp_session_admission_callback_request, ahp_session_admission_callback_result, ahp_session_admission_phase, ahp_session_attach_request, ahp_session_attach_result, ahp_session_detach_request, ahp_session_lease_phase, ahp_session_lease_request, ahp_session_lease_result, ahp_session_metadata, ahp_session_projection_request, ahp_session_projection_result, ahp_session_publish_request, ahp_session_send_admission_request, api_key_auth_info, attached_provider_configuration_add_model_request, authenticated_authority_grant, authenticated_authority_update, auth_identity, auth_identity_metadata, auth_info, auth_info_type, auth_login_account, auth_login_advance_request, auth_login_begin_request, auth_login_begun, auth_login_cancel_request, auth_login_method, auth_login_mode, auth_login_result_dto, auth_login_result_status, auth_login_step, auth_provider_descriptor, auth_providers_list, auth_validation_error, auth_validation_errors, autopilot_evaluate_idle_continuation_outcome, autopilot_evaluate_idle_continuation_result, autopilot_objective_credit_limit, autopilot_objective_get_state_result, autopilot_objective_set_stay_in_autopilot_request, autopilot_objective_state, autopilot_objective_status, autopilot_options, auto_tier_billing, auto_tier_billing_promo, auto_tier_descriptor, auto_tier_metadata, auto_tier_status, azure_ml_cancel_result, azure_ml_catalog_request, azure_ml_catalog_result, azure_ml_catalog_retry_mode, azure_ml_catalog_warning, azure_ml_discard_request, azure_ml_download_id_request, azure_ml_download_request, azure_ml_download_result, azure_ml_download_status, azure_ml_family_lease_result, azure_ml_family_release_request, azure_ml_family_request, azure_ml_gpu_memory, azure_ml_hardware_result, azure_ml_latest_request, azure_ml_license, azure_ml_model, azure_ml_profile, azure_ml_registration_kind, azure_ml_registration_operation, azure_ml_registration_request, azure_ml_registration_result, azure_ml_registry, azure_ml_resolve_request, azure_ml_resolve_result, builtin_agent_summary, built_in_model_catalog, built_in_model_catalog_entry, builtin_tool_descriptor, builtin_tool_format, builtin_tool_format_type, builtin_tool_input_schema, builtin_tool_input_schema_type, builtin_tool_safe_for_telemetry, builtin_tool_safe_telemetry_fields, cafe_metrics_embedded_package_identity, cafe_metrics_launch_scenario, cafe_metrics_record_cli_ready_request, cafe_metrics_record_resume_result_request, cafe_metrics_release, cafe_metrics_resolve_admission_request, cafe_metrics_resolve_admission_result, cafe_metrics_resume_outcome, cafe_metrics_resume_reason, cafe_metrics_resume_stage, cafe_metrics_shutdown_request, cafe_metrics_start_refusal, cafe_metrics_start_request, cafe_metrics_start_result, cancel_user_requested_shell_command_result, canvas_action, canvas_action_invoke_request, canvas_action_invoke_result, canvas_close_request, canvas_host_context, canvas_host_context_capabilities, canvas_json_schema, canvas_list, canvas_list_open_result, canvas_open_request, canvas_provider_close_request, canvas_provider_invoke_action_request, canvas_provider_open_request, canvas_provider_open_result, canvas_provider_register_request, canvas_provider_unregister_request, canvas_session_context, canvas_source_close_request, capi_session_options, card_digest, card_digest_algorithm, card_digest_value, catalog_agent_plugin_candidate, catalog_agent_plugin_candidate_kind, catalog_agent_plugin_candidate_provenance, catalog_agent_plugin_compatibility_tag, catalog_agent_plugin_component, catalog_agent_plugin_installability, catalog_agent_plugin_install_plan, catalog_agent_plugin_install_source, catalog_agent_plugin_marketplace_source, catalog_agent_plugin_marketplace_source_kind, catalog_agent_plugin_materialization_source, catalog_agent_plugin_materialization_source_kind, catalog_agent_plugin_media_type, catalog_agent_plugin_repository_source, catalog_agent_plugin_repository_source_kind, catalog_ai_skill_candidate, catalog_ai_skill_candidate_kind, catalog_ai_skill_candidate_provenance, catalog_ai_skill_installability, catalog_ai_skill_media_type, catalog_authentication_required_error, catalog_authentication_required_reason, catalog_candidate, catalog_candidate_kind, catalog_candidate_source, catalog_candidate_source_embedded, catalog_candidate_source_url, catalog_capability, catalog_capability_id, catalog_client_contract, catalog_contract_violation_error, catalog_contract_violation_reason, catalog_feed_available_entry, catalog_feed_available_status, catalog_feed_entry, catalog_feed_filtered_entry, catalog_feed_filtered_status, catalog_feed_unavailable_entry, catalog_feed_unavailable_reason, catalog_feed_unavailable_status, catalog_generated_feed_description, catalog_get_generated_feed_request, catalog_get_generated_feed_succeeded, catalog_get_saved_feed_request, catalog_get_saved_feed_succeeded, catalog_handle_rejected_error, catalog_handle_rejection_reason, catalog_handle_type, catalog_invalid_request_error, catalog_invalid_request_field, catalog_malformed_card_error, catalog_malformed_card_reason, catalog_materialization_reference, catalog_mcp_server_candidate, catalog_mcp_server_candidate_kind, catalog_mcp_server_candidate_provenance, catalog_mcp_server_installability, catalog_media_type, catalog_negotiated_contract, catalog_negotiation_refused_error, catalog_negotiation_refused_reason, catalog_network_failure_error, catalog_network_failure_reason, catalog_not_installable_error, catalog_not_installable_reason, catalog_plan_install_from_reference_request, catalog_plugin_repository_source, catalog_policy_rejected_error, catalog_recommend_request, catalog_reference_installation_failure_reason, catalog_reference_installation_outcome, catalog_reference_installation_result, catalog_resource_generated_feed_result, catalog_resource_identity, catalog_resource_saved_feed_result, catalog_resource_version, catalog_saved_feed_description, catalog_search_page, catalog_search_pagination, catalog_search_request, catalog_search_result, catalog_search_succeeded, catalog_search_total_count_relation, catalog_selection_cancelled, catalog_selection_decision, catalog_selection_declined, catalog_selection_foreign, catalog_selection_invalid, catalog_selection_replayed, catalog_selection_request, catalog_selection_result, catalog_selection_selected, catalog_selection_stale, catalog_selection_timed_out, catalog_selection_wrong_kind, catalog_trust_eligibility, catalog_trust_provenance, catalog_trust_snapshot, catalog_trust_snapshot_absent, catalog_trust_snapshot_absent_status, catalog_trust_snapshot_current, catalog_trust_snapshot_current_status, catalog_trust_snapshot_downgraded, catalog_trust_snapshot_downgraded_status, catalog_trust_snapshot_malformed, catalog_trust_snapshot_malformed_status, catalog_trust_snapshot_revoked, catalog_trust_snapshot_revoked_status, catalog_trust_snapshot_schema_version, catalog_trust_snapshot_stale, catalog_trust_snapshot_stale_status, catalog_trust_snapshot_unsupported, catalog_trust_snapshot_unsupported_status, catalog_trust_source, catalog_trust_tier, catalog_unavailable_error, catalog_unavailable_reason, catalog_unavailable_transport_error, catalog_unavailable_transport_reason, catalog_unsafe_retrieval_error, catalog_unsafe_retrieval_reason, catalog_unsupported_kind_error, client_metadata, client_task_cancel_reason, client_task_cancel_request, client_task_cancel_result, cloud_tasks_create_params, cloud_tasks_create_result, cloud_tasks_delete_params, cloud_tasks_delete_result, cloud_tasks_get_params, cloud_tasks_get_result, cloud_tasks_get_session_logs_params, cloud_tasks_get_session_logs_result, cloud_tasks_get_session_params, cloud_tasks_get_session_replay_params, cloud_tasks_get_session_replay_result, cloud_tasks_get_sharing_status_params, cloud_tasks_list_params, cloud_tasks_list_result, cloud_tasks_resolve_task_id_params, cloud_tasks_resolve_task_id_result, cloud_tasks_set_sharing_status_params, cloud_tasks_sharing_status_result, command_list, commands_finalize_invocation_effect_request, commands_finalize_invocation_effect_result, commands_handle_pending_command_request, commands_handle_pending_command_result, commands_invocation_effect_outcome, commands_invocation_origin, commands_invoke_request, commands_list_request, commands_report_queued_command_wait_request, commands_report_queued_command_wait_result, commands_respond_to_queued_command_request, commands_respond_to_queued_command_result, completions_get_trigger_characters_result, completions_request_request, completions_request_result, configure_session_extensions_params, connect_client_info, connected_remote_session_metadata, connected_remote_session_metadata_kind, connected_remote_session_metadata_repository, connector_account_request, connector_authorization_requirement, connector_authorization_scope, connector_availability, connector_capabilities, connector_catalog_entry, connector_catalog_result, connector_catalog_status, connector_connect_request, connector_connect_result, connector_continue_request, connector_disconnect_result, connector_discovery_account, connector_discovery_account_list, connector_discovery_account_request, connector_discovery_auth_info, connector_discovery_availability, connector_discovery_capabilities, connector_discovery_catalog_entry, connector_discovery_catalog_result, connector_mcp_status, connector_reconcile_request, connector_runtime_status, connector_session_account, connector_status, connect_remote_session_params, connect_request, connect_result, content_exclusion_check_paths_request, content_exclusion_check_paths_result, content_exclusion_path_check, content_exclusion_validate_policies_request, content_exclusion_validate_policies_result, content_filter_mode, context_board_consolidation_prompt_result, context_heaviest_message, copilot_api_token_auth_info, copilot_user_response, copilot_user_response_endpoints, copilot_user_response_quota_snapshots, copilot_user_response_quota_snapshots_chat, copilot_user_response_quota_snapshots_completions, copilot_user_response_quota_snapshots_premium_interactions, credential_context_error_code, credential_context_error_data, current_model, current_tool_metadata, customization_reload_outcome, customization_reload_status, customization_reload_subsystem, customizations_reload_result, debug_collect_logs_collected_entry, debug_collect_logs_destination, debug_collect_logs_entry, debug_collect_logs_entry_kind, debug_collect_logs_include, debug_collect_logs_redaction, debug_collect_logs_request, debug_collect_logs_result, debug_collect_logs_result_kind, debug_collect_logs_skipped_entry, debug_collect_logs_source, decision_answer, decision_context, decision_error_data, decision_error_kind, decision_level, decision_level_probability, decision_model_info, decision_model_limits, decision_option, decision_option_probability, decision_question, decisions_ask_request, decisions_ask_result, decision_usage, decision_violation, diagnostic_cursor_status, diagnostic_entry, diagnostic_log_level, diagnostics_configuration, diagnostics_configure_request, diagnostic_severity, diagnostic_source, diagnostic_sources_configuration, diagnostics_read_request, diagnostics_read_result, discovered_canvas, discovered_extension, discovered_extension_mode, discovered_extension_plugin, discovered_extensions, discovered_extensions_disable_request, discovered_extensions_enable_request, discovered_extension_source, discovered_hook, discovered_mcp_server, discovered_mcp_server_type, discovered_model, discovered_model_list, eligible_plugin_extension_entry, embedder_agent_registry_spawn_result, embedder_foreground_request, embedder_foreground_result, embedder_lifecycle_request, enqueue_command_params, enqueue_command_result, entra_auth_config, entra_token_acquire_reason, entra_token_acquire_request, entra_token_acquire_result, entra_token_get_token_request, env_auth_info, environment_capabilities, environment_kind, environments_delete_request, environments_delete_result, environments_get_request, environments_get_result, environments_list_request, environments_list_result, event_log_read_request, event_log_release_interest_result, event_log_resolve_binary_references_request, event_log_resolve_binary_references_result, event_log_tail_result, event_log_types, events_agent_scope, events_cursor_status, events_read_direction, events_read_result, events_read_view, execute_command_params, execute_command_result, extension, extension_context_push_input, extension_launch_profile, extension_launch_provider_resolve_request, extension_launch_provider_resolve_result, extension_list, extension_managed_policy, extensions_disable_request, extensions_enable_request, extension_source, extension_sources, extension_status, external_tool_result, external_tool_text_result_for_llm, external_tool_text_result_for_llm_binary_results_for_llm, external_tool_text_result_for_llm_binary_results_for_llm_type, external_tool_text_result_for_llm_content, external_tool_text_result_for_llm_content_audio, external_tool_text_result_for_llm_content_image, external_tool_text_result_for_llm_content_resource, external_tool_text_result_for_llm_content_resource_details, external_tool_text_result_for_llm_content_resource_link, external_tool_text_result_for_llm_content_resource_link_icon, external_tool_text_result_for_llm_content_resource_link_icon_theme, external_tool_text_result_for_llm_content_shell_exit, external_tool_text_result_for_llm_content_terminal, external_tool_text_result_for_llm_content_text, feature_flag_assignments_update, feature_flag_availability, feature_flag_config_patch, feature_flag_enabled_override, feature_flag_exp_override_query, feature_flag_metadata, feature_flag_reasoning_summaries_arm, feature_flag_service_configure_params, feature_flag_service_read_params, feature_flag_service_read_result, feature_flag_service_snapshot, feature_flag_service_update_params, feature_flags_metadata_result, feature_flags_resolve_request, feature_flags_resolve_result, feature_flags_resolve_startup_gates_request, feature_flags_resolve_startup_gates_result, feature_flag_value, feedback_upload_cancel_result, feedback_upload_operation_request, feedback_upload_outcome, feedback_upload_phase, feedback_upload_progress, feedback_upload_read_request, feedback_upload_snapshot, feedback_upload_start_request, feedback_upload_status, fetch_cancel_result, fetch_create_result, fetch_file_error_data, fetch_file_error_kind, fetch_file_operation, fetch_header, fetch_proxy_env, fetch_proxy_route, fetch_read_result, fetch_redirect, fetch_request_id, fetch_resolve_proxy_request, fetch_resolve_proxy_result, fetch_response_mode, fetch_send_params, fetch_send_result, fetch_transport_error_data, fetch_transport_error_kind, file_log_level, file_log_open_request, file_log_operation, file_log_resource, file_log_write_request, filter_mapping, fleet_start_request, fleet_start_result, folder_trust_add_params, folder_trust_add_trusted_params, folder_trust_check_params, folder_trust_check_result, folder_trust_is_trusted_params, force_login_orgs_decision, forge_proposal_change_type, forge_proposal_fail_stale_request, forge_proposal_fail_stale_result, forge_proposal_manifest_entry, forge_proposal_reconcile_request, forge_proposal_reconcile_result, forge_proposal_record, forge_proposal_scope, forge_proposal_status, forge_proposal_summary, forge_proposal_trigger_mode, forge_proposal_workspace_before_request, forge_proposal_workspace_before_result, fusion_tier, gh_cli_auth_info, git_boolean_result, git_branch_request, git_change_counts_result, git_commit_all_request, git_commit_all_result, git_context_request, git_create_and_push_branch_request, git_created_worktree, git_current_branch_remote_result, git_cwd_request, git_default_branch_request, git_detect_remote_hosts_request, git_diff_changes_request, git_diff_changes_result, git_diff_change_type, git_diff_file_change, git_diff_request, git_find_root_request, git_hub_branch_pull_request, git_hub_branch_pull_request_lookup_request, git_hub_branch_pull_request_lookup_result, git_hub_branch_pull_request_lookup_status, git_hub_create_secret_gist_request, git_hub_create_secret_gist_result, git_hub_environment, git_hub_fetch_cancel_result, git_hub_fetch_header, git_hub_fetch_http_error, git_hub_fetch_operation, git_hub_fetch_operation_request, git_hub_fetch_pinned_address, git_hub_fetch_proxy_environment, git_hub_fetch_request, git_hub_fetch_request_id, git_hub_fetch_result, git_hub_fetch_retry_config, git_hub_mcp_options, git_hub_owner_option, git_hub_owners_cancel_request, git_hub_owners_cancel_result, git_hub_owners_list_request, git_hub_owners_list_result, git_hub_owners_request_id_result, git_hub_pull_request_check, git_hub_pull_request_check_status, git_hub_release_abandon_request_params, git_hub_release_abandon_request_result, git_hub_release_cancel_request, git_hub_release_cancel_result, git_hub_release_download_asset_request, git_hub_release_download_asset_result, git_hub_release_download_kind, git_hub_release_download_progress_request, git_hub_release_download_progress_result, git_hub_release_lookup_kind, git_hub_release_lookup_request, git_hub_release_lookup_result, git_hub_release_package_identity, git_hub_release_query, git_hub_release_request_id_result, git_hub_release_snapshot_asset, git_hub_release_snapshot_entry, git_hub_release_snapshot_request, git_hub_release_snapshot_result, git_hub_release_update_channel, git_hub_repository_at_path_request, git_hub_repository_at_path_result, git_hub_repository_by_id_request, git_hub_repository_by_id_result, git_hub_repository_identity, git_hub_repository_owner_name, git_hub_secret_gist_file, git_hub_secret_gist_use_case, git_hub_telemetry_client_info, git_hub_telemetry_event, git_hub_telemetry_notification, git_hub_token_acquire_reason, git_hub_token_acquire_request, git_hub_token_acquire_result, git_inherit_trust_request, git_moved_worktree, git_move_worktree_request, git_move_worktree_result, git_named_worktree_request, git_optional_string_result, git_prepared_worktree, git_read_head_file_request, git_remote_host_detection, git_remote_repository, git_remotes_result, git_repo_identifier_info, git_repo_identifier_result, git_repos_from_remotes_request, git_repos_from_remotes_result, git_resource_worktree_request, git_root_result, git_string_result, git_working_tree_status, git_working_tree_status_request, git_worktree_request, git_worktree_summary_request, global_state_diagnostics_result, global_state_load_for_config_dir_request, global_state_load_result, global_state_write_key_request, handle_pending_tool_call_request, handle_pending_tool_call_result, history_abort_manual_compaction_result, history_cancel_background_compaction_result, history_clear_context_request, history_clear_context_result, history_compact_context_window, history_compact_request, history_compact_result, history_file_restore_skip_reason, history_import_assistant_message, history_import_attachment, history_import_attachment_type, history_import_conversation_event, history_import_conversation_request, history_import_tool_completion, history_import_tool_error, history_import_tool_invocation, history_import_tool_output, history_import_tool_request, history_import_user_message, history_list_rewind_points_result, history_preview_rewind_request, history_preview_rewind_result, history_rewind_change_type, history_rewind_file_preview, history_rewind_mode, history_rewind_outcome, history_rewind_point, history_rewind_request, history_rewind_result, history_rewind_unavailable_reason, history_set_compaction_config_request, history_skipped_file_restore, history_summarize_for_handoff_result, history_truncate_request, history_truncate_result, hmac_auth_info, hook_invoke_request, hook_invoke_response, hook_origin, hooks_discover_request, hooks_discover_result, hook_type, host_acp_transport_options, host_agent_registry_prepare_spawn_result, host_agent_registry_spawn_prepared, host_agent_registry_spawn_request, host_authenticate_request, host_authentication, host_authentication_cancelled_notification, host_authentication_result, host_callback_caller, host_callbacks_register_request, host_cancel_authentication_request, host_compute_identity_result, host_configuration, host_credential_lifecycle_action, host_credential_lifecycle_request, host_credential_lifecycle_result, host_diagnostics, host_dispose_request, host_editor_attribution_request, host_empty_result, host_environment_credentials, host_error_reporting_status, host_exited_notification, host_exit_reason, host_foreground_session_request, host_foreground_session_result, host_git_hub_environment_options, host_list_sessions_request, host_list_sessions_result, host_local_server_configuration, host_local_server_options, host_policy_pre_check_decision, host_policy_pre_check_request, host_policy_pre_check_result, host_publish_session_request, host_publish_session_result, host_ready_request, host_register_session_request, host_session_authentication, host_session_create_callback, host_session_create_request, host_session_create_result, host_session_released_notification, host_session_release_request, host_session_summary, host_set_session_creation_policy_request, host_start_request, host_start_result, host_transport_kind, host_transport_protocol, host_transport_request, host_transport_start_request, host_transport_start_result, host_unpublish_session_request, host_unpublish_session_result, host_unregister_session_request, host_update_controls_request, host_update_controls_result, host_validate_authentication_request, ide_connection_state, image_tool_model, image_tool_model_availability, image_tool_model_operation, image_tool_model_pricing, import_diagnostic, installation_catalogue_identity, installation_confirmation_request, installation_confirmation_response, installation_decision, installation_review, installed_plugin, installed_plugin_info, installed_plugin_source, installed_plugin_source_git_hub, installed_plugin_source_local, installed_plugin_source_url, installed_plugin_verified_source, instruction_discovery_path, instruction_discovery_path_kind, instruction_discovery_path_list, instruction_discovery_path_location, instructions_discover_repo_sources_request, instructions_discover_request, instructions_get_discovery_paths_request, instructions_get_sources_result, instructions_init_prompt_result, instruction_source, instruction_source_location, instruction_source_type, interrupt_main_turn_request, interrupt_main_turn_result, json_schema_response_format, lifecycle_diagnostics_configuration, lifecycle_diagnostics_read_request, lifecycle_diagnostics_read_result, llm_inference_headers, llm_inference_http_request_chunk_request, llm_inference_http_request_chunk_result, llm_inference_http_request_start_request, llm_inference_http_request_start_result, llm_inference_http_request_start_transport, llm_inference_http_response_chunk_error, llm_inference_http_response_chunk_request, llm_inference_http_response_chunk_result, llm_inference_http_response_start_request, llm_inference_http_response_start_result, llm_inference_set_provider_result, local_model_auto_registration, local_model_azure_ml_identity, local_model_descriptor, local_model_disk_requirement, local_model_download_progress, local_model_gpu_requirement, local_model_limits, local_model_machine_row, local_model_machine_view, local_model_notice, local_model_operation, local_models_configure_request, local_models_event, local_models_model_id_request, local_models_model_request, local_model_source, local_models_refresh_request, local_models_setup_request, local_models_snapshot, local_model_status, local_models_view, local_models_watch_request, local_model_timeline_message, local_session_metadata_value, local_skill_definition, local_skill_definition_list, local_skill_definition_source, location_permissions_cleanup_result, logged_in_user, login_provider_kind, log_request, log_result, lsp_configuration_problem, lsp_configuration_snapshot, lsp_global_configuration_request, lsp_initialize_request, lsp_probe_exit_status, lsp_probe_request, lsp_probe_result, lsp_server_summary, lsp_set_enabled_request, lsp_warmup_error, lsp_warmup_result, managed_communication_settings, managed_communication_support, managed_extension_source, managed_fusion_tier, managed_mcp_server_config, managed_permission_evaluation, managed_permission_operation, managed_permission_operation_kind, managed_permissions_evaluate_request, managed_permissions_evaluate_result, managed_permission_verdict, managed_plugin_assignment, managed_plugin_retry_entry, managed_plugin_retry_status, managed_session_info, managed_setting_meta, managed_settings_apply_controls_params, managed_settings_apply_controls_result, managed_settings_bypass_disable_source, managed_settings_bypass_policy_resolution, managed_settings_channel, managed_settings_compose_layer, managed_settings_compose_request, managed_settings_compose_result, managed_settings_diagnostic, managed_settings_diagnostic_severity, managed_settings_ingest_and_retain_result, managed_settings_ingest_params, managed_settings_ingest_result, managed_settings_layer, managed_settings_load_remote_control_params, managed_settings_load_remote_control_result, managed_settings_log_level, managed_settings_log_message, managed_settings_meta, managed_settings_parse_client_value_params, managed_settings_parse_client_value_result, managed_settings_policy_helper_authority, managed_settings_policy_helper_reason, managed_settings_read_device_result, managed_settings_read_result, managed_settings_resolve_bypass_disable_transition_params, managed_settings_resolve_bypass_disable_transition_result, managed_settings_resolved_data, managed_settings_resolve_device_force_login_orgs_gate_params, managed_settings_resolve_effective_value_params, managed_settings_resolve_effective_value_result, managed_settings_resolve_request, managed_settings_resolve_result, managed_settings_resolve_startup_policy_params, managed_settings_resolve_startup_policy_result, managed_settings_retain_policy_params, managed_settings_schema_result, managed_settings_server_policy_cache_mode, managed_settings_server_policy_resolution, managed_settings_validate_request, managed_settings_validate_result, managed_settings_values, marketplace_add_result, marketplace_browse_result, marketplace_info, marketplace_list_result, marketplace_migration_result, marketplace_migration_status, marketplace_plugin_info, marketplace_refresh_entry, marketplace_refresh_result, marketplace_remove_result, mcp_additional_config_source, mcp_allowed_server, mcp_apply_install_request, mcp_apply_uninstall_request, mcp_apps_call_tool_request, mcp_apps_diagnose_capability, mcp_apps_diagnose_request, mcp_apps_diagnose_result, mcp_apps_diagnose_server, mcp_apps_host_context, mcp_apps_host_context_details, mcp_apps_host_context_details_available_display_mode, mcp_apps_host_context_details_display_mode, mcp_apps_host_context_details_platform, mcp_apps_host_context_details_theme, mcp_apps_list_tools_request, mcp_apps_list_tools_result, mcp_apps_read_resource_request, mcp_apps_read_resource_result, mcp_apps_resource_content, mcp_apps_set_host_context_details, mcp_apps_set_host_context_details_available_display_mode, mcp_apps_set_host_context_details_display_mode, mcp_apps_set_host_context_details_platform, mcp_apps_set_host_context_details_theme, mcp_apps_set_host_context_request, mcp_call_tool_request, mcp_call_tool_result, mcp_cancel_sampling_execution_params, mcp_cancel_sampling_execution_result, mcp_computer_use_apply_configuration_request, mcp_computer_use_apply_configuration_result, mcp_config_add_request, mcp_config_compose_additional_request, mcp_config_compose_additional_result, mcp_config_disable_request, mcp_config_enable_request, mcp_config_file, mcp_config_files_request, mcp_config_files_result, mcp_config_for_config_dir_request, mcp_config_list, mcp_config_list_request, mcp_config_merge_sources_request, mcp_config_merge_sources_result, mcp_config_read_request, mcp_config_read_result, mcp_config_read_view, mcp_config_remove_request, mcp_config_source_diagnostic, mcp_config_update_request, mcp_configured_server, mcp_configured_server_list, mcp_configured_server_state, mcp_configure_git_hub_request, mcp_configure_git_hub_result, mcp_config_user_server_names_result, mcp_config_write_request, mcp_diagnostic_details, mcp_diagnostic_direction, mcp_diagnostic_kind, mcp_diagnostic_source_configuration, mcp_disable_request, mcp_discover_plugin_servers_request, mcp_discover_request, mcp_discover_result, mcp_discovery_diagnostic, mcp_discovery_memory_config, mcp_discovery_options, mcp_discovery_server_config, mcp_elicitation_form_mode, mcp_enable_request, mcp_execute_sampling_params, mcp_execute_sampling_request, mcp_execute_sampling_result, mcp_external_client_exchange_request, mcp_external_client_request, mcp_external_client_result, mcp_external_client_snapshot, mcp_failed_server, mcp_filtered_server, mcp_git_hub_auth_prepare_request, mcp_git_hub_auth_prepare_result, mcp_git_hub_invocation_tool_options, mcp_git_hub_resolve_invocation_request, mcp_git_hub_resolve_invocation_result, mcp_git_hub_workspace, mcp_headers_handle_pending_headers_refresh_request, mcp_headers_handle_pending_headers_refresh_request_request, mcp_headers_handle_pending_headers_refresh_request_result, mcp_host_state, mcp_ide_client_callback, mcp_ide_client_callback_result, mcp_ide_client_operation, mcp_ide_client_request, mcp_ide_client_result, mcp_ide_client_snapshot, mcp_ide_config, mcp_installation_failure_reason, mcp_installation_input, mcp_installation_management_outcome, mcp_installation_management_result, mcp_installation_operation_request, mcp_installation_operation_status, mcp_installation_outcome, mcp_installation_remote_configuration, mcp_installation_result, mcp_installation_review, mcp_installation_secret, mcp_installation_secret_storage, mcp_installations_request, mcp_installation_state, mcp_installation_summary, mcp_install_plan, mcp_invocation_audience, mcp_is_server_running_request, mcp_is_server_running_result, mcp_list_builtin_server_names_result, mcp_list_tools_request, mcp_list_tools_result, mcp_oauth_authenticate_request, mcp_oauth_authenticate_result, mcp_oauth_authentication_state_changed_request, mcp_oauth_authorization_url_callback, mcp_oauth_cancel_login_request, mcp_oauth_cancel_login_result, mcp_oauth_check_dcr_support_request, mcp_oauth_check_dcr_support_result, mcp_oauth_complete_request, mcp_oauth_dispose_store_request, mcp_oauth_fetch_protected_resource_metadata_request, mcp_oauth_fetch_protected_resource_metadata_result, mcp_oauth_flow_identity_request, mcp_oauth_flow_static_client_config, mcp_oauth_flow_status_callback, mcp_oauth_flow_store, mcp_oauth_handle_pending_request, mcp_oauth_handle_pending_result, mcp_oauth_is_microsoft_authorization_server_request, mcp_oauth_is_microsoft_authorization_server_result, mcp_oauth_login_grant_type, mcp_oauth_login_request, mcp_oauth_login_result, mcp_oauth_pending_request_response, mcp_oauth_prepare_login_request, mcp_oauth_prepare_login_result, mcp_oauth_probe_needs_auth_reason, mcp_oauth_probe_request, mcp_oauth_probe_result, mcp_oauth_respond_request, mcp_oauth_respond_result, mcp_oauth_save_static_client_secret_request, mcp_oauth_static_client_config, mcp_oauth_static_client_config_request, mcp_oauth_static_client_config_result, mcp_oauth_stored_grant_request, mcp_oauth_store_key_request, mcp_oauth_test_connection_request, mcp_oauth_test_connection_result, mcp_oauth_test_connection_transport, mcp_owned_oauth_login_status, mcp_plan_configuration_change, mcp_plan_configuration_operation, mcp_plan_enum_value_type, mcp_plan_install_planned, mcp_plan_install_request, mcp_plan_install_result, mcp_plan_install_source, mcp_plan_install_source_candidate, mcp_plan_install_source_candidate_kind, mcp_plan_install_source_card, mcp_plan_install_source_card_kind, mcp_plan_package_install_method, mcp_plan_package_transport, mcp_plan_policy_decision, mcp_plan_policy_result, mcp_plan_policy_source, mcp_plan_provenance, mcp_plan_remote_install_method, mcp_plan_remote_transport, mcp_plan_required_value, mcp_plan_required_value_enum, mcp_plan_required_value_enum_kind, mcp_plan_required_value_scalar, mcp_plan_required_value_scalar_kind, mcp_plan_resource_identity, mcp_plan_scalar_value_type, mcp_plan_scope, mcp_plan_secret_placeholder, mcp_plan_secret_reference, mcp_plan_target, mcp_plan_transport_choice, mcp_plan_transport_choice_package, mcp_plan_transport_choice_remote, mcp_plan_uninstall_request, mcp_plan_value_category, mcp_prepared_install, mcp_prepare_install_request, mcp_prompt, mcp_prompt_argument, mcp_prompt_icon, mcp_prompt_message, mcp_prompt_role, mcp_prompts_get_request, mcp_prompts_get_result, mcp_prompts_list_request, mcp_prompts_list_result, mcp_register_external_client_request, mcp_registry_cancel_request, mcp_registry_cancel_result, mcp_registry_request_id_result, mcp_registry_search_request, mcp_registry_search_result, mcp_release_session_disable_request, mcp_reload_config, mcp_reload_with_config_request, mcp_remove_git_hub_result, mcp_resolve_git_hub_config_request, mcp_resolve_git_hub_config_result, mcp_resource, mcp_resource_annotations, mcp_resource_content, mcp_resource_icon, mcp_resources_list_request, mcp_resources_list_result, mcp_resources_list_templates_request, mcp_resources_list_templates_result, mcp_resources_read_request, mcp_resources_read_result, mcp_resource_template, mcp_restart_server_request, mcp_safe_for_telemetry, mcp_safe_for_telemetry_fields, mcp_sampling_execution_action, mcp_sampling_execution_result, mcp_secret_delete_request, mcp_secret_delete_server_request, mcp_secret_save_request, mcp_secret_save_result, mcp_serializable_server_config, mcp_server, mcp_server_auth_config, mcp_server_auth_config_redirect_port, mcp_server_card_embedded, mcp_server_card_embedded_kind, mcp_server_card_media_type, mcp_server_card_reference, mcp_server_card_url, mcp_server_card_url_kind, mcp_server_config, mcp_server_config_defer_tools, mcp_server_config_http, mcp_server_config_http_oauth_grant_type, mcp_server_config_http_type, mcp_server_config_local, mcp_server_config_local_type, mcp_server_config_memory, mcp_server_config_memory_type, mcp_server_config_stdio, mcp_server_config_stdio_type, mcp_server_failure_info, mcp_server_list, mcp_server_needs_auth_info, mcp_server_ownership, mcp_servers_config, mcp_server_tool_token_breakdown, mcp_set_env_value_mode_details, mcp_set_env_value_mode_params, mcp_set_env_value_mode_result, mcp_should_exclude_git_hub_tools_request, mcp_should_exclude_git_hub_tools_result, mcp_source_file, mcp_source_plugin, mcp_source_ref, mcp_start_server_config, mcp_start_server_request, mcp_start_servers_result, mcp_stop_plugin_servers_request, mcp_stop_plugin_servers_result, mcp_stop_server_request, mcp_task_metadata, mcp_tool_result, mcp_tools, mcp_tool_token_breakdown_result, mcp_tool_token_count, mcp_tool_ui, mcp_tool_ui_visibility, mcp_uninstall_plan, mcp_unregister_external_client_request, memories_import_semantic_request, memories_import_semantic_result, memory_configuration, memory_import_counts, memory_import_item_result, memory_import_record_request, memory_import_record_result, memory_import_request, memory_import_result, memory_import_scope, memory_import_status, memory_mode, memory_store_request, metadata_context_attribution_result, metadata_context_heaviest_messages_request, metadata_context_heaviest_messages_result, metadata_context_info_request, metadata_context_info_result, metadata_get_working_directory_context_request, metadata_get_working_directory_context_result, metadata_is_processing_result, metadata_recompute_context_tokens_request, metadata_recompute_context_tokens_result, metadata_record_context_change_request, metadata_record_context_change_result, metadata_set_working_directory_request, metadata_set_working_directory_result, metadata_snapshot_current_mode, metadata_snapshot_remote_metadata, metadata_snapshot_remote_metadata_repository, metadata_snapshot_remote_metadata_task_type, metadata_update_client_metadata_request, model, model_apply_startup_overlay_request, model_artifact_details, model_billing, model_billing_promo, model_billing_token_prices, model_billing_token_prices_long_context, model_capabilities, model_capabilities_limits, model_capabilities_limits_vision, model_capabilities_override, model_capabilities_override_limits, model_capabilities_override_limits_vision, model_capabilities_override_supports, model_capabilities_supports, model_clear_startup_seed_request, model_clear_startup_seed_result, model_context_tier_option, model_describe_client_catalog_request, model_describe_client_catalog_result, model_generate_branch_slug_request, model_generate_branch_slug_result, model_get_reasoning_summaries_request, model_get_reasoning_summaries_result, model_list, model_list_request, model_load_authorization_error, model_load_error_details, model_load_error_request, model_message, model_picker_category, model_picker_persistence_request, model_picker_price_category, model_picker_settings_context, model_policy, model_policy_state, model_provider_adapter_catalog, model_provider_adapter_descriptor, model_provider_adapter_operation_descriptor, model_provider_attribution, model_provider_automatic_discovery_mode, model_provider_automatic_discovery_policy, model_provider_availability_request, model_provider_availability_result, model_provider_configuration_disposition, model_provider_configuration_plan, model_provider_descriptor, model_provider_discover_request, model_provider_discover_result, model_provider_discovery_network_scope, model_provider_get_status_request, model_provider_instance, model_provider_instance_reference, model_provider_models_list_request, model_provider_operation_outcome, model_provider_operation_outcome_code, model_provider_prepare_configuration_request, model_provider_provenance, model_provider_provenance_source, model_provider_save_configuration_request, model_provider_status, model_provider_warning, model_refine_prompt_request, model_selection_policy, model_selection_policy_entry, model_set_allowed_models_request, model_set_allowed_models_result, model_set_reasoning_effort_request, model_set_reasoning_effort_result, models_list_request, models_list_token_price_units_request, model_startup_admission_request, model_startup_admission_result, model_switch_auto_tier_request, model_switch_auto_tier_result, model_switch_auto_tier_status, model_switch_confirmation, model_switch_fusion_tier_request, model_switch_to_request, model_switch_to_result, model_token_price_unit, model_token_price_unit_list, model_warning_text, mode_set_request, mode_set_result, move_mcp_loading_to_background_result, named_provider_config, name_generate_request, name_get_result, name_set_auto_request, name_set_auto_result, name_set_request, network_authenticate_basic_options, network_authenticate_basic_request, network_authenticate_basic_result, network_authenticate_negotiate_options, network_authenticate_negotiate_request, network_authenticate_negotiate_result, network_resolve_proxy_options, network_resolve_proxy_request, network_resolve_proxy_result, network_scope, network_set_provider_request, open_canvas_instance, options_update_additional_content_exclusion_policy, options_update_additional_content_exclusion_policy_rule, options_update_additional_content_exclusion_policy_rule_source, options_update_additional_content_exclusion_policy_scope, options_update_context_tier, options_update_env_value_mode, options_update_reasoning_summary, options_update_tool_filter_precedence, pending_external_tool_request, pending_external_tool_request_list, pending_permission_request, pending_permission_request_list, permission_decision, permission_decision_approved, permission_decision_approved_for_location, permission_decision_approved_for_session, permission_decision_approve_for_location, permission_decision_approve_for_location_approval, permission_decision_approve_for_location_approval_commands, permission_decision_approve_for_location_approval_custom_tool, permission_decision_approve_for_location_approval_extension_env_access, permission_decision_approve_for_location_approval_extension_launch, permission_decision_approve_for_location_approval_extension_management, permission_decision_approve_for_location_approval_extension_permission_access, permission_decision_approve_for_location_approval_mcp, permission_decision_approve_for_location_approval_mcp_sampling, permission_decision_approve_for_location_approval_memory, permission_decision_approve_for_location_approval_read, permission_decision_approve_for_location_approval_workflow, permission_decision_approve_for_location_approval_write, permission_decision_approve_for_session, permission_decision_approve_for_session_approval, permission_decision_approve_for_session_approval_commands, permission_decision_approve_for_session_approval_custom_tool, permission_decision_approve_for_session_approval_extension_env_access, permission_decision_approve_for_session_approval_extension_launch, permission_decision_approve_for_session_approval_extension_management, permission_decision_approve_for_session_approval_extension_permission_access, permission_decision_approve_for_session_approval_mcp, permission_decision_approve_for_session_approval_mcp_sampling, permission_decision_approve_for_session_approval_memory, permission_decision_approve_for_session_approval_read, permission_decision_approve_for_session_approval_workflow, permission_decision_approve_for_session_approval_write, permission_decision_approve_once, permission_decision_approve_permanently, permission_decision_approve_read_only_for_session, permission_decision_cancelled, permission_decision_context, permission_decision_denied_by_content_exclusion_policy, permission_decision_denied_by_permission_request_hook, permission_decision_denied_by_rules, permission_decision_denied_interactively_by_user, permission_decision_denied_no_approval_rule_and_could_not_request_from_user, permission_decision_outcome, permission_decision_reject, permission_decision_request, permission_decision_surface, permission_decision_user_not_available, permission_location_add_tool_approval_params, permission_location_apply_params, permission_location_apply_result, permission_location_resolve_params, permission_location_resolve_result, permission_location_type, permission_mode_source, permission_paths_add_params, permission_paths_allowed_check_params, permission_paths_allowed_check_result, permission_paths_config, permission_paths_list, permission_paths_update_primary_params, permission_paths_workspace_check_params, permission_paths_workspace_check_result, permission_pending_prompt_shown_notification, permission_prompt_shown_notification, permission_request_result, permission_response_capability, permission_rules_set, permissions_additional_directories_list_result, permissions_allow_all_baseline, permissions_capabilities, permissions_clear_resume_escalation_request, permissions_clear_resume_escalation_result, permissions_configure_additional_content_exclusion_policy, permissions_configure_additional_content_exclusion_policy_rule, permissions_configure_additional_content_exclusion_policy_rule_source, permissions_configure_additional_content_exclusion_policy_scope, permissions_configure_assisted_approval_context, permissions_configure_host_policy_pre_check, permissions_configure_params, permissions_configure_result, permissions_evaluate_managed_policy_params, permissions_evaluate_managed_policy_result, permissions_extension_approval, permissions_extension_approvals_grant_request, permissions_extension_approvals_grant_result, permissions_extension_approvals_list_request, permissions_extension_approvals_list_result, permissions_extension_approvals_revoke_request, permissions_extension_approvals_revoke_result, permissions_folder_trust_add_trusted_result, permissions_get_allow_all_result, permissions_get_mode_request, permissions_get_mode_result, permissions_locations_add_tool_approval_details, permissions_locations_add_tool_approval_details_commands, permissions_locations_add_tool_approval_details_custom_tool, permissions_locations_add_tool_approval_details_extension_env_access, permissions_locations_add_tool_approval_details_extension_launch, permissions_locations_add_tool_approval_details_extension_management, permissions_locations_add_tool_approval_details_extension_permission_access, permissions_locations_add_tool_approval_details_mcp, permissions_locations_add_tool_approval_details_mcp_sampling, permissions_locations_add_tool_approval_details_memory, permissions_locations_add_tool_approval_details_read, permissions_locations_add_tool_approval_details_workflow, permissions_locations_add_tool_approval_details_write, permissions_locations_add_tool_approval_result, permissions_managed_review_required_request, permissions_modify_rules_params, permissions_modify_rules_result, permissions_modify_rules_scope, permissions_notify_prompt_shown_result, permissions_paths_add_result, permissions_paths_list_request, permissions_paths_update_primary_result, permissions_pending_requests_request, permissions_reset_session_approvals_request, permissions_reset_session_approvals_result, permissions_set_approve_all_request, permissions_set_approve_all_result, permissions_set_approve_all_source, permissions_set_mode_request, permissions_set_mode_result, permissions_set_required_request, permissions_set_required_result, permissions_urls_set_unrestricted_mode_result, permission_urls_config, permission_urls_set_unrestricted_mode_params, persistence_barrier_request, persistence_write_raw_json_locked_request, persistence_write_raw_json_locked_result, ping_request, ping_result, plan_read_result, plan_read_sql_todos_result, plan_read_sql_todos_with_dependencies_result, plan_sql_todo_dependency, plan_sql_todos_row, plan_update_request, plugin, plugin_activation_status, plugin_apply_install_request, plugin_builtin_discover_request, plugin_builtin_discover_result, plugin_check_update_request, plugin_directory_metadata, plugin_inspect_inventory_request, plugin_installation_failure_reason, plugin_installation_file_review, plugin_installation_location, plugin_installation_management_outcome, plugin_installation_management_result, plugin_installation_mcp_server_review, plugin_installation_mcp_transport, plugin_installation_outcome, plugin_installation_result, plugin_installation_review, plugin_installation_source, plugin_installation_summary, plugin_install_plan, plugin_install_result, plugin_install_staging_mode, plugin_invocation_inventory_entry, plugin_invocation_inventory_result, plugin_list, plugin_list_result, plugin_marketplace_check_update_request, plugin_marketplace_live_state, plugin_marketplace_search_entry, plugin_marketplace_search_error, plugin_marketplace_search_request, plugin_marketplace_search_result, plugin_plan_install_request, plugin_policy_diagnostic, plugin_policy_resolve_invocation_request, plugin_policy_resolve_invocation_result, plugins_activate_request, plugins_activate_result, plugins_builtin_resolve_activation_request, plugins_builtin_resolve_activation_result, plugins_builtin_set_request, plugins_disable_request, plugins_enable_request, plugins_install_request, plugins_invocation_request, plugins_list_request, plugins_marketplaces_add_request, plugins_marketplaces_browse_request, plugins_marketplaces_refresh_request, plugins_marketplaces_remove_request, plugin_sources_resolve_request, plugin_sources_resolve_result, plugins_reload_request, plugins_resolve_activation_result, plugins_scan_directories_request, plugins_scan_directories_result, plugins_uninstall_request, plugins_update_request, plugin_update_all_entry, plugin_update_all_result, plugin_update_check_result, plugin_update_result, process_login_account, process_login_context, process_login_persistence, process_login_policy_context, protocol_append_mode, protocol_customize_mode, protocol_external_tool_defer, protocol_external_tool_definition, protocol_external_tool_exposure, protocol_external_tool_namespace, protocol_image_generation_options, protocol_marker_section_override, protocol_replace_mode, protocol_section_override, protocol_static_section_action, protocol_static_section_override, protocol_status_response, protocol_system_message_append_config, protocol_system_message_config, protocol_system_message_customize_config, protocol_system_message_replace_config, provider_add_request, provider_add_result, provider_config_azure, provider_config_model_provider, provider_config_transport, provider_config_type, provider_config_wire_api, provider_endpoint, provider_endpoint_transport, provider_endpoint_type, provider_endpoint_wire_api, provider_get_endpoint_request, provider_model_config, provider_session_token, provider_status, provider_sync_request, provider_sync_result, provider_token_acquire_request, provider_token_acquire_result, provider_update_model_request, provider_update_provider_request, provider_withdraw_request, provider_withdraw_result, push_attachment, push_attachment_blob, push_attachment_directory, push_attachment_file, push_attachment_file_line_range, push_attachment_git_hub_actions_job, push_attachment_git_hub_commit, push_attachment_git_hub_file, push_attachment_git_hub_file_diff, push_attachment_git_hub_file_diff_side, push_attachment_git_hub_reference, push_attachment_git_hub_reference_type, push_attachment_git_hub_release, push_attachment_git_hub_repository, push_attachment_git_hub_snippet, push_attachment_git_hub_tree_comparison, push_attachment_git_hub_tree_comparison_side, push_attachment_git_hub_url, push_attachment_selection, push_attachment_selection_details, push_attachment_selection_details_end, push_attachment_selection_details_start, push_git_hub_repo_ref, queue_append_steering_request, queue_begin_deferred_idle_drain_request, queue_begin_deferred_idle_drain_result, queue_consume_system_notifications_request, queued_command_handled, queued_command_not_handled, queued_command_result, queued_command_wait_requirement, queue_defer_session_idle_request, queue_duplicate_at_request, queue_duplicate_at_result, queue_enqueue_resume_pending_result, queue_finish_deferred_idle_drain_request, queue_finish_deferred_idle_drain_result, queue_has_pending_result, queue_insert_at_request, queue_insert_at_result, queue_insert_message, queue_move_item_request, queue_move_item_result, queue_pending_items, queue_pending_items_kind, queue_pending_items_result, queue_remove_at_request, queue_remove_at_result, queue_remove_most_recent_result, queue_send_now_request, queue_send_now_result, queue_set_drain_paused_request, queue_snapshot_result, queue_update_text_request, queue_update_text_result, queue_withdraw_message_request, queue_withdraw_message_result, quota_take_warnings_result, quota_warning_projection, register_event_interest_params, register_event_interest_result, release_event_interest_params, remote_attach_mission_control_request, remote_attach_mission_control_result, remote_check_send_admission_request, remote_control_config, remote_control_config_existing_mc_session, remote_control_status, remote_control_status_active, remote_control_status_connecting, remote_control_status_error, remote_control_status_off, remote_control_status_result, remote_control_stop_result, remote_control_transfer_result, remote_enable_request, remote_enable_result, remote_host_authenticate_resources_request, remote_host_authenticate_resources_result, remote_host_command, remote_host_command_request, remote_host_command_result, remote_host_create_request, remote_host_create_result, remote_host_create_session_request, remote_host_create_session_result, remote_host_empty_result, remote_host_pending_message_kind, remote_host_request, remote_host_resource_authentication, remote_host_session_changed, remote_host_session_request, remote_host_state_changed, remote_host_state_result, remote_host_transport, remote_notify_steerable_changed_request, remote_notify_steerable_changed_result, remote_session_connection_result, remote_session_host_status, remote_session_metadata_repository, remote_session_metadata_task_type, remote_session_metadata_value, remote_session_mode, remote_session_page_entry, remote_session_page_failure, remote_session_repository, remote_wait_for_start_request, remote_wait_for_start_result, repo_settings_edit_request, repo_settings_edit_scope, repo_settings_read_raw_request, repo_settings_read_raw_result, repo_settings_write_all_request, repo_settings_write_key_request, repository_disabled_key, repository_disabled_names_request, repository_disabled_names_result, research_list_reports_result, research_stored_report, response_format, runtime_command_catalog_request, runtime_host_configuration, runtime_host_exp_audience, runtime_open_browser_request, sandbox_apply_defaults_request, sandbox_check_enforcement_command_result, sandbox_check_platform_support_result, sandbox_check_windows_host_loopback_support_result, sandbox_config, sandbox_config_auth, sandbox_configs_equal_params, sandbox_configs_equal_result, sandbox_config_source, sandbox_config_user_policy, sandbox_config_user_policy_filesystem, sandbox_config_user_policy_network, sandbox_config_user_policy_network_proxy, sandbox_config_user_policy_seatbelt, sandbox_consume_onboarding_result, sandbox_credentials_config, sandbox_credential_suggestion, sandbox_credential_suggestions_result, sandbox_disable_for_session_request, sandbox_disable_for_session_result, sandbox_docs_url_result, sandbox_effective_for_optional_params, sandbox_effective_for_optional_result, sandbox_enforcement_command_allowed_params, sandbox_enforcement_status, sandbox_filter_picker_candidates_params, sandbox_filter_picker_candidates_result, sandbox_get_remote_mcp_egress_request, sandbox_get_remote_mcp_egress_result, sandbox_get_temporary_directory_result, sandbox_get_unsupported_message_result, sandbox_get_unsupported_setting_disabled_notice_result, sandbox_grant_path_for_request_request, sandbox_grant_path_for_request_result, sandbox_host_capability, sandbox_host_capability_name, sandbox_host_support, sandbox_input_kind, sandbox_invoke_owned_request, sandbox_invoke_owned_result, sandbox_learning_mode_start_params, sandbox_learning_mode_start_result, sandbox_masked_env_var, sandbox_normalize_input_params, sandbox_normalize_input_result, sandbox_owned_operation, sandbox_path_grant_warning_params, sandbox_path_grant_warning_result, sandbox_picker_candidate, sandbox_policy_presentation_params, sandbox_policy_presentation_result, sandbox_prepare_picker_policy_params, sandbox_prepare_picker_policy_result, sandbox_proxy_ca_check_installation_support_result, sandbox_proxy_ca_check_relevance_result, sandbox_proxy_ca_create_result, sandbox_proxy_ca_get_declined_result, sandbox_proxy_ca_profile_request, sandbox_proxy_ca_request, sandbox_proxy_ca_rotate_if_untrusted_result, sandbox_proxy_ca_state, sandbox_proxy_ca_status, sandbox_proxy_ca_trust_certificate_request, sandbox_proxy_secret_get_result, sandbox_proxy_secret_location, sandbox_proxy_secret_save_request, sandbox_proxy_secret_save_result, sandbox_reset_session_choices_request, sandbox_resolve_floored_config_params, sandbox_resolve_floored_config_result, sandbox_session_change, sandbox_session_state, sandbox_settings_apply_defaults_result, sandbox_settings_get_path_result, sandbox_settings_load_request, sandbox_settings_load_result, sandbox_settings_persist_path_grant_request, sandbox_settings_update_request, sandbox_transport_owner, sandbox_unsupported_startup_notice_params, sandbox_unsupported_startup_notice_result, saved_provider_configuration_add_model_request, saved_provider_configuration_add_model_result, saved_provider_configuration_provider, saved_provider_configuration_provider_input, saved_provider_configuration_read_result, saved_provider_configuration_remove_model_request, saved_provider_configuration_remove_model_result, saved_provider_configuration_type, saved_provider_configuration_update_model_request, saved_provider_configuration_update_model_result, saved_provider_configuration_update_provider_request, saved_provider_configuration_update_provider_result, saved_provider_credential_status, schedule_add_at_request, schedule_add_cron_request, schedule_add_request, schedule_add_result, schedule_add_self_paced_request, schedule_entry, schedule_has_self_paced_result, schedule_list, schedule_rearm_self_paced_request, schedule_stop_request, schedule_stop_result, secret_filter_format, secrets_add_filter_values_request, secrets_add_filter_values_result, secrets_filter_request, secrets_filter_result, secrets_remove_filter_values_request, secrets_remove_filter_values_result, semantic_import_diagnostic, semantic_memory_conflict_policy, semantic_memory_import_counts, semantic_memory_import_item_result, semantic_memory_import_item_status, semantic_session_import_counts, send_agent_mode, send_and_wait_result, send_attachments_to_message_params, send_message_item, send_messages_request, send_messages_result, send_mode, send_request, send_result, send_system_notification_request, server_agent_list, server_instruction_source_list, server_skill, server_skill_list, session_accounts_logout_result, session_activity, session_agent_list_request, session_auth_login_request, session_auth_logout_user_request, session_auth_status, session_auth_switch_request, session_bulk_delete_result, session_cancel_all_background_agents_result, session_capability, session_commands_list_request, session_completion_item, session_connected_ide_info, session_context, session_context_host_type, session_dynamic_context_config, session_dynamic_context_get_config_response, session_dynamic_context_set_config_request, session_enrich_metadata_result, session_event_log_publish_request, session_event_log_publish_result, session_event_publish_request, session_event_publish_result, session_extensions_configure_host_request, session_extensions_inspect_service_result, session_extensions_set_management_tools_enabled_request, session_extensions_set_management_tools_enabled_result, session_feature_flag_configuration, session_feature_flags_configure_request, session_feature_flags_configure_result, session_feature_flags_mode, session_feature_flags_read_request, session_feature_flags_read_result, session_feature_flags_update_request, session_feature_flags_update_result, session_fs_append_file_request, session_fs_error, session_fs_error_code, session_fs_exists_request, session_fs_exists_result, session_fs_mkdir_request, session_fs_readdir_request, session_fs_readdir_result, session_fs_readdir_with_types_entry, session_fs_readdir_with_types_entry_type, session_fs_readdir_with_types_request, session_fs_readdir_with_types_result, session_fs_read_file_bytes_request, session_fs_read_file_bytes_result, session_fs_read_file_range_request, session_fs_read_file_range_result, session_fs_read_file_request, session_fs_read_file_result, session_fs_rename_request, session_fs_rm_request, session_fs_set_provider_capabilities, session_fs_set_provider_conventions, session_fs_set_provider_request, session_fs_set_provider_result, session_fs_sqlite_exists_request, session_fs_sqlite_exists_result, session_fs_sqlite_query_request, session_fs_sqlite_query_result, session_fs_sqlite_query_type, session_fs_sqlite_transaction_error, session_fs_sqlite_transaction_error_class, session_fs_sqlite_transaction_request, session_fs_sqlite_transaction_result, session_fs_sqlite_transaction_statement, session_fs_stat_request, session_fs_stat_result, session_fs_write_file_bytes_request, session_fs_write_file_request, session_git_hub_auth_get_all_auth_available_result, session_git_hub_auth_logout_result, session_git_hub_auth_logout_user_result, session_handoff_confirmation_request, session_handoff_confirmation_response, session_handoff_progress_notification, session_history_compact_request, session_history_import_conversation_request, session_host_update_controls_request, session_host_update_controls_result, session_import_counts, session_import_request, session_import_result, session_installed_plugin, session_installed_plugin_source, session_installed_plugin_source_git_hub, session_installed_plugin_source_local, session_installed_plugin_source_url, session_lifecycle_mode, session_limit_prediction_baseline_data, session_limit_prediction_client_type, session_limit_prediction_details, session_limit_prediction_predict_request, session_limit_prediction_request, session_limit_prediction_result, session_limit_prediction_source, session_limit_prediction_tier, session_limit_prediction_tier_option, session_limit_prediction_unavailable_reason, session_list, session_list_entry, session_list_filter, session_load_deferred_repo_hooks_result, session_log_level, session_lsp_diagnose_request, session_lsp_diagnose_result, session_lsp_list_result, session_lsp_set_request, session_lsp_start_result, session_managed_permissions, session_managed_settings, session_management_close_request, session_management_close_result, session_management_configure_request, session_management_create_host_request, session_management_create_request, session_management_create_result, session_management_list_request, session_management_list_result, session_management_message_request, session_management_message_result, session_management_policy, session_management_scope, session_management_tool_overrides, session_mcp_apps_call_tool_result, session_mcp_call_tool_request, session_mcp_external_client_exchange_request, session_mcp_external_client_exchange_result, session_mcp_ide_state_result, session_mcp_inspect_configuration_request, session_mcp_oauth_authenticate_request, session_mcp_oauth_authenticate_result, session_mcp_oauth_cancel_flow_request, session_mcp_oauth_cancel_login_request, session_mcp_oauth_cancel_login_result, session_mcp_oauth_dispose_store_request, session_mcp_oauth_has_valid_tokens_request, session_mcp_oauth_has_valid_tokens_result, session_mcp_oauth_prepare_flow_request, session_mcp_oauth_prepare_login_request, session_mcp_oauth_prepare_login_result, session_mcp_oauth_save_static_client_secret_request, session_mcp_oauth_store_key_request, session_mcp_oauth_store_key_result, session_mcp_oauth_test_connection_request, session_mcp_oauth_test_connection_result, session_mcp_oauth_try_refresh_tokens_request, session_mcp_oauth_try_refresh_tokens_result, session_mcp_set_connected_ide_info_params, session_mcp_source_ide_client_request, session_mcp_source_ide_client_result, session_mcp_stop_plugin_servers_request, session_mcp_stop_plugin_servers_result, session_memory_import_record_request, session_memory_import_record_result, session_metadata_get_working_directory_context_request, session_metadata_get_working_directory_context_result, session_metadata_snapshot, session_mode, session_model_clear_startup_seed_request, session_model_clear_startup_seed_result, session_model_describe_client_catalog_request, session_model_describe_client_catalog_result, session_model_describe_load_error_request, session_model_describe_load_error_result, session_model_generate_branch_slug_request, session_model_generate_branch_slug_result, session_model_get_selection_policy_result, session_model_list, session_model_list_request, session_model_price_category, session_model_refine_prompt_request, session_model_refine_prompt_result, session_name_generate_request, session_name_generate_result, session_name_match, session_open_agent_options, session_open_event_options, session_open_execution_options, session_open_experiment_options, session_open_filesystem_options, session_open_git_hub_options, session_open_git_options, session_open_hook_options, session_open_inference_options, session_open_instruction_options, session_open_interaction_options, session_open_mcp_options, session_open_options, session_open_options_additional_content_exclusion_policy, session_open_options_additional_content_exclusion_policy_rule, session_open_options_additional_content_exclusion_policy_rule_source, session_open_options_additional_content_exclusion_policy_scope, session_open_options_env_value_mode, session_open_options_reasoning_summary, session_open_params, session_open_permission_options, session_open_plugin_options, session_open_policy_options, session_open_result, session_open_skill_options, session_open_state_options, session_open_tool_options, session_permissions_get_allow_all_result, session_permissions_get_required_result, session_permissions_managed_review_required_request, session_permissions_managed_review_required_result, session_permissions_notify_pending_prompt_shown_request, session_persistence_barrier_phase, session_persistence_barrier_request, session_persistence_barrier_result, session_persistence_flush_request, session_plugin_defaults, session_plugin_inspect_extension_contributions_request, session_plugin_inspect_extension_contributions_result, session_plugin_inventory_entry, session_plugin_inventory_result, session_plugins_disable_request, session_plugins_enable_request, session_plugins_install_request, session_plugins_marketplaces_refresh_request, session_plugins_reload_request, session_plugins_resolve_activation_result, session_plugins_retry_managed_request, session_plugins_retry_managed_result, session_provider_get_endpoint_request, session_providers_models_diagnose_request, session_providers_models_diagnose_result, session_provider_update_model_request, session_provider_update_provider_request, session_prune_result, session_quota_delegate_warning, session_quota_get_result, session_quota_plan_tier, session_quota_projection, session_quota_refresh_result, session_quota_snapshot, session_quota_take_warnings_result, session_release_view_request, session_release_view_result, session_remote_publish_state_request, session_remote_read_projection_request, session_remote_read_projection_result, session_remote_reattach_request, session_remote_reattach_result, session_remote_send_with_admission_request, session_repository_disabled_names_request, session_retain_view_result, session_sandbox_get_remote_mcp_egress_request, session_sandbox_get_remote_mcp_egress_result, session_sandbox_get_state_result, session_sandbox_invoke_owned_request, session_sandbox_invoke_owned_result, session_sandbox_reset_session_choices_request, session_sandbox_reset_session_choices_result, sessions_bulk_delete_request, sessions_check_in_use_request, sessions_check_in_use_result, sessions_client_metadata_entry, sessions_close_request, sessions_close_result, sessions_create_workspace_request, sessions_create_workspace_result, sessions_delete_request, session_send_admission_request, sessions_enrich_metadata_request, session_set_credentials_params, session_set_credentials_result, session_settings_built_in_tool_availability_snapshot, session_settings_evaluate_predicate_request, session_settings_evaluate_predicate_result, session_settings_job_snapshot, session_settings_model_snapshot, session_settings_online_evaluation_snapshot, session_settings_patch, session_settings_predicate_name, session_settings_repo_snapshot, session_settings_snapshot, session_settings_validation_snapshot, sessions_find_by_name_request, sessions_find_by_name_result, sessions_find_by_prefix_request, sessions_find_by_prefix_result, sessions_find_by_task_id_request, sessions_find_by_task_id_result, sessions_fork_request, sessions_fork_result, sessions_get_board_entry_count_request, sessions_get_board_entry_count_result, sessions_get_client_metadata_request, sessions_get_client_metadata_result, sessions_get_event_file_path_request, sessions_get_event_file_path_result, sessions_get_last_for_context_request, sessions_get_last_for_context_result, sessions_get_metadata_request, sessions_get_metadata_result, sessions_get_persisted_remote_steerable_request, sessions_get_persisted_remote_steerable_result, sessions_has_events_request, sessions_has_events_result, sessions_import_semantic_request, sessions_import_semantic_result, session_sizes, session_skill_inventory_entry, session_skill_resource_install_request, session_skill_resource_remove_request, session_skills_get_definitions_result, session_skills_inspect_inventory_result, session_skills_source_get_diagnostics_request, sessions_list_active_result, sessions_list_non_empty_session_ids_request, sessions_list_non_empty_session_ids_result, sessions_list_remote_page_request, sessions_list_remote_page_result, sessions_list_request, sessions_load_deferred_repo_hooks_request, sessions_load_workspace_request, sessions_load_workspace_result, sessions_open_attach, sessions_open_cloud, sessions_open_create, sessions_open_handoff, sessions_open_handoff_task_type, sessions_open_progress, sessions_open_progress_status, sessions_open_progress_step, sessions_open_remote, sessions_open_resume, sessions_open_resume_last, sessions_open_status, session_source, sessions_prune_old_request, sessions_read_persisted_events_request, sessions_release_lock_request, sessions_release_lock_result, sessions_reload_plugin_hooks_request, sessions_reload_plugin_hooks_result, sessions_save_request, sessions_save_result, sessions_set_additional_plugins_request, sessions_set_additional_plugins_result, sessions_set_remote_control_steering_request, sessions_start_remote_control_request, sessions_stop_remote_control_request, sessions_transfer_remote_control_request, sessions_update_workspace_fields_request, sessions_update_workspace_fields_result, sessions_validate_name_request, sessions_validate_name_result, session_telemetry_engagement, session_ui_register_direct_auto_mode_switch_handler_request, session_update_agent_options, session_update_event_options, session_update_execution_options, session_update_experiment_options, session_update_git_hub_options, session_update_git_options, session_update_hook_options, session_update_inference_options, session_update_instruction_options, session_update_interaction_options, session_update_mcp_options, session_update_options_params, session_update_options_result, session_update_permission_options, session_update_plugin_options, session_update_policy_options, session_update_skill_options, session_update_state_options, session_update_tool_options, session_usage_set_code_changes_request, session_view_release_request, session_view_release_result, session_view_retain_result, session_visibility_status, session_workflow_pause_at_checkpoint_result, session_working_directory_context, session_working_directory_context_host_type, session_working_directory_context_with_client, settable_auth_info, settable_token_auth_info, settings_edit_operation, settings_edit_result, settings_edit_status, settings_redact_value_for_display_request, settings_redact_value_for_display_result, settings_remove_raw_key_request, settings_remove_raw_key_result, shell_build_interactive_environment_request, shell_build_interactive_environment_result, shell_cancel_user_requested_request, shell_credentials, shell_exec_request, shell_exec_result, shell_execute_user_requested_request, shell_init_profile, shell_init_script, shell_init_script_shell, shell_kill_request, shell_kill_result, shell_kill_signal, shell_options, shutdown_request, skill, skill_apply_install_request, skill_apply_uninstall_request, skill_discovery_path, skill_discovery_path_list, skill_discovery_scope, skill_installation_failure_reason, skill_installation_file_review, skill_installation_location, skill_installation_management_outcome, skill_installation_management_result, skill_installation_operation_request, skill_installation_operation_status, skill_installation_outcome, skill_installation_ownership_state, skill_installation_result, skill_installation_review, skill_installation_scope, skill_installation_session_state, skill_installation_source, skill_installations_request, skill_installation_summary, skill_install_plan, skill_install_source_kind, skill_install_source_scope, skill_list, skill_plan_install_request, skill_plan_uninstall_request, skill_provider_descriptor, skill_provider_list_request, skill_provider_list_result, skill_provider_read_request, skill_provider_read_result, skill_remove_source_entry, skill_remove_source_kind, skill_resource_context, skill_resource_discover_request, skill_resource_discover_result, skill_resource_install_kind, skill_resource_install_request, skill_resource_install_result, skill_resource_install_scope, skill_resource_remove_kind, skill_resource_remove_request, skill_resource_remove_result, skill_resource_set_enabled_request, skills_cache_generation, skill_scan_inputs, skill_scan_source, skills_config_set_disabled_skills_request, skills_config_set_skill_disabled_request, skills_disable_request, skills_discover_request, skills_enable_request, skill_set_enabled_request, skills_get_attached_diagnostics_request, skills_get_discovery_paths_request, skills_get_invoked_result, skills_install_source_request, skills_install_source_result, skills_invoked_skill, skills_load_diagnostics, skills_load_request, skills_load_result, skills_remove_source_inventory, skills_remove_source_outcome, skills_remove_source_request, skills_remove_source_result, skill_uninstall_plan, slash_command_add_timeline_entry_result, slash_command_agent_prompt_result, slash_command_completed_result, slash_command_info, slash_command_input, slash_command_input_choice, slash_command_input_completion, slash_command_invocation_result, slash_command_kind, slash_command_model_picker_dialog, slash_command_select_subcommand_option, slash_command_select_subcommand_result, slash_command_set_model_result, slash_command_set_plan_model_result, slash_command_show_dialog_result, slash_command_text_result, slash_command_timeline_entry, spawn_agent_name_validation_reason, spawn_cwd_validation_reason, spawn_validatable_agent, staff_log_level_migration_status, staff_update_channel_migration_status, standalone_extension_admission, subagent_settings_config, subagent_settings_entry, subagent_settings_entry_context_tier, system_message_block, task_agent_info, task_agent_progress, task_analytics_classify_trajectory_request, task_analytics_classify_trajectory_result, task_analytics_judge, task_analytics_trajectory_classification, task_analytics_trajectory_validation, task_client_active_status, task_client_execution_mode, task_client_info, task_client_owner, task_client_owner_kind, task_client_owner_presence, task_client_progress, task_client_status, task_client_type, task_client_update, task_complete_data, task_completion_decision, task_execution_mode, task_info, task_kind, task_list, task_progress_line, tasks_cancel_request, tasks_cancel_result, tasks_get_current_promotable_result, tasks_get_progress_request, tasks_get_progress_result, task_shell_info, task_shell_info_attachment_mode, task_shell_output_exit, task_shell_progress, tasks_promote_current_to_background_result, tasks_promote_to_background_request, tasks_promote_to_background_result, tasks_read_output_request, tasks_read_output_result, tasks_refresh_result, tasks_register_request, tasks_register_result, tasks_remove_request, tasks_remove_result, tasks_send_message_request, tasks_send_message_result, tasks_start_agent_request, tasks_start_agent_result, task_status, tasks_update_request, tasks_update_result, tasks_wait_for_pending_result, team_plugin_marketplace, team_plugin_marketplace_source, telemetry_set_feature_overrides_request, token_auth_info, token_price_unit, token_provider_auth_info, tool, tool_list, tool_result, tool_result_expanded, tool_result_new_message, tool_result_type, tools_execute_request, tools_get_builtin_agent_flag_overrides_result, tools_get_builtin_descriptors_request, tools_get_builtin_descriptors_result, tools_get_current_metadata_result, tools_get_subagent_settings_result, tools_initialize_and_validate_result, tools_list_pending_requests_request, tools_list_request, tools_report_progress_request, tools_set_request, tools_set_result, tools_shell_descriptor_config, tools_task_complete_event_data_request, tools_update_subagent_settings_result, ui_auto_mode_switch_response, ui_background_agent_task, ui_elicitation_array_any_of_field, ui_elicitation_array_any_of_field_items, ui_elicitation_array_any_of_field_items_any_of, ui_elicitation_array_enum_field, ui_elicitation_array_enum_field_items, ui_elicitation_field_value, ui_elicitation_prompt, ui_elicitation_request, ui_elicitation_response, ui_elicitation_response_action, ui_elicitation_response_content, ui_elicitation_result, ui_elicitation_schema, ui_elicitation_schema_property, ui_elicitation_schema_property_boolean, ui_elicitation_schema_property_number, ui_elicitation_schema_property_number_type, ui_elicitation_schema_property_string, ui_elicitation_schema_property_string_format, ui_elicitation_snapshot_schema, ui_elicitation_string_enum_field, ui_elicitation_string_one_of_field, ui_elicitation_string_one_of_field_one_of, ui_ephemeral_query_request, ui_ephemeral_query_result, ui_exit_plan_mode_action, ui_exit_plan_mode_response, ui_form_elicitation_prompt, ui_handle_pending_auto_mode_switch_request, ui_handle_pending_elicitation_request, ui_handle_pending_exit_plan_mode_request, ui_handle_pending_result, ui_handle_pending_sampling_request, ui_handle_pending_sampling_response, ui_handle_pending_session_limits_exhausted_request, ui_handle_pending_user_input_request, ui_pending_elicitation, ui_pending_plan_approval, ui_pending_user_input, ui_plan_approval_prompt, ui_plugin_activation_context, ui_plugin_activation_decision, ui_plugin_activation_policy, ui_plugin_activation_snapshot, ui_plugin_activation_warning, ui_plugin_trust_context, ui_register_direct_auto_mode_switch_handler_request, ui_register_direct_auto_mode_switch_handler_result, ui_service_log_entry, ui_service_task, ui_session_limits_exhausted_response, ui_session_limits_exhausted_response_action, ui_snapshot, ui_thread_run_request, ui_unregister_direct_auto_mode_switch_handler_request, ui_unregister_direct_auto_mode_switch_handler_result, ui_url_elicitation_prompt, ui_user_input_prompt, ui_user_input_response, unsupported_enqueue_command_result, update_subagent_settings_request, usage_get_metrics_result, usage_set_code_changes_request, user_auth_info, user_requested_shell_command_result, user_setting_metadata, user_settings_apply_top_key_request, user_settings_apply_top_key_result, user_settings_build_runtime_request, user_settings_build_runtime_result, user_settings_document_request, user_settings_edit_request, user_settings_for_context_request, user_settings_for_working_directory_request, user_settings_get_or_create_ahp_environment_compute_id_result, user_settings_get_paths_request, user_settings_get_paths_result, user_settings_get_result, user_settings_governance_keys_result, user_settings_host_context, user_settings_load_and_merge_repo_request, user_settings_load_and_merge_repo_result, user_settings_load_for_config_dir_request, user_settings_load_for_config_dir_result, user_settings_load_for_edit_result, user_settings_load_for_working_directory_result, user_settings_load_repo_request, user_settings_load_repo_result, user_settings_load_with_warning_request, user_settings_load_with_warning_result, user_settings_merge_managed_and_user_params, user_settings_merge_managed_and_user_result, user_settings_merge_repo_value_params, user_settings_merge_repo_value_result, user_settings_migrate_obsolete_on_disk_request, user_settings_migrate_obsolete_on_disk_result, user_settings_migrate_obsolete_on_disk_status, user_settings_migrate_staff_log_level_once_request, user_settings_migrate_staff_log_level_once_result, user_settings_migrate_staff_update_channel_once_result, user_settings_normalize_request, user_settings_normalize_result, user_settings_path_result, user_settings_problem, user_settings_problem_location, user_settings_problem_source, user_settings_problems_request, user_settings_problems_result, user_settings_reset_staff_model_selection_once_request, user_settings_reset_staff_model_selection_once_result, user_settings_set_hook_disabled_request, user_settings_set_hook_disabled_result, user_settings_set_request, user_settings_unknown_keys_warning_request, user_settings_unknown_keys_warning_result, user_settings_update_request, user_settings_update_result, user_settings_validate_request, user_settings_validate_result, user_settings_validation_issue, user_settings_write_all_request, user_settings_write_key_request, user_settings_write_keys_request, user_settings_write_keys_result, user_tool_session_approval_extension_permission_access, utility_prompt_result, utility_prompt_result_kind, visibility_get_result, visibility_set_request, visibility_set_result, workflow_abort_request, workflow_ack_result, workflow_agent_context_observation, workflow_agent_model_observation, workflow_agent_options, workflow_agent_reasoning_effort_observation, workflow_agent_request, workflow_agent_result, workflow_agent_summary, workflow_cancel_request, workflow_current_phase, workflow_declared_limits, workflow_durable_operation, workflow_execute_request, workflow_execute_result, workflow_get_run_progress_request, workflow_get_run_request, workflow_journal_get_request, workflow_journal_get_result, workflow_journal_put_request, workflow_list_runs_request, workflow_list_runs_result, workflow_log_line, workflow_log_line_kind, workflow_log_request, workflow_pause_checkpoint_action, workflow_pause_checkpoint_request, workflow_pause_checkpoint_result, workflow_pause_info, workflow_pause_request, workflow_phase_observation, workflow_phase_status, workflow_progress_line, workflow_progress_page, workflow_resume_request, workflow_resume_result, workflow_run_consumed, workflow_run_detail, workflow_run_failure, workflow_run_failure_kind, workflow_run_limits, workflow_run_options, workflow_run_request, workflow_run_result, workflow_run_status, workflow_run_summary, workflow_run_terminal, workflow_tool_resume_request, workflow_tool_run_options, workflow_tool_run_request, workspace_diff_contents, workspace_diff_file_change, workspace_diff_file_change_type, workspace_diff_mode, workspace_diff_result, workspaces_add_summary_request, workspaces_add_summary_result, workspaces_autopilot_objective_exists_result, workspaces_checkpoints, workspaces_create_directory_request, workspaces_create_file_request, workspaces_delete_autopilot_objective_result, workspaces_diff_request, workspaces_ensure_request, workspaces_get_workspace_result, workspaces_list_checkpoints_result, workspaces_list_files_result, workspaces_read_autopilot_objective_result, workspaces_read_checkpoint_request, workspaces_read_checkpoint_result, workspaces_read_file_request, workspaces_read_file_result, workspaces_remove_path_request, workspaces_rename_path_request, workspaces_save_large_paste_request, workspaces_save_large_paste_result, workspaces_stat_file_request, workspaces_stat_file_result, workspaces_truncate_summaries_request, workspace_summary_host_type, workspaces_update_metadata_request, workspaces_workspace_details_host_type, workspaces_write_autopilot_objective_request, workspaces_write_autopilot_objective_result, azure_ml_status_result, connector_session_account_result, host_authenticate_result, managed_settings_current_snapshot_result, session_auth_info_result, session_context_attribution, session_context_info, subagent_settings, task_progress, workspace_summary)
+        return RPC(abort_request, abort_result, accepted_enqueue_command_result, account, account_all_users, account_auth_info, account_describe_auth_info_request, account_describe_auth_info_result, account_device_code_login_advance_request, account_device_code_login_begin_request, account_device_code_login_request, account_get_all_users_result, account_get_current_auth_result, account_get_gist_support_request, account_get_gist_support_result, account_get_git_hub_api_url_if_authenticated_result, account_get_host_url_request, account_get_host_url_result, account_get_quota_request, account_get_quota_result, account_get_token_env_var_result, account_get_web_url_request, account_get_web_url_result, account_health, account_kind, account_login_process_request, account_login_process_result, account_login_request, account_login_result, account_logout_current_result, account_logout_request, account_logout_result, account_quota_snapshot, account_relay_bootstrap_config, accounts_get_active_result, accounts_list, accounts_list_request, accounts_logout_request, accounts_set_credentials_request, accounts_switch_active_request, account_subscribe_copilot_free_request, account_subscribe_copilot_free_result, acp_serve_request, acp_telemetry_action, acp_telemetry_reply, acp_telemetry_request, adaptive_thinking_support, agent_discovery_path, agent_discovery_path_list, agent_discovery_path_scope, agent_fetch_remote_prompt_request, agent_fetch_remote_prompt_result, agent_file_location, agent_get_current_result, agent_info, agent_info_source, agent_list, agent_list_request, agent_registry_ensure_dir_result, agent_registry_error, agent_registry_list_entries_request, agent_registry_list_entries_result, agent_registry_live_target_entry, agent_registry_live_target_entry_attention_kind, agent_registry_live_target_entry_kind, agent_registry_live_target_entry_last_terminal_event, agent_registry_live_target_entry_status, agent_registry_location_request, agent_registry_log_capture, agent_registry_log_capture_open_error_reason, agent_registry_pid_request, agent_registry_remove_entry_result, agent_registry_spawn_error, agent_registry_spawn_permission_mode, agent_registry_spawn_registry_timeout, agent_registry_spawn_request, agent_registry_spawn_result, agent_registry_spawn_spawned, agent_registry_spawn_validation_error, agent_registry_spawn_validation_error_field, agent_registry_spawn_validation_error_reason, agent_reload_result, agents_create_file_request, agents_create_file_result, agents_custom_agent_initial_model_decision_params, agents_custom_agent_initial_model_decision_result, agents_discover_request, agent_select_request, agent_select_result, agent_set_prompt_request, agents_generate_file_content_request, agents_generate_file_content_result, agents_get_available_builtins_request, agents_get_available_builtins_result, agents_get_builtin_definition_request, agents_get_builtin_definition_result, agents_get_builtin_listing_definition_request, agents_get_builtin_listing_definition_result, agents_get_builtins_result, agents_get_discovery_paths_request, agents_list_tool_categories_result, agents_load_file_prompt_request, agents_load_file_prompt_result, agents_validate_name_request, agents_validate_name_result, agents_validate_spawn_agent_name_request, agents_validate_spawn_agent_name_result, agents_validate_spawn_cwd_request, agents_validate_spawn_cwd_result, agent_tool_category, agent_tool_category_id, ahp_connection_authenticate_request, ahp_connection_create_request, ahp_connection_create_session_request, ahp_connection_create_session_result, ahp_connection_dispose_session_request, ahp_connection_event, ahp_connection_log_open_request, ahp_connection_log_request, ahp_connection_log_write_request, ahp_connection_model_selection, ahp_connection_project_options, ahp_connection_read_events_result, ahp_connection_request, ahp_connection_resource_auth_result, ahp_connections_authenticate_result, ahp_connection_select_session_request, ahp_connection_select_session_result, ahp_connection_session_options, ahp_connection_state_result, ahp_connection_transport, ahp_session_admission_callback_request, ahp_session_admission_callback_result, ahp_session_admission_phase, ahp_session_attach_request, ahp_session_attach_result, ahp_session_detach_request, ahp_session_lease_phase, ahp_session_lease_request, ahp_session_lease_result, ahp_session_metadata, ahp_session_projection_request, ahp_session_projection_result, ahp_session_publish_request, ahp_session_send_admission_request, api_key_auth_info, attached_provider_configuration_add_model_request, authenticated_authority_grant, authenticated_authority_update, auth_identity, auth_identity_metadata, auth_info, auth_info_type, auth_login_account, auth_login_advance_request, auth_login_begin_request, auth_login_begun, auth_login_cancel_request, auth_login_method, auth_login_mode, auth_login_result_dto, auth_login_result_status, auth_login_step, auth_provider_descriptor, auth_providers_list, auth_validation_error, auth_validation_errors, autopilot_evaluate_idle_continuation_outcome, autopilot_evaluate_idle_continuation_result, autopilot_objective_credit_limit, autopilot_objective_get_state_result, autopilot_objective_set_stay_in_autopilot_request, autopilot_objective_state, autopilot_objective_status, autopilot_options, auto_tier_billing, auto_tier_billing_promo, auto_tier_descriptor, auto_tier_metadata, auto_tier_status, azure_ml_cancel_result, azure_ml_catalog_request, azure_ml_catalog_result, azure_ml_catalog_retry_mode, azure_ml_catalog_warning, azure_ml_discard_request, azure_ml_download_id_request, azure_ml_download_request, azure_ml_download_result, azure_ml_download_status, azure_ml_family_lease_result, azure_ml_family_release_request, azure_ml_family_request, azure_ml_gpu_memory, azure_ml_hardware_result, azure_ml_latest_request, azure_ml_license, azure_ml_model, azure_ml_profile, azure_ml_registration_kind, azure_ml_registration_operation, azure_ml_registration_request, azure_ml_registration_result, azure_ml_registry, azure_ml_resolve_request, azure_ml_resolve_result, builtin_agent_summary, built_in_model_catalog, built_in_model_catalog_entry, builtin_tool_descriptor, builtin_tool_format, builtin_tool_format_type, builtin_tool_input_schema, builtin_tool_input_schema_type, builtin_tool_safe_for_telemetry, builtin_tool_safe_telemetry_fields, cafe_metrics_embedded_package_identity, cafe_metrics_launch_scenario, cafe_metrics_record_cli_ready_request, cafe_metrics_record_resume_result_request, cafe_metrics_release, cafe_metrics_resolve_admission_request, cafe_metrics_resolve_admission_result, cafe_metrics_resume_outcome, cafe_metrics_resume_reason, cafe_metrics_resume_stage, cafe_metrics_shutdown_request, cafe_metrics_start_refusal, cafe_metrics_start_request, cafe_metrics_start_result, cancel_user_requested_shell_command_result, canvas_action, canvas_action_invoke_request, canvas_action_invoke_result, canvas_close_request, canvas_host_context, canvas_host_context_capabilities, canvas_json_schema, canvas_list, canvas_list_open_result, canvas_open_request, canvas_provider_close_request, canvas_provider_invoke_action_request, canvas_provider_open_request, canvas_provider_open_result, canvas_provider_register_request, canvas_provider_unregister_request, canvas_session_context, canvas_source_close_request, capi_session_options, card_digest, card_digest_algorithm, card_digest_value, catalog_agent_plugin_candidate, catalog_agent_plugin_candidate_kind, catalog_agent_plugin_candidate_provenance, catalog_agent_plugin_compatibility_tag, catalog_agent_plugin_component, catalog_agent_plugin_installability, catalog_agent_plugin_install_plan, catalog_agent_plugin_install_source, catalog_agent_plugin_marketplace_source, catalog_agent_plugin_marketplace_source_kind, catalog_agent_plugin_materialization_source, catalog_agent_plugin_materialization_source_kind, catalog_agent_plugin_media_type, catalog_agent_plugin_repository_source, catalog_agent_plugin_repository_source_kind, catalog_ai_skill_candidate, catalog_ai_skill_candidate_kind, catalog_ai_skill_candidate_provenance, catalog_ai_skill_installability, catalog_ai_skill_media_type, catalog_authentication_required_error, catalog_authentication_required_reason, catalog_candidate, catalog_candidate_kind, catalog_candidate_source, catalog_candidate_source_embedded, catalog_candidate_source_url, catalog_capability, catalog_capability_id, catalog_client_contract, catalog_contract_violation_error, catalog_contract_violation_reason, catalog_feed_available_entry, catalog_feed_available_status, catalog_feed_entry, catalog_feed_filtered_entry, catalog_feed_filtered_status, catalog_feed_unavailable_entry, catalog_feed_unavailable_reason, catalog_feed_unavailable_status, catalog_generated_feed_description, catalog_get_generated_feed_request, catalog_get_generated_feed_succeeded, catalog_get_saved_feed_request, catalog_get_saved_feed_succeeded, catalog_handle_rejected_error, catalog_handle_rejection_reason, catalog_handle_type, catalog_invalid_request_error, catalog_invalid_request_field, catalog_malformed_card_error, catalog_malformed_card_reason, catalog_materialization_reference, catalog_mcp_server_candidate, catalog_mcp_server_candidate_kind, catalog_mcp_server_candidate_provenance, catalog_mcp_server_installability, catalog_media_type, catalog_negotiated_contract, catalog_negotiation_refused_error, catalog_negotiation_refused_reason, catalog_network_failure_error, catalog_network_failure_reason, catalog_not_installable_error, catalog_not_installable_reason, catalog_plan_install_from_reference_request, catalog_plugin_repository_source, catalog_policy_rejected_error, catalog_recommend_request, catalog_reference_installation_failure_reason, catalog_reference_installation_outcome, catalog_reference_installation_result, catalog_resource_generated_feed_result, catalog_resource_identity, catalog_resource_saved_feed_result, catalog_resource_version, catalog_saved_feed_description, catalog_search_page, catalog_search_pagination, catalog_search_request, catalog_search_result, catalog_search_succeeded, catalog_search_total_count_relation, catalog_selection_cancelled, catalog_selection_decision, catalog_selection_declined, catalog_selection_foreign, catalog_selection_invalid, catalog_selection_replayed, catalog_selection_request, catalog_selection_result, catalog_selection_selected, catalog_selection_stale, catalog_selection_timed_out, catalog_selection_wrong_kind, catalog_trust_eligibility, catalog_trust_provenance, catalog_trust_snapshot, catalog_trust_snapshot_absent, catalog_trust_snapshot_absent_status, catalog_trust_snapshot_current, catalog_trust_snapshot_current_status, catalog_trust_snapshot_downgraded, catalog_trust_snapshot_downgraded_status, catalog_trust_snapshot_malformed, catalog_trust_snapshot_malformed_status, catalog_trust_snapshot_revoked, catalog_trust_snapshot_revoked_status, catalog_trust_snapshot_schema_version, catalog_trust_snapshot_stale, catalog_trust_snapshot_stale_status, catalog_trust_snapshot_unsupported, catalog_trust_snapshot_unsupported_status, catalog_trust_source, catalog_trust_tier, catalog_unavailable_error, catalog_unavailable_reason, catalog_unavailable_transport_error, catalog_unavailable_transport_reason, catalog_unsafe_retrieval_error, catalog_unsafe_retrieval_reason, catalog_unsupported_kind_error, client_metadata, client_task_cancel_reason, client_task_cancel_request, client_task_cancel_result, cloud_tasks_create_params, cloud_tasks_create_result, cloud_tasks_delete_params, cloud_tasks_delete_result, cloud_tasks_get_params, cloud_tasks_get_result, cloud_tasks_get_session_logs_params, cloud_tasks_get_session_logs_result, cloud_tasks_get_session_params, cloud_tasks_get_session_replay_params, cloud_tasks_get_session_replay_result, cloud_tasks_get_sharing_status_params, cloud_tasks_list_params, cloud_tasks_list_result, cloud_tasks_resolve_task_id_params, cloud_tasks_resolve_task_id_result, cloud_tasks_set_sharing_status_params, cloud_tasks_sharing_status_result, command_list, commands_finalize_invocation_effect_request, commands_finalize_invocation_effect_result, commands_handle_pending_command_request, commands_handle_pending_command_result, commands_invocation_effect_outcome, commands_invocation_origin, commands_invoke_request, commands_list_request, commands_report_queued_command_wait_request, commands_report_queued_command_wait_result, commands_respond_to_queued_command_request, commands_respond_to_queued_command_result, completions_get_trigger_characters_result, completions_request_request, completions_request_result, configure_session_extensions_params, connect_client_info, connected_remote_session_metadata, connected_remote_session_metadata_kind, connected_remote_session_metadata_repository, connector_account_request, connector_authorization_requirement, connector_authorization_scope, connector_availability, connector_capabilities, connector_catalog_entry, connector_catalog_result, connector_catalog_status, connector_connect_request, connector_connect_result, connector_continue_request, connector_disconnect_result, connector_discovery_account, connector_discovery_account_list, connector_discovery_account_request, connector_discovery_auth_info, connector_discovery_availability, connector_discovery_capabilities, connector_discovery_catalog_entry, connector_discovery_catalog_result, connector_mcp_status, connector_reconcile_request, connector_runtime_status, connector_session_account, connector_status, connect_remote_session_params, connect_request, connect_result, content_exclusion_check_paths_request, content_exclusion_check_paths_result, content_exclusion_path_check, content_exclusion_validate_policies_request, content_exclusion_validate_policies_result, content_filter_mode, context_board_consolidation_prompt_result, context_heaviest_message, copilot_api_token_auth_info, copilot_user_response, copilot_user_response_endpoints, copilot_user_response_quota_snapshots, copilot_user_response_quota_snapshots_chat, copilot_user_response_quota_snapshots_completions, copilot_user_response_quota_snapshots_premium_interactions, credential_context_error_code, credential_context_error_data, current_model, current_tool_metadata, customization_reload_outcome, customization_reload_status, customization_reload_subsystem, customizations_reload_result, debug_collect_logs_collected_entry, debug_collect_logs_destination, debug_collect_logs_entry, debug_collect_logs_entry_kind, debug_collect_logs_include, debug_collect_logs_redaction, debug_collect_logs_request, debug_collect_logs_result, debug_collect_logs_result_kind, debug_collect_logs_skipped_entry, debug_collect_logs_source, decision_answer, decision_context, decision_error_data, decision_error_kind, decision_level, decision_level_probability, decision_model_info, decision_model_limits, decision_option, decision_option_probability, decision_question, decisions_ask_request, decisions_ask_result, decision_usage, decision_violation, diagnostic_cursor_status, diagnostic_entry, diagnostic_log_level, diagnostics_configuration, diagnostics_configure_request, diagnostic_severity, diagnostic_source, diagnostic_sources_configuration, diagnostics_read_request, diagnostics_read_result, discovered_canvas, discovered_extension, discovered_extension_mode, discovered_extension_plugin, discovered_extensions, discovered_extensions_disable_request, discovered_extensions_enable_request, discovered_extension_source, discovered_hook, discovered_mcp_server, discovered_mcp_server_type, discovered_model, discovered_model_list, eligible_plugin_extension_entry, embedder_agent_registry_spawn_result, embedder_foreground_request, embedder_foreground_result, embedder_lifecycle_request, enqueue_command_params, enqueue_command_result, entra_auth_config, entra_token_acquire_reason, entra_token_acquire_request, entra_token_acquire_result, entra_token_get_token_request, env_auth_info, environment_capabilities, environment_kind, environments_delete_request, environments_delete_result, environments_get_request, environments_get_result, environments_list_request, environments_list_result, event_log_read_request, event_log_release_interest_result, event_log_resolve_binary_references_request, event_log_resolve_binary_references_result, event_log_tail_result, event_log_types, events_agent_scope, events_cursor_status, events_read_direction, events_read_result, events_read_view, execute_command_params, execute_command_result, extension, extension_context_push_input, extension_launch_profile, extension_launch_provider_resolve_request, extension_launch_provider_resolve_result, extension_list, extension_managed_policy, extensions_configure_request, extensions_disable_request, extensions_enable_request, extensions_host_state, extension_source, extension_sources, extensions_set_management_tools_request, extension_status, external_tool_result, external_tool_text_result_for_llm, external_tool_text_result_for_llm_binary_results_for_llm, external_tool_text_result_for_llm_binary_results_for_llm_type, external_tool_text_result_for_llm_content, external_tool_text_result_for_llm_content_audio, external_tool_text_result_for_llm_content_image, external_tool_text_result_for_llm_content_resource, external_tool_text_result_for_llm_content_resource_details, external_tool_text_result_for_llm_content_resource_link, external_tool_text_result_for_llm_content_resource_link_icon, external_tool_text_result_for_llm_content_resource_link_icon_theme, external_tool_text_result_for_llm_content_shell_exit, external_tool_text_result_for_llm_content_terminal, external_tool_text_result_for_llm_content_text, feature_flag_assignments_update, feature_flag_availability, feature_flag_config_patch, feature_flag_enabled_override, feature_flag_exp_override_query, feature_flag_metadata, feature_flag_reasoning_summaries_arm, feature_flag_service_configure_params, feature_flag_service_read_params, feature_flag_service_read_result, feature_flag_service_snapshot, feature_flag_service_update_params, feature_flags_metadata_result, feature_flags_resolve_request, feature_flags_resolve_result, feature_flags_resolve_startup_gates_request, feature_flags_resolve_startup_gates_result, feature_flag_value, feedback_upload_cancel_result, feedback_upload_operation_request, feedback_upload_outcome, feedback_upload_phase, feedback_upload_progress, feedback_upload_read_request, feedback_upload_snapshot, feedback_upload_start_request, feedback_upload_status, fetch_cancel_result, fetch_create_result, fetch_file_error_data, fetch_file_error_kind, fetch_file_operation, fetch_header, fetch_proxy_env, fetch_proxy_route, fetch_read_result, fetch_redirect, fetch_request_id, fetch_resolve_proxy_request, fetch_resolve_proxy_result, fetch_response_mode, fetch_send_params, fetch_send_result, fetch_transport_error_data, fetch_transport_error_kind, file_log_level, file_log_open_request, file_log_operation, file_log_resource, file_log_write_request, filter_mapping, fleet_start_request, fleet_start_result, folder_trust_add_params, folder_trust_add_trusted_params, folder_trust_check_params, folder_trust_check_result, folder_trust_is_trusted_params, force_login_orgs_decision, forge_proposal_change_type, forge_proposal_fail_stale_request, forge_proposal_fail_stale_result, forge_proposal_manifest_entry, forge_proposal_reconcile_request, forge_proposal_reconcile_result, forge_proposal_record, forge_proposal_scope, forge_proposal_status, forge_proposal_summary, forge_proposal_trigger_mode, forge_proposal_workspace_before_request, forge_proposal_workspace_before_result, fusion_tier, gh_cli_auth_info, git_boolean_result, git_branch_request, git_change_counts_result, git_commit_all_request, git_commit_all_result, git_context_request, git_create_and_push_branch_request, git_created_worktree, git_current_branch_remote_result, git_cwd_request, git_default_branch_request, git_detect_remote_hosts_request, git_diff_changes_request, git_diff_changes_result, git_diff_change_type, git_diff_file_change, git_diff_request, git_find_root_request, git_hub_branch_pull_request, git_hub_branch_pull_request_lookup_request, git_hub_branch_pull_request_lookup_result, git_hub_branch_pull_request_lookup_status, git_hub_create_secret_gist_request, git_hub_create_secret_gist_result, git_hub_environment, git_hub_fetch_cancel_result, git_hub_fetch_header, git_hub_fetch_http_error, git_hub_fetch_operation, git_hub_fetch_operation_request, git_hub_fetch_pinned_address, git_hub_fetch_proxy_environment, git_hub_fetch_request, git_hub_fetch_request_id, git_hub_fetch_result, git_hub_fetch_retry_config, git_hub_mcp_options, git_hub_owner_option, git_hub_owners_cancel_request, git_hub_owners_cancel_result, git_hub_owners_list_request, git_hub_owners_list_result, git_hub_owners_request_id_result, git_hub_pull_request_check, git_hub_pull_request_check_status, git_hub_release_abandon_request_params, git_hub_release_abandon_request_result, git_hub_release_cancel_request, git_hub_release_cancel_result, git_hub_release_download_asset_request, git_hub_release_download_asset_result, git_hub_release_download_kind, git_hub_release_download_progress_request, git_hub_release_download_progress_result, git_hub_release_lookup_kind, git_hub_release_lookup_request, git_hub_release_lookup_result, git_hub_release_package_identity, git_hub_release_query, git_hub_release_request_id_result, git_hub_release_snapshot_asset, git_hub_release_snapshot_entry, git_hub_release_snapshot_request, git_hub_release_snapshot_result, git_hub_release_update_channel, git_hub_repository_at_path_request, git_hub_repository_at_path_result, git_hub_repository_by_id_request, git_hub_repository_by_id_result, git_hub_repository_identity, git_hub_repository_owner_name, git_hub_secret_gist_file, git_hub_secret_gist_use_case, git_hub_telemetry_client_info, git_hub_telemetry_event, git_hub_telemetry_notification, git_hub_token_acquire_reason, git_hub_token_acquire_request, git_hub_token_acquire_result, git_inherit_trust_request, git_moved_worktree, git_move_worktree_request, git_move_worktree_result, git_named_worktree_request, git_optional_string_result, git_prepared_worktree, git_read_head_file_request, git_remote_host_detection, git_remote_repository, git_remotes_result, git_repo_identifier_info, git_repo_identifier_result, git_repos_from_remotes_request, git_repos_from_remotes_result, git_resource_worktree_request, git_root_result, git_string_result, git_working_tree_status, git_working_tree_status_request, git_worktree_request, git_worktree_summary_request, global_state_diagnostics_result, global_state_load_for_config_dir_request, global_state_load_result, global_state_write_key_request, handle_pending_tool_call_request, handle_pending_tool_call_result, history_abort_manual_compaction_result, history_cancel_background_compaction_result, history_clear_context_request, history_clear_context_result, history_compact_context_window, history_compact_request, history_compact_result, history_file_restore_skip_reason, history_import_assistant_message, history_import_attachment, history_import_attachment_type, history_import_conversation_event, history_import_conversation_request, history_import_tool_completion, history_import_tool_error, history_import_tool_invocation, history_import_tool_output, history_import_tool_request, history_import_user_message, history_list_rewind_points_result, history_preview_rewind_request, history_preview_rewind_result, history_rewind_change_type, history_rewind_file_preview, history_rewind_mode, history_rewind_outcome, history_rewind_point, history_rewind_request, history_rewind_result, history_rewind_unavailable_reason, history_set_compaction_config_request, history_skipped_file_restore, history_summarize_for_handoff_result, history_truncate_request, history_truncate_result, hmac_auth_info, hook_invoke_request, hook_invoke_response, hook_origin, hooks_discover_request, hooks_discover_result, hook_type, host_acp_transport_options, host_agent_registry_prepare_spawn_result, host_agent_registry_spawn_prepared, host_agent_registry_spawn_request, host_application_callbacks_register_request, host_authenticate_request, host_authentication, host_authentication_cancelled_notification, host_authentication_result, host_callback_caller, host_callbacks_register_request, host_cancel_authentication_request, host_compute_identity_result, host_configuration, host_credential_lifecycle_action, host_credential_lifecycle_request, host_credential_lifecycle_result, host_diagnostics, host_dispose_request, host_editor_attribution_request, host_empty_result, host_environment_credentials, host_error_reporting_status, host_exited_notification, host_exit_reason, host_foreground_session_request, host_foreground_session_result, host_git_hub_environment_options, host_json_rpc_bootstrap_options, host_list_sessions_request, host_list_sessions_result, host_local_server_configuration, host_local_server_options, host_managed_session_options, host_mcp_oauth_authorization_url_request, host_mcp_oauth_flow_status_request, host_mcp_oauth_store_request, host_mcp_oauth_store_result, host_memory_snapshot_request, host_memory_snapshot_result, host_policy_pre_check_decision, host_policy_pre_check_request, host_policy_pre_check_result, host_prepare_mcp_git_hub_auth_request, host_prepare_mcp_git_hub_auth_result, host_publish_session_request, host_publish_session_result, host_ready_request, host_register_session_request, host_release_session_retention_request, host_release_session_retention_result, host_retain_session_request, host_retain_session_result, host_session_authentication, host_session_cleanup_error, host_session_cleanup_failure, host_session_cleanup_rendering_failure, host_session_cleanup_rendering_failure_kind, host_session_cleanup_request, host_session_cleanup_result, host_session_closed_request, host_session_create_callback, host_session_create_request, host_session_create_result, host_session_released_notification, host_session_release_request, host_session_summary, host_set_foreground_session_request, host_set_session_creation_policy_request, host_start_request, host_start_result, host_telemetry_configuration, host_telemetry_options, host_transport_kind, host_transport_protocol, host_transport_request, host_transport_start_request, host_transport_start_result, host_unpublish_session_request, host_unpublish_session_result, host_unregister_session_request, host_update_controls_request, host_update_controls_result, host_validate_authentication_request, ide_connection_state, image_tool_model, image_tool_model_availability, image_tool_model_operation, image_tool_model_pricing, import_diagnostic, installation_catalogue_identity, installation_confirmation_request, installation_confirmation_response, installation_decision, installation_review, installed_plugin, installed_plugin_info, installed_plugin_source, installed_plugin_source_git_hub, installed_plugin_source_local, installed_plugin_source_url, installed_plugin_verified_source, instruction_discovery_path, instruction_discovery_path_kind, instruction_discovery_path_list, instruction_discovery_path_location, instructions_discover_repo_sources_request, instructions_discover_request, instructions_get_discovery_paths_request, instructions_get_sources_result, instructions_init_prompt_result, instruction_source, instruction_source_location, instruction_source_type, interrupt_main_turn_request, interrupt_main_turn_result, json_schema_response_format, lifecycle_diagnostics_configuration, lifecycle_diagnostics_read_request, lifecycle_diagnostics_read_result, llm_inference_headers, llm_inference_http_request_chunk_request, llm_inference_http_request_chunk_result, llm_inference_http_request_start_request, llm_inference_http_request_start_result, llm_inference_http_request_start_transport, llm_inference_http_response_chunk_error, llm_inference_http_response_chunk_request, llm_inference_http_response_chunk_result, llm_inference_http_response_start_request, llm_inference_http_response_start_result, llm_inference_set_provider_result, local_model_auto_registration, local_model_azure_ml_identity, local_model_descriptor, local_model_disk_requirement, local_model_download_progress, local_model_gpu_requirement, local_model_limits, local_model_machine_row, local_model_machine_view, local_model_notice, local_model_operation, local_models_configure_request, local_models_event, local_models_model_id_request, local_models_model_request, local_model_source, local_models_refresh_request, local_models_setup_request, local_models_snapshot, local_model_status, local_models_view, local_models_watch_request, local_model_timeline_message, local_session_metadata_value, local_skill_definition, local_skill_definition_list, local_skill_definition_source, location_permissions_cleanup_result, logged_in_user, login_provider_kind, log_request, log_result, lsp_configuration_problem, lsp_configuration_snapshot, lsp_global_configuration_request, lsp_initialize_request, lsp_probe_exit_status, lsp_probe_request, lsp_probe_result, lsp_server_summary, lsp_set_enabled_request, lsp_warmup_error, lsp_warmup_result, managed_communication_settings, managed_communication_support, managed_extension_source, managed_fusion_tier, managed_mcp_server_config, managed_permission_evaluation, managed_permission_operation, managed_permission_operation_kind, managed_permissions_evaluate_request, managed_permissions_evaluate_result, managed_permission_verdict, managed_plugin_assignment, managed_plugin_retry_entry, managed_plugin_retry_status, managed_session_info, managed_setting_meta, managed_settings_apply_controls_params, managed_settings_apply_controls_result, managed_settings_bypass_disable_source, managed_settings_bypass_policy_resolution, managed_settings_channel, managed_settings_compose_layer, managed_settings_compose_request, managed_settings_compose_result, managed_settings_diagnostic, managed_settings_diagnostic_severity, managed_settings_ingest_and_retain_result, managed_settings_ingest_params, managed_settings_ingest_result, managed_settings_layer, managed_settings_load_remote_control_params, managed_settings_load_remote_control_result, managed_settings_log_level, managed_settings_log_message, managed_settings_meta, managed_settings_parse_client_value_params, managed_settings_parse_client_value_result, managed_settings_policy_helper_authority, managed_settings_policy_helper_reason, managed_settings_read_device_result, managed_settings_read_result, managed_settings_resolve_bypass_disable_transition_params, managed_settings_resolve_bypass_disable_transition_result, managed_settings_resolved_data, managed_settings_resolve_device_force_login_orgs_gate_params, managed_settings_resolve_effective_value_params, managed_settings_resolve_effective_value_result, managed_settings_resolve_request, managed_settings_resolve_result, managed_settings_resolve_startup_policy_params, managed_settings_resolve_startup_policy_result, managed_settings_retain_policy_params, managed_settings_schema_result, managed_settings_server_policy_cache_mode, managed_settings_server_policy_resolution, managed_settings_validate_request, managed_settings_validate_result, managed_settings_values, marketplace_add_result, marketplace_browse_result, marketplace_info, marketplace_list_result, marketplace_migration_result, marketplace_migration_status, marketplace_plugin_info, marketplace_refresh_entry, marketplace_refresh_result, marketplace_remove_result, mcp_additional_config_source, mcp_allowed_server, mcp_apply_install_request, mcp_apply_uninstall_request, mcp_apps_call_tool_request, mcp_apps_diagnose_capability, mcp_apps_diagnose_request, mcp_apps_diagnose_result, mcp_apps_diagnose_server, mcp_apps_host_context, mcp_apps_host_context_details, mcp_apps_host_context_details_available_display_mode, mcp_apps_host_context_details_display_mode, mcp_apps_host_context_details_platform, mcp_apps_host_context_details_theme, mcp_apps_list_tools_request, mcp_apps_list_tools_result, mcp_apps_read_resource_request, mcp_apps_read_resource_result, mcp_apps_resource_content, mcp_apps_set_host_context_details, mcp_apps_set_host_context_details_available_display_mode, mcp_apps_set_host_context_details_display_mode, mcp_apps_set_host_context_details_platform, mcp_apps_set_host_context_details_theme, mcp_apps_set_host_context_request, mcp_call_tool_request, mcp_call_tool_result, mcp_cancel_sampling_execution_params, mcp_cancel_sampling_execution_result, mcp_computer_use_apply_configuration_request, mcp_computer_use_apply_configuration_result, mcp_config_add_request, mcp_config_compose_additional_request, mcp_config_compose_additional_result, mcp_config_disable_request, mcp_config_enable_request, mcp_config_file, mcp_config_files_request, mcp_config_files_result, mcp_config_for_config_dir_request, mcp_config_list, mcp_config_list_request, mcp_config_merge_sources_request, mcp_config_merge_sources_result, mcp_config_read_request, mcp_config_read_result, mcp_config_read_view, mcp_config_remove_request, mcp_config_source_diagnostic, mcp_config_update_request, mcp_configured_server, mcp_configured_server_list, mcp_configured_server_state, mcp_configure_git_hub_request, mcp_configure_git_hub_result, mcp_config_user_server_names_result, mcp_config_write_request, mcp_diagnostic_details, mcp_diagnostic_direction, mcp_diagnostic_kind, mcp_diagnostic_source_configuration, mcp_disable_request, mcp_discover_plugin_servers_request, mcp_discover_request, mcp_discover_result, mcp_discovery_diagnostic, mcp_discovery_memory_config, mcp_discovery_options, mcp_discovery_server_config, mcp_elicitation_form_mode, mcp_enable_request, mcp_execute_sampling_params, mcp_execute_sampling_request, mcp_execute_sampling_result, mcp_external_client_exchange_request, mcp_external_client_request, mcp_external_client_result, mcp_external_client_snapshot, mcp_failed_server, mcp_filtered_server, mcp_git_hub_auth_prepare_request, mcp_git_hub_auth_prepare_result, mcp_git_hub_invocation_tool_options, mcp_git_hub_resolve_invocation_request, mcp_git_hub_resolve_invocation_result, mcp_git_hub_workspace, mcp_headers_handle_pending_headers_refresh_request, mcp_headers_handle_pending_headers_refresh_request_request, mcp_headers_handle_pending_headers_refresh_request_result, mcp_host_state, mcp_ide_client_callback, mcp_ide_client_callback_result, mcp_ide_client_operation, mcp_ide_client_request, mcp_ide_client_result, mcp_ide_client_snapshot, mcp_ide_config, mcp_installation_failure_reason, mcp_installation_input, mcp_installation_management_outcome, mcp_installation_management_result, mcp_installation_operation_request, mcp_installation_operation_status, mcp_installation_outcome, mcp_installation_remote_configuration, mcp_installation_result, mcp_installation_review, mcp_installation_secret, mcp_installation_secret_storage, mcp_installations_request, mcp_installation_state, mcp_installation_summary, mcp_install_plan, mcp_invocation_audience, mcp_is_server_running_request, mcp_is_server_running_result, mcp_list_builtin_server_names_result, mcp_list_tools_request, mcp_list_tools_result, mcp_oauth_authenticate_request, mcp_oauth_authenticate_result, mcp_oauth_authentication_state_changed_request, mcp_oauth_authorization_url_callback, mcp_oauth_cancel_login_request, mcp_oauth_cancel_login_result, mcp_oauth_check_dcr_support_request, mcp_oauth_check_dcr_support_result, mcp_oauth_complete_request, mcp_oauth_dispose_store_request, mcp_oauth_fetch_protected_resource_metadata_request, mcp_oauth_fetch_protected_resource_metadata_result, mcp_oauth_flow_identity_request, mcp_oauth_flow_static_client_config, mcp_oauth_flow_status_callback, mcp_oauth_flow_store, mcp_oauth_handle_pending_request, mcp_oauth_handle_pending_result, mcp_oauth_is_microsoft_authorization_server_request, mcp_oauth_is_microsoft_authorization_server_result, mcp_oauth_login_grant_type, mcp_oauth_login_request, mcp_oauth_login_result, mcp_oauth_pending_request_response, mcp_oauth_prepare_login_request, mcp_oauth_prepare_login_result, mcp_oauth_probe_needs_auth_reason, mcp_oauth_probe_request, mcp_oauth_probe_result, mcp_oauth_respond_request, mcp_oauth_respond_result, mcp_oauth_save_static_client_secret_request, mcp_oauth_static_client_config, mcp_oauth_static_client_config_request, mcp_oauth_static_client_config_result, mcp_oauth_stored_grant_request, mcp_oauth_store_key_request, mcp_oauth_test_connection_request, mcp_oauth_test_connection_result, mcp_oauth_test_connection_transport, mcp_owned_oauth_login_status, mcp_plan_configuration_change, mcp_plan_configuration_operation, mcp_plan_enum_value_type, mcp_plan_install_planned, mcp_plan_install_request, mcp_plan_install_result, mcp_plan_install_source, mcp_plan_install_source_candidate, mcp_plan_install_source_candidate_kind, mcp_plan_install_source_card, mcp_plan_install_source_card_kind, mcp_plan_package_install_method, mcp_plan_package_transport, mcp_plan_policy_decision, mcp_plan_policy_result, mcp_plan_policy_source, mcp_plan_provenance, mcp_plan_remote_install_method, mcp_plan_remote_transport, mcp_plan_required_value, mcp_plan_required_value_enum, mcp_plan_required_value_enum_kind, mcp_plan_required_value_scalar, mcp_plan_required_value_scalar_kind, mcp_plan_resource_identity, mcp_plan_scalar_value_type, mcp_plan_scope, mcp_plan_secret_placeholder, mcp_plan_secret_reference, mcp_plan_target, mcp_plan_transport_choice, mcp_plan_transport_choice_package, mcp_plan_transport_choice_remote, mcp_plan_uninstall_request, mcp_plan_value_category, mcp_prepared_install, mcp_prepare_install_request, mcp_prompt, mcp_prompt_argument, mcp_prompt_icon, mcp_prompt_message, mcp_prompt_role, mcp_prompts_get_request, mcp_prompts_get_result, mcp_prompts_list_request, mcp_prompts_list_result, mcp_register_external_client_request, mcp_registry_cancel_request, mcp_registry_cancel_result, mcp_registry_request_id_result, mcp_registry_search_request, mcp_registry_search_result, mcp_release_session_disable_request, mcp_reload_config, mcp_reload_with_config_request, mcp_remove_git_hub_result, mcp_resolve_git_hub_config_request, mcp_resolve_git_hub_config_result, mcp_resource, mcp_resource_annotations, mcp_resource_content, mcp_resource_icon, mcp_resources_list_request, mcp_resources_list_result, mcp_resources_list_templates_request, mcp_resources_list_templates_result, mcp_resources_read_request, mcp_resources_read_result, mcp_resource_template, mcp_restart_server_request, mcp_safe_for_telemetry, mcp_safe_for_telemetry_fields, mcp_sampling_execution_action, mcp_sampling_execution_result, mcp_secret_delete_request, mcp_secret_delete_server_request, mcp_secret_save_request, mcp_secret_save_result, mcp_serializable_server_config, mcp_server, mcp_server_auth_config, mcp_server_auth_config_redirect_port, mcp_server_card_embedded, mcp_server_card_embedded_kind, mcp_server_card_media_type, mcp_server_card_reference, mcp_server_card_url, mcp_server_card_url_kind, mcp_server_config, mcp_server_config_defer_tools, mcp_server_config_http, mcp_server_config_http_oauth_grant_type, mcp_server_config_http_type, mcp_server_config_local, mcp_server_config_local_type, mcp_server_config_memory, mcp_server_config_memory_type, mcp_server_config_stdio, mcp_server_config_stdio_type, mcp_server_failure_info, mcp_server_list, mcp_server_needs_auth_info, mcp_server_ownership, mcp_servers_config, mcp_server_tool_token_breakdown, mcp_set_env_value_mode_details, mcp_set_env_value_mode_params, mcp_set_env_value_mode_result, mcp_should_exclude_git_hub_tools_request, mcp_should_exclude_git_hub_tools_result, mcp_source_file, mcp_source_plugin, mcp_source_ref, mcp_start_server_config, mcp_start_server_request, mcp_start_servers_result, mcp_stop_plugin_servers_request, mcp_stop_plugin_servers_result, mcp_stop_server_request, mcp_task_metadata, mcp_tool_result, mcp_tools, mcp_tool_token_breakdown_result, mcp_tool_token_count, mcp_tool_ui, mcp_tool_ui_visibility, mcp_uninstall_plan, mcp_unregister_external_client_request, memories_import_semantic_request, memories_import_semantic_result, memory_configuration, memory_import_counts, memory_import_item_result, memory_import_record_request, memory_import_record_result, memory_import_request, memory_import_result, memory_import_scope, memory_import_status, memory_mode, memory_store_request, metadata_context_attribution_result, metadata_context_heaviest_messages_request, metadata_context_heaviest_messages_result, metadata_context_info_request, metadata_context_info_result, metadata_get_working_directory_context_request, metadata_get_working_directory_context_result, metadata_is_processing_result, metadata_recompute_context_tokens_request, metadata_recompute_context_tokens_result, metadata_record_context_change_request, metadata_record_context_change_result, metadata_set_working_directory_request, metadata_set_working_directory_result, metadata_snapshot_current_mode, metadata_snapshot_remote_metadata, metadata_snapshot_remote_metadata_repository, metadata_snapshot_remote_metadata_task_type, metadata_update_client_metadata_request, model, model_apply_startup_overlay_request, model_artifact_details, model_billing, model_billing_promo, model_billing_token_prices, model_billing_token_prices_long_context, model_capabilities, model_capabilities_limits, model_capabilities_limits_vision, model_capabilities_override, model_capabilities_override_limits, model_capabilities_override_limits_vision, model_capabilities_override_supports, model_capabilities_supports, model_clear_startup_seed_request, model_clear_startup_seed_result, model_context_tier_option, model_default_resolution_billing, model_default_resolution_catalog_entry, model_default_resolution_custom_model, model_default_resolution_issue, model_default_resolution_policy, model_describe_client_catalog_request, model_describe_client_catalog_result, model_generate_branch_slug_request, model_generate_branch_slug_result, model_get_reasoning_summaries_request, model_get_reasoning_summaries_result, model_list, model_list_request, model_load_authorization_error, model_load_error_details, model_load_error_request, model_message, model_picker_category, model_picker_persistence_request, model_picker_price_category, model_picker_settings_context, model_policy, model_policy_state, model_provider_adapter_catalog, model_provider_adapter_descriptor, model_provider_adapter_operation_descriptor, model_provider_attribution, model_provider_automatic_discovery_mode, model_provider_automatic_discovery_policy, model_provider_availability_request, model_provider_availability_result, model_provider_configuration_disposition, model_provider_configuration_plan, model_provider_descriptor, model_provider_discover_request, model_provider_discover_result, model_provider_discovery_network_scope, model_provider_get_status_request, model_provider_instance, model_provider_instance_reference, model_provider_models_list_request, model_provider_operation_outcome, model_provider_operation_outcome_code, model_provider_prepare_configuration_request, model_provider_provenance, model_provider_provenance_source, model_provider_save_configuration_request, model_provider_status, model_provider_warning, model_refine_prompt_request, model_resolve_default_request, model_resolve_default_result, model_selection_policy, model_selection_policy_entry, model_set_allowed_models_request, model_set_allowed_models_result, model_set_reasoning_effort_request, model_set_reasoning_effort_result, models_list_request, models_list_token_price_units_request, model_startup_admission_request, model_startup_admission_result, model_switch_auto_tier_request, model_switch_auto_tier_result, model_switch_auto_tier_status, model_switch_confirmation, model_switch_fusion_tier_request, model_switch_to_request, model_switch_to_result, model_token_price_unit, model_token_price_unit_list, model_warning_text, mode_set_request, mode_set_result, move_mcp_loading_to_background_result, named_provider_config, name_generate_request, name_get_result, name_set_auto_request, name_set_auto_result, name_set_request, network_authenticate_basic_options, network_authenticate_basic_request, network_authenticate_basic_result, network_authenticate_negotiate_options, network_authenticate_negotiate_request, network_authenticate_negotiate_result, network_resolve_proxy_options, network_resolve_proxy_request, network_resolve_proxy_result, network_scope, network_set_provider_request, open_canvas_instance, options_update_additional_content_exclusion_policy, options_update_additional_content_exclusion_policy_rule, options_update_additional_content_exclusion_policy_rule_source, options_update_additional_content_exclusion_policy_scope, options_update_context_tier, options_update_env_value_mode, options_update_reasoning_summary, options_update_tool_filter_precedence, pending_external_tool_request, pending_external_tool_request_list, pending_permission_request, pending_permission_request_list, permission_decision, permission_decision_approved, permission_decision_approved_for_location, permission_decision_approved_for_session, permission_decision_approve_for_location, permission_decision_approve_for_location_approval, permission_decision_approve_for_location_approval_commands, permission_decision_approve_for_location_approval_custom_tool, permission_decision_approve_for_location_approval_extension_env_access, permission_decision_approve_for_location_approval_extension_launch, permission_decision_approve_for_location_approval_extension_management, permission_decision_approve_for_location_approval_extension_permission_access, permission_decision_approve_for_location_approval_mcp, permission_decision_approve_for_location_approval_mcp_sampling, permission_decision_approve_for_location_approval_memory, permission_decision_approve_for_location_approval_read, permission_decision_approve_for_location_approval_workflow, permission_decision_approve_for_location_approval_write, permission_decision_approve_for_session, permission_decision_approve_for_session_approval, permission_decision_approve_for_session_approval_commands, permission_decision_approve_for_session_approval_custom_tool, permission_decision_approve_for_session_approval_extension_env_access, permission_decision_approve_for_session_approval_extension_launch, permission_decision_approve_for_session_approval_extension_management, permission_decision_approve_for_session_approval_extension_permission_access, permission_decision_approve_for_session_approval_mcp, permission_decision_approve_for_session_approval_mcp_sampling, permission_decision_approve_for_session_approval_memory, permission_decision_approve_for_session_approval_read, permission_decision_approve_for_session_approval_workflow, permission_decision_approve_for_session_approval_write, permission_decision_approve_once, permission_decision_approve_permanently, permission_decision_approve_read_only_for_session, permission_decision_cancelled, permission_decision_context, permission_decision_denied_by_content_exclusion_policy, permission_decision_denied_by_permission_request_hook, permission_decision_denied_by_rules, permission_decision_denied_interactively_by_user, permission_decision_denied_no_approval_rule_and_could_not_request_from_user, permission_decision_outcome, permission_decision_reject, permission_decision_request, permission_decision_surface, permission_decision_user_not_available, permission_location_add_tool_approval_params, permission_location_apply_params, permission_location_apply_result, permission_location_resolve_params, permission_location_resolve_result, permission_location_type, permission_mode_source, permission_paths_add_params, permission_paths_allowed_check_params, permission_paths_allowed_check_result, permission_paths_config, permission_paths_list, permission_paths_update_primary_params, permission_paths_workspace_check_params, permission_paths_workspace_check_result, permission_pending_prompt_shown_notification, permission_prompt_shown_notification, permission_request_result, permission_response_capability, permission_rules_set, permissions_additional_directories_list_result, permissions_allow_all_baseline, permissions_capabilities, permissions_clear_resume_escalation_request, permissions_clear_resume_escalation_result, permissions_configure_additional_content_exclusion_policy, permissions_configure_additional_content_exclusion_policy_rule, permissions_configure_additional_content_exclusion_policy_rule_source, permissions_configure_additional_content_exclusion_policy_scope, permissions_configure_assisted_approval_context, permissions_configure_host_policy_pre_check, permissions_configure_params, permissions_configure_result, permissions_evaluate_managed_policy_params, permissions_evaluate_managed_policy_result, permissions_extension_approval, permissions_extension_approvals_grant_request, permissions_extension_approvals_grant_result, permissions_extension_approvals_list_request, permissions_extension_approvals_list_result, permissions_extension_approvals_revoke_request, permissions_extension_approvals_revoke_result, permissions_folder_trust_add_trusted_result, permissions_get_allow_all_result, permissions_get_mode_request, permissions_get_mode_result, permissions_locations_add_tool_approval_details, permissions_locations_add_tool_approval_details_commands, permissions_locations_add_tool_approval_details_custom_tool, permissions_locations_add_tool_approval_details_extension_env_access, permissions_locations_add_tool_approval_details_extension_launch, permissions_locations_add_tool_approval_details_extension_management, permissions_locations_add_tool_approval_details_extension_permission_access, permissions_locations_add_tool_approval_details_mcp, permissions_locations_add_tool_approval_details_mcp_sampling, permissions_locations_add_tool_approval_details_memory, permissions_locations_add_tool_approval_details_read, permissions_locations_add_tool_approval_details_workflow, permissions_locations_add_tool_approval_details_write, permissions_locations_add_tool_approval_result, permissions_managed_review_required_request, permissions_modify_rules_params, permissions_modify_rules_result, permissions_modify_rules_scope, permissions_notify_prompt_shown_result, permissions_paths_add_result, permissions_paths_list_request, permissions_paths_update_primary_result, permissions_pending_requests_request, permissions_reset_session_approvals_request, permissions_reset_session_approvals_result, permissions_set_approve_all_request, permissions_set_approve_all_result, permissions_set_approve_all_source, permissions_set_mode_request, permissions_set_mode_result, permissions_set_required_request, permissions_set_required_result, permissions_urls_set_unrestricted_mode_result, permission_urls_config, permission_urls_set_unrestricted_mode_params, persistence_barrier_request, persistence_write_raw_json_locked_request, persistence_write_raw_json_locked_result, ping_request, ping_result, plan_read_result, plan_read_sql_todos_result, plan_read_sql_todos_with_dependencies_result, plan_sql_todo_dependency, plan_sql_todos_row, plan_update_request, plugin, plugin_activation_status, plugin_apply_install_request, plugin_builtin_discover_request, plugin_builtin_discover_result, plugin_check_update_request, plugin_directory_metadata, plugin_inspect_inventory_request, plugin_installation_failure_reason, plugin_installation_file_review, plugin_installation_location, plugin_installation_management_outcome, plugin_installation_management_result, plugin_installation_mcp_server_review, plugin_installation_mcp_transport, plugin_installation_outcome, plugin_installation_result, plugin_installation_review, plugin_installation_source, plugin_installation_summary, plugin_install_plan, plugin_install_result, plugin_install_staging_mode, plugin_invocation_inventory_entry, plugin_invocation_inventory_result, plugin_list, plugin_list_result, plugin_marketplace_check_update_request, plugin_marketplace_live_state, plugin_marketplace_search_entry, plugin_marketplace_search_error, plugin_marketplace_search_request, plugin_marketplace_search_result, plugin_plan_install_request, plugin_policy_diagnostic, plugin_policy_resolve_invocation_request, plugin_policy_resolve_invocation_result, plugins_activate_request, plugins_activate_result, plugins_builtin_resolve_activation_request, plugins_builtin_resolve_activation_result, plugins_builtin_set_request, plugins_disable_request, plugins_enable_request, plugins_install_request, plugins_invocation_request, plugins_list_request, plugins_marketplaces_add_request, plugins_marketplaces_browse_request, plugins_marketplaces_refresh_request, plugins_marketplaces_remove_request, plugin_sources_resolve_request, plugin_sources_resolve_result, plugins_reload_request, plugins_resolve_activation_result, plugins_scan_directories_request, plugins_scan_directories_result, plugins_uninstall_request, plugins_update_request, plugin_update_all_entry, plugin_update_all_result, plugin_update_check_result, plugin_update_result, process_login_account, process_login_context, process_login_persistence, process_login_policy_context, protocol_append_mode, protocol_customize_mode, protocol_external_tool_defer, protocol_external_tool_definition, protocol_external_tool_exposure, protocol_external_tool_namespace, protocol_image_generation_options, protocol_marker_section_override, protocol_replace_mode, protocol_section_override, protocol_static_section_action, protocol_static_section_override, protocol_status_response, protocol_system_message_append_config, protocol_system_message_config, protocol_system_message_customize_config, protocol_system_message_replace_config, provider_add_request, provider_add_result, provider_config_azure, provider_config_model_provider, provider_config_transport, provider_config_type, provider_config_wire_api, provider_endpoint, provider_endpoint_transport, provider_endpoint_type, provider_endpoint_wire_api, provider_get_endpoint_request, provider_model_config, provider_session_token, provider_status, provider_sync_request, provider_sync_result, provider_token_acquire_request, provider_token_acquire_result, provider_update_model_request, provider_update_provider_request, provider_withdraw_request, provider_withdraw_result, push_attachment, push_attachment_blob, push_attachment_directory, push_attachment_file, push_attachment_file_line_range, push_attachment_git_hub_actions_job, push_attachment_git_hub_commit, push_attachment_git_hub_file, push_attachment_git_hub_file_diff, push_attachment_git_hub_file_diff_side, push_attachment_git_hub_reference, push_attachment_git_hub_reference_type, push_attachment_git_hub_release, push_attachment_git_hub_repository, push_attachment_git_hub_snippet, push_attachment_git_hub_tree_comparison, push_attachment_git_hub_tree_comparison_side, push_attachment_git_hub_url, push_attachment_selection, push_attachment_selection_details, push_attachment_selection_details_end, push_attachment_selection_details_start, push_git_hub_repo_ref, queue_append_steering_request, queue_begin_deferred_idle_drain_request, queue_begin_deferred_idle_drain_result, queue_consume_system_notifications_request, queued_command_handled, queued_command_not_handled, queued_command_result, queued_command_wait_requirement, queue_defer_session_idle_request, queue_duplicate_at_request, queue_duplicate_at_result, queue_enqueue_resume_pending_result, queue_finish_deferred_idle_drain_request, queue_finish_deferred_idle_drain_result, queue_has_pending_result, queue_insert_at_request, queue_insert_at_result, queue_insert_message, queue_move_item_request, queue_move_item_result, queue_pending_items, queue_pending_items_kind, queue_pending_items_result, queue_remove_at_request, queue_remove_at_result, queue_remove_most_recent_result, queue_send_now_request, queue_send_now_result, queue_set_drain_paused_request, queue_snapshot_result, queue_update_text_request, queue_update_text_result, queue_withdraw_message_request, queue_withdraw_message_result, quota_take_warnings_result, quota_warning_projection, register_event_interest_params, register_event_interest_result, release_event_interest_params, remote_attach_mission_control_request, remote_attach_mission_control_result, remote_check_send_admission_request, remote_control_config, remote_control_config_existing_mc_session, remote_control_status, remote_control_status_active, remote_control_status_connecting, remote_control_status_error, remote_control_status_off, remote_control_status_result, remote_control_stop_result, remote_control_transfer_result, remote_enable_request, remote_enable_result, remote_get_frontend_url_request, remote_get_frontend_url_result, remote_host_authenticate_resources_request, remote_host_authenticate_resources_result, remote_host_command, remote_host_command_request, remote_host_command_result, remote_host_create_request, remote_host_create_result, remote_host_create_session_request, remote_host_create_session_result, remote_host_empty_result, remote_host_pending_message_kind, remote_host_request, remote_host_resource_authentication, remote_host_session_changed, remote_host_session_request, remote_host_state_changed, remote_host_state_result, remote_host_transport, remote_notify_steerable_changed_request, remote_notify_steerable_changed_result, remote_session_connection_result, remote_session_host_status, remote_session_metadata_repository, remote_session_metadata_task_type, remote_session_metadata_value, remote_session_mode, remote_session_page_entry, remote_session_page_failure, remote_session_repository, remote_wait_for_start_request, remote_wait_for_start_result, repo_settings_edit_request, repo_settings_edit_scope, repo_settings_read_raw_request, repo_settings_read_raw_result, repo_settings_write_all_request, repo_settings_write_key_request, repository_disabled_key, repository_disabled_names_request, repository_disabled_names_result, research_list_reports_result, research_stored_report, response_format, runtime_command_catalog_request, runtime_host_configuration, runtime_host_exp_audience, runtime_open_browser_request, sandbox_apply_defaults_request, sandbox_check_enforcement_command_result, sandbox_check_platform_support_result, sandbox_check_windows_host_loopback_support_result, sandbox_config, sandbox_config_auth, sandbox_configs_equal_params, sandbox_configs_equal_result, sandbox_config_source, sandbox_config_user_policy, sandbox_config_user_policy_filesystem, sandbox_config_user_policy_network, sandbox_config_user_policy_network_proxy, sandbox_config_user_policy_seatbelt, sandbox_consume_onboarding_result, sandbox_credentials_config, sandbox_credential_suggestion, sandbox_credential_suggestions_result, sandbox_disable_for_session_request, sandbox_disable_for_session_result, sandbox_docs_url_result, sandbox_effective_for_optional_params, sandbox_effective_for_optional_result, sandbox_enforcement_command_allowed_params, sandbox_enforcement_status, sandbox_filter_picker_candidates_params, sandbox_filter_picker_candidates_result, sandbox_get_remote_mcp_egress_request, sandbox_get_remote_mcp_egress_result, sandbox_get_temporary_directory_result, sandbox_get_unsupported_message_result, sandbox_get_unsupported_setting_disabled_notice_result, sandbox_grant_path_for_request_request, sandbox_grant_path_for_request_result, sandbox_host_capability, sandbox_host_capability_name, sandbox_host_support, sandbox_input_kind, sandbox_invoke_owned_request, sandbox_invoke_owned_result, sandbox_learning_mode_start_params, sandbox_learning_mode_start_result, sandbox_masked_env_var, sandbox_normalize_input_params, sandbox_normalize_input_result, sandbox_owned_operation, sandbox_path_grant_warning_params, sandbox_path_grant_warning_result, sandbox_picker_candidate, sandbox_policy_presentation_params, sandbox_policy_presentation_result, sandbox_prepare_picker_policy_params, sandbox_prepare_picker_policy_result, sandbox_proxy_ca_check_installation_support_result, sandbox_proxy_ca_check_relevance_result, sandbox_proxy_ca_create_result, sandbox_proxy_ca_get_declined_result, sandbox_proxy_ca_profile_request, sandbox_proxy_ca_request, sandbox_proxy_ca_rotate_if_untrusted_result, sandbox_proxy_ca_state, sandbox_proxy_ca_status, sandbox_proxy_ca_trust_certificate_request, sandbox_proxy_secret_get_result, sandbox_proxy_secret_location, sandbox_proxy_secret_save_request, sandbox_proxy_secret_save_result, sandbox_reset_session_choices_request, sandbox_resolve_floored_config_params, sandbox_resolve_floored_config_result, sandbox_session_change, sandbox_session_state, sandbox_settings_apply_defaults_result, sandbox_settings_get_path_result, sandbox_settings_load_request, sandbox_settings_load_result, sandbox_settings_persist_path_grant_request, sandbox_settings_update_request, sandbox_transport_owner, sandbox_unsupported_startup_notice_params, sandbox_unsupported_startup_notice_result, saved_provider_configuration_add_model_request, saved_provider_configuration_add_model_result, saved_provider_configuration_provider, saved_provider_configuration_provider_input, saved_provider_configuration_read_result, saved_provider_configuration_remove_model_request, saved_provider_configuration_remove_model_result, saved_provider_configuration_type, saved_provider_configuration_update_model_request, saved_provider_configuration_update_model_result, saved_provider_configuration_update_provider_request, saved_provider_configuration_update_provider_result, saved_provider_credential_status, schedule_add_at_request, schedule_add_cron_request, schedule_add_request, schedule_add_result, schedule_add_self_paced_request, schedule_entry, schedule_has_self_paced_result, schedule_list, schedule_rearm_self_paced_request, schedule_stop_request, schedule_stop_result, secret_filter_format, secrets_add_filter_values_request, secrets_add_filter_values_result, secrets_filter_request, secrets_filter_result, secrets_remove_filter_values_request, secrets_remove_filter_values_result, semantic_import_diagnostic, semantic_memory_conflict_policy, semantic_memory_import_counts, semantic_memory_import_item_result, semantic_memory_import_item_status, semantic_session_import_counts, send_agent_mode, send_and_wait_result, send_attachments_to_message_params, send_message_item, send_messages_request, send_messages_result, send_mode, send_request, send_result, send_system_notification_request, server_agent_list, server_instruction_source_list, server_skill, server_skill_list, session_accounts_logout_result, session_activity, session_agent_list_request, session_auth_login_request, session_auth_logout_user_request, session_auth_state, session_auth_state_request, session_auth_status, session_auth_switch_request, session_bulk_delete_result, session_cancel_all_background_agents_result, session_capability, session_commands_list_request, session_completion_item, session_connected_ide_info, session_context, session_context_host_type, session_dynamic_context_config, session_dynamic_context_get_config_response, session_dynamic_context_set_config_request, session_enrich_metadata_result, session_event_log_publish_request, session_event_log_publish_result, session_event_publish_request, session_event_publish_result, session_extensions_configure_host_request, session_extensions_get_host_state_result, session_extensions_inspect_service_result, session_extensions_set_management_tools_enabled_request, session_extensions_set_management_tools_enabled_result, session_feature_flag_configuration, session_feature_flags_configure_request, session_feature_flags_configure_result, session_feature_flags_mode, session_feature_flags_read_request, session_feature_flags_read_result, session_feature_flags_update_request, session_feature_flags_update_result, session_fs_append_file_request, session_fs_error, session_fs_error_code, session_fs_exists_request, session_fs_exists_result, session_fs_mkdir_request, session_fs_readdir_request, session_fs_readdir_result, session_fs_readdir_with_types_entry, session_fs_readdir_with_types_entry_type, session_fs_readdir_with_types_request, session_fs_readdir_with_types_result, session_fs_read_file_bytes_request, session_fs_read_file_bytes_result, session_fs_read_file_range_request, session_fs_read_file_range_result, session_fs_read_file_request, session_fs_read_file_result, session_fs_rename_request, session_fs_rm_request, session_fs_set_provider_capabilities, session_fs_set_provider_conventions, session_fs_set_provider_request, session_fs_set_provider_result, session_fs_sqlite_exists_request, session_fs_sqlite_exists_result, session_fs_sqlite_query_request, session_fs_sqlite_query_result, session_fs_sqlite_query_type, session_fs_sqlite_transaction_error, session_fs_sqlite_transaction_error_class, session_fs_sqlite_transaction_request, session_fs_sqlite_transaction_result, session_fs_sqlite_transaction_statement, session_fs_stat_request, session_fs_stat_result, session_fs_write_file_bytes_request, session_fs_write_file_request, session_git_hub_auth_get_all_auth_available_result, session_git_hub_auth_logout_result, session_git_hub_auth_logout_user_result, session_git_hub_auth_resolve_current_state_request, session_handoff_confirmation_request, session_handoff_confirmation_response, session_handoff_progress_notification, session_history_compact_request, session_history_import_conversation_request, session_host_update_controls_request, session_host_update_controls_result, session_import_counts, session_import_request, session_import_result, session_installed_plugin, session_installed_plugin_source, session_installed_plugin_source_git_hub, session_installed_plugin_source_local, session_installed_plugin_source_url, session_lifecycle_mode, session_limit_prediction_baseline_data, session_limit_prediction_client_type, session_limit_prediction_details, session_limit_prediction_predict_request, session_limit_prediction_request, session_limit_prediction_result, session_limit_prediction_source, session_limit_prediction_tier, session_limit_prediction_tier_option, session_limit_prediction_unavailable_reason, session_list, session_list_entry, session_list_filter, session_load_deferred_repo_hooks_result, session_log_level, session_lsp_diagnose_request, session_lsp_diagnose_result, session_lsp_list_result, session_lsp_set_request, session_lsp_start_result, session_managed_permissions, session_managed_settings, session_management_close_request, session_management_close_result, session_management_configure_request, session_management_create_host_request, session_management_create_request, session_management_create_result, session_management_list_request, session_management_list_result, session_management_message_request, session_management_message_result, session_management_policy, session_management_scope, session_management_tool_overrides, session_mcp_apps_call_tool_result, session_mcp_call_tool_request, session_mcp_external_client_exchange_request, session_mcp_external_client_exchange_result, session_mcp_ide_state_result, session_mcp_inspect_configuration_request, session_mcp_oauth_authenticate_request, session_mcp_oauth_authenticate_result, session_mcp_oauth_cancel_flow_request, session_mcp_oauth_cancel_login_request, session_mcp_oauth_cancel_login_result, session_mcp_oauth_dispose_store_request, session_mcp_oauth_has_valid_tokens_request, session_mcp_oauth_has_valid_tokens_result, session_mcp_oauth_prepare_flow_request, session_mcp_oauth_prepare_login_request, session_mcp_oauth_prepare_login_result, session_mcp_oauth_save_static_client_secret_request, session_mcp_oauth_store_key_request, session_mcp_oauth_store_key_result, session_mcp_oauth_test_connection_request, session_mcp_oauth_test_connection_result, session_mcp_oauth_try_refresh_tokens_request, session_mcp_oauth_try_refresh_tokens_result, session_mcp_set_connected_ide_info_params, session_mcp_source_ide_client_request, session_mcp_source_ide_client_result, session_mcp_stop_plugin_servers_request, session_mcp_stop_plugin_servers_result, session_memory_import_record_request, session_memory_import_record_result, session_metadata_get_working_directory_context_request, session_metadata_get_working_directory_context_result, session_metadata_snapshot, session_mode, session_model_clear_startup_seed_request, session_model_clear_startup_seed_result, session_model_describe_client_catalog_request, session_model_describe_client_catalog_result, session_model_describe_load_error_request, session_model_describe_load_error_result, session_model_generate_branch_slug_request, session_model_generate_branch_slug_result, session_model_get_selection_policy_result, session_model_list, session_model_list_request, session_model_price_category, session_model_refine_prompt_request, session_model_refine_prompt_result, session_model_resolve_default_request, session_model_resolve_default_result, session_name_generate_request, session_name_generate_result, session_name_match, session_open_agent_options, session_open_event_options, session_open_execution_options, session_open_experiment_options, session_open_filesystem_options, session_open_git_hub_options, session_open_git_options, session_open_hook_options, session_open_inference_options, session_open_instruction_options, session_open_interaction_options, session_open_mcp_options, session_open_options, session_open_options_additional_content_exclusion_policy, session_open_options_additional_content_exclusion_policy_rule, session_open_options_additional_content_exclusion_policy_rule_source, session_open_options_additional_content_exclusion_policy_scope, session_open_options_env_value_mode, session_open_options_reasoning_summary, session_open_params, session_open_permission_options, session_open_plugin_options, session_open_policy_options, session_open_result, session_open_skill_options, session_open_state_options, session_open_tool_options, session_permissions_get_allow_all_result, session_permissions_get_required_result, session_permissions_managed_review_required_request, session_permissions_managed_review_required_result, session_permissions_notify_pending_prompt_shown_request, session_persistence_barrier_phase, session_persistence_barrier_request, session_persistence_barrier_result, session_persistence_flush_request, session_plugin_defaults, session_plugin_inspect_extension_contributions_request, session_plugin_inspect_extension_contributions_result, session_plugin_inventory_entry, session_plugin_inventory_result, session_plugins_disable_request, session_plugins_enable_request, session_plugins_install_request, session_plugins_marketplaces_refresh_request, session_plugins_reload_request, session_plugins_resolve_activation_result, session_plugins_retry_managed_request, session_plugins_retry_managed_result, session_provider_get_endpoint_request, session_providers_models_diagnose_request, session_providers_models_diagnose_result, session_provider_update_model_request, session_provider_update_provider_request, session_prune_result, session_quota_delegate_warning, session_quota_get_result, session_quota_plan_tier, session_quota_projection, session_quota_refresh_result, session_quota_snapshot, session_quota_take_warnings_result, session_release_view_request, session_release_view_result, session_remote_publish_state_request, session_remote_read_projection_request, session_remote_read_projection_result, session_remote_reattach_request, session_remote_reattach_result, session_remote_send_with_admission_request, session_repository_disabled_names_request, session_retain_view_result, session_sandbox_get_remote_mcp_egress_request, session_sandbox_get_remote_mcp_egress_result, session_sandbox_get_state_result, session_sandbox_invoke_owned_request, session_sandbox_invoke_owned_result, session_sandbox_reset_session_choices_request, session_sandbox_reset_session_choices_result, sessions_bulk_delete_request, sessions_check_in_use_request, sessions_check_in_use_result, sessions_client_metadata_entry, sessions_close_request, sessions_close_result, sessions_create_workspace_request, sessions_create_workspace_result, sessions_delete_request, session_send_admission_request, sessions_enrich_metadata_request, session_set_credentials_params, session_set_credentials_result, session_settings_built_in_tool_availability_snapshot, session_settings_evaluate_predicate_request, session_settings_evaluate_predicate_result, session_settings_job_snapshot, session_settings_model_snapshot, session_settings_online_evaluation_snapshot, session_settings_patch, session_settings_predicate_name, session_settings_repo_snapshot, session_settings_snapshot, session_settings_validation_snapshot, sessions_find_by_name_request, sessions_find_by_name_result, sessions_find_by_prefix_request, sessions_find_by_prefix_result, sessions_find_by_task_id_request, sessions_find_by_task_id_result, sessions_fork_request, sessions_fork_result, sessions_get_board_entry_count_request, sessions_get_board_entry_count_result, sessions_get_client_metadata_request, sessions_get_client_metadata_result, sessions_get_event_file_path_request, sessions_get_event_file_path_result, sessions_get_last_for_context_request, sessions_get_last_for_context_result, sessions_get_metadata_request, sessions_get_metadata_result, sessions_get_persisted_remote_steerable_request, sessions_get_persisted_remote_steerable_result, sessions_has_events_request, sessions_has_events_result, sessions_import_semantic_request, sessions_import_semantic_result, session_sizes, session_skill_inventory_entry, session_skill_resource_install_request, session_skill_resource_remove_request, session_skills_get_definitions_result, session_skills_inspect_inventory_result, session_skills_source_get_diagnostics_request, sessions_list_active_result, sessions_list_non_empty_session_ids_request, sessions_list_non_empty_session_ids_result, sessions_list_remote_page_request, sessions_list_remote_page_result, sessions_list_request, sessions_load_deferred_repo_hooks_request, sessions_load_workspace_request, sessions_load_workspace_result, sessions_open_attach, sessions_open_cloud, sessions_open_create, sessions_open_handoff, sessions_open_handoff_task_type, sessions_open_progress, sessions_open_progress_status, sessions_open_progress_step, sessions_open_remote, sessions_open_resume, sessions_open_resume_last, sessions_open_status, session_source, sessions_prune_old_request, sessions_read_persisted_events_request, sessions_release_lock_request, sessions_release_lock_result, sessions_reload_plugin_hooks_request, sessions_reload_plugin_hooks_result, sessions_save_request, sessions_save_result, sessions_set_additional_plugins_request, sessions_set_additional_plugins_result, sessions_set_remote_control_steering_request, sessions_start_remote_control_request, sessions_stop_remote_control_request, sessions_transfer_remote_control_request, sessions_update_workspace_fields_request, sessions_update_workspace_fields_result, sessions_validate_name_request, sessions_validate_name_result, session_telemetry_engagement, session_ui_register_direct_auto_mode_switch_handler_request, session_update_agent_options, session_update_event_options, session_update_execution_options, session_update_experiment_options, session_update_git_hub_options, session_update_git_options, session_update_hook_options, session_update_inference_options, session_update_instruction_options, session_update_interaction_options, session_update_mcp_options, session_update_options_params, session_update_options_result, session_update_permission_options, session_update_plugin_options, session_update_policy_options, session_update_skill_options, session_update_state_options, session_update_tool_options, session_usage_set_code_changes_request, session_view_release_request, session_view_release_result, session_view_retain_result, session_visibility_status, session_workflow_pause_at_checkpoint_result, session_working_directory_context, session_working_directory_context_host_type, session_working_directory_context_with_client, settable_auth_info, settable_token_auth_info, settings_edit_operation, settings_edit_result, settings_edit_status, settings_redact_value_for_display_request, settings_redact_value_for_display_result, settings_remove_raw_key_request, settings_remove_raw_key_result, shell_build_interactive_environment_request, shell_build_interactive_environment_result, shell_cancel_user_requested_request, shell_credentials, shell_exec_request, shell_exec_result, shell_execute_user_requested_request, shell_init_profile, shell_init_script, shell_init_script_shell, shell_kill_request, shell_kill_result, shell_kill_signal, shell_options, shutdown_request, skill, skill_apply_install_request, skill_apply_uninstall_request, skill_discovery_path, skill_discovery_path_list, skill_discovery_scope, skill_installation_failure_reason, skill_installation_file_review, skill_installation_location, skill_installation_management_outcome, skill_installation_management_result, skill_installation_operation_request, skill_installation_operation_status, skill_installation_outcome, skill_installation_ownership_state, skill_installation_result, skill_installation_review, skill_installation_scope, skill_installation_session_state, skill_installation_source, skill_installations_request, skill_installation_summary, skill_install_plan, skill_install_source_kind, skill_install_source_scope, skill_list, skill_plan_install_request, skill_plan_uninstall_request, skill_provider_descriptor, skill_provider_list_request, skill_provider_list_result, skill_provider_read_request, skill_provider_read_result, skill_remove_source_entry, skill_remove_source_kind, skill_resource_context, skill_resource_discover_request, skill_resource_discover_result, skill_resource_install_kind, skill_resource_install_request, skill_resource_install_result, skill_resource_install_scope, skill_resource_remove_kind, skill_resource_remove_request, skill_resource_remove_result, skill_resource_set_enabled_request, skills_cache_generation, skill_scan_inputs, skill_scan_source, skills_config_set_disabled_skills_request, skills_config_set_skill_disabled_request, skills_disable_request, skills_discover_request, skills_enable_request, skill_set_enabled_request, skills_get_attached_diagnostics_request, skills_get_discovery_paths_request, skills_get_invoked_result, skills_install_source_request, skills_install_source_result, skills_invoked_skill, skills_load_diagnostics, skills_load_request, skills_load_result, skills_remove_source_inventory, skills_remove_source_outcome, skills_remove_source_request, skills_remove_source_result, skill_uninstall_plan, slash_command_add_timeline_entry_result, slash_command_agent_prompt_result, slash_command_completed_result, slash_command_info, slash_command_input, slash_command_input_choice, slash_command_input_completion, slash_command_invocation_result, slash_command_kind, slash_command_model_picker_dialog, slash_command_select_subcommand_option, slash_command_select_subcommand_result, slash_command_set_model_result, slash_command_set_plan_model_result, slash_command_show_dialog_result, slash_command_text_result, slash_command_timeline_entry, spawn_agent_name_validation_reason, spawn_cwd_validation_reason, spawn_validatable_agent, staff_log_level_migration_status, staff_update_channel_migration_status, standalone_extension_admission, subagent_settings_config, subagent_settings_entry, subagent_settings_entry_context_tier, system_message_block, task_agent_info, task_agent_progress, task_analytics_classify_trajectory_request, task_analytics_classify_trajectory_result, task_analytics_judge, task_analytics_trajectory_classification, task_analytics_trajectory_validation, task_client_active_status, task_client_execution_mode, task_client_info, task_client_owner, task_client_owner_kind, task_client_owner_presence, task_client_progress, task_client_status, task_client_type, task_client_update, task_complete_data, task_completion_decision, task_execution_mode, task_info, task_kind, task_list, task_progress_line, tasks_cancel_request, tasks_cancel_result, tasks_get_current_promotable_result, tasks_get_progress_request, tasks_get_progress_result, task_shell_info, task_shell_info_attachment_mode, task_shell_output_exit, task_shell_progress, tasks_promote_current_to_background_result, tasks_promote_to_background_request, tasks_promote_to_background_result, tasks_read_output_request, tasks_read_output_result, tasks_refresh_result, tasks_register_request, tasks_register_result, tasks_remove_request, tasks_remove_result, tasks_send_message_request, tasks_send_message_result, tasks_start_agent_request, tasks_start_agent_result, task_status, tasks_update_request, tasks_update_result, tasks_wait_for_pending_result, team_plugin_marketplace, team_plugin_marketplace_source, telemetry_set_feature_overrides_request, token_auth_info, token_price_unit, token_provider_auth_info, tool, tool_list, tool_result, tool_result_expanded, tool_result_new_message, tool_result_type, tools_execute_request, tools_get_builtin_agent_flag_overrides_result, tools_get_builtin_descriptors_request, tools_get_builtin_descriptors_result, tools_get_current_metadata_result, tools_get_subagent_settings_result, tools_initialize_and_validate_result, tools_list_pending_requests_request, tools_list_request, tools_report_progress_request, tools_set_request, tools_set_result, tools_shell_descriptor_config, tools_task_complete_event_data_request, tools_update_subagent_settings_result, ui_auto_mode_switch_response, ui_background_agent_task, ui_elicitation_array_any_of_field, ui_elicitation_array_any_of_field_items, ui_elicitation_array_any_of_field_items_any_of, ui_elicitation_array_enum_field, ui_elicitation_array_enum_field_items, ui_elicitation_field_value, ui_elicitation_prompt, ui_elicitation_request, ui_elicitation_response, ui_elicitation_response_action, ui_elicitation_response_content, ui_elicitation_result, ui_elicitation_schema, ui_elicitation_schema_property, ui_elicitation_schema_property_boolean, ui_elicitation_schema_property_number, ui_elicitation_schema_property_number_type, ui_elicitation_schema_property_string, ui_elicitation_schema_property_string_format, ui_elicitation_snapshot_schema, ui_elicitation_string_enum_field, ui_elicitation_string_one_of_field, ui_elicitation_string_one_of_field_one_of, ui_ephemeral_query_request, ui_ephemeral_query_result, ui_exit_plan_mode_action, ui_exit_plan_mode_response, ui_form_elicitation_prompt, ui_handle_pending_auto_mode_switch_request, ui_handle_pending_elicitation_request, ui_handle_pending_exit_plan_mode_request, ui_handle_pending_result, ui_handle_pending_sampling_request, ui_handle_pending_sampling_response, ui_handle_pending_session_limits_exhausted_request, ui_handle_pending_user_input_request, ui_pending_elicitation, ui_pending_plan_approval, ui_pending_user_input, ui_plan_approval_prompt, ui_plugin_activation_context, ui_plugin_activation_decision, ui_plugin_activation_policy, ui_plugin_activation_snapshot, ui_plugin_activation_warning, ui_plugin_trust_context, ui_register_direct_auto_mode_switch_handler_request, ui_register_direct_auto_mode_switch_handler_result, ui_service_log_entry, ui_service_task, ui_session_limits_exhausted_response, ui_session_limits_exhausted_response_action, ui_snapshot, ui_thread_run_request, ui_unregister_direct_auto_mode_switch_handler_request, ui_unregister_direct_auto_mode_switch_handler_result, ui_url_elicitation_prompt, ui_user_input_prompt, ui_user_input_response, unsupported_enqueue_command_result, update_subagent_settings_request, usage_get_metrics_result, usage_set_code_changes_request, user_auth_info, user_requested_shell_command_result, user_setting_metadata, user_settings_apply_top_key_request, user_settings_apply_top_key_result, user_settings_build_runtime_request, user_settings_build_runtime_result, user_settings_document_request, user_settings_edit_request, user_settings_for_context_request, user_settings_for_working_directory_request, user_settings_get_or_create_ahp_environment_compute_id_result, user_settings_get_paths_request, user_settings_get_paths_result, user_settings_get_result, user_settings_governance_keys_result, user_settings_host_context, user_settings_load_and_merge_repo_request, user_settings_load_and_merge_repo_result, user_settings_load_for_config_dir_request, user_settings_load_for_config_dir_result, user_settings_load_for_edit_result, user_settings_load_for_working_directory_result, user_settings_load_repo_request, user_settings_load_repo_result, user_settings_load_with_warning_request, user_settings_load_with_warning_result, user_settings_merge_managed_and_user_params, user_settings_merge_managed_and_user_result, user_settings_merge_repo_value_params, user_settings_merge_repo_value_result, user_settings_migrate_obsolete_on_disk_request, user_settings_migrate_obsolete_on_disk_result, user_settings_migrate_obsolete_on_disk_status, user_settings_migrate_staff_log_level_once_request, user_settings_migrate_staff_log_level_once_result, user_settings_migrate_staff_update_channel_once_result, user_settings_normalize_request, user_settings_normalize_result, user_settings_path_result, user_settings_problem, user_settings_problem_location, user_settings_problem_source, user_settings_problems_request, user_settings_problems_result, user_settings_reset_staff_model_selection_once_request, user_settings_reset_staff_model_selection_once_result, user_settings_set_hook_disabled_request, user_settings_set_hook_disabled_result, user_settings_set_request, user_settings_unknown_keys_warning_request, user_settings_unknown_keys_warning_result, user_settings_update_request, user_settings_update_result, user_settings_validate_request, user_settings_validate_result, user_settings_validation_issue, user_settings_write_all_request, user_settings_write_key_request, user_settings_write_keys_request, user_settings_write_keys_result, user_tool_session_approval_extension_permission_access, utility_prompt_result, utility_prompt_result_kind, visibility_get_result, visibility_set_request, visibility_set_result, workflow_abort_request, workflow_ack_result, workflow_agent_context_observation, workflow_agent_model_observation, workflow_agent_options, workflow_agent_reasoning_effort_observation, workflow_agent_request, workflow_agent_result, workflow_agent_summary, workflow_cancel_request, workflow_current_phase, workflow_declared_limits, workflow_durable_operation, workflow_execute_request, workflow_execute_result, workflow_get_run_progress_request, workflow_get_run_request, workflow_journal_get_request, workflow_journal_get_result, workflow_journal_put_request, workflow_list_runs_request, workflow_list_runs_result, workflow_log_line, workflow_log_line_kind, workflow_log_request, workflow_pause_checkpoint_action, workflow_pause_checkpoint_request, workflow_pause_checkpoint_result, workflow_pause_info, workflow_pause_request, workflow_phase_observation, workflow_phase_status, workflow_progress_line, workflow_progress_page, workflow_resume_request, workflow_resume_result, workflow_run_consumed, workflow_run_detail, workflow_run_failure, workflow_run_failure_kind, workflow_run_limits, workflow_run_options, workflow_run_request, workflow_run_result, workflow_run_status, workflow_run_summary, workflow_run_terminal, workflow_tool_resume_request, workflow_tool_run_options, workflow_tool_run_request, workspace_diff_contents, workspace_diff_file_change, workspace_diff_file_change_type, workspace_diff_mode, workspace_diff_result, workspaces_add_summary_request, workspaces_add_summary_result, workspaces_autopilot_objective_exists_result, workspaces_checkpoints, workspaces_create_directory_request, workspaces_create_file_request, workspaces_delete_autopilot_objective_result, workspaces_diff_request, workspaces_ensure_request, workspaces_get_workspace_result, workspaces_list_checkpoints_result, workspaces_list_files_result, workspaces_read_autopilot_objective_result, workspaces_read_checkpoint_request, workspaces_read_checkpoint_result, workspaces_read_file_request, workspaces_read_file_result, workspaces_remove_path_request, workspaces_rename_path_request, workspaces_save_large_paste_request, workspaces_save_large_paste_result, workspaces_stat_file_request, workspaces_stat_file_result, workspaces_truncate_summaries_request, workspace_summary_host_type, workspaces_update_metadata_request, workspaces_workspace_details_host_type, workspaces_write_autopilot_objective_request, workspaces_write_autopilot_objective_result, azure_ml_status_result, connector_session_account_result, host_authenticate_result, managed_settings_current_snapshot_result, session_auth_info_result, session_auth_state_result, session_context_attribution, session_context_info, subagent_settings, task_progress, workspace_summary)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -94113,10 +95674,13 @@ class RPC:
         result["ExtensionLaunchProviderResolveResult"] = to_class(ExtensionLaunchProviderResolveResult, self.extension_launch_provider_resolve_result)
         result["ExtensionList"] = to_class(ExtensionList, self.extension_list)
         result["ExtensionManagedPolicy"] = to_class(ExtensionManagedPolicy, self.extension_managed_policy)
+        result["ExtensionsConfigureRequest"] = to_class(_ExtensionsConfigureRequest, self.extensions_configure_request)
         result["ExtensionsDisableRequest"] = to_class(ExtensionsDisableRequest, self.extensions_disable_request)
         result["ExtensionsEnableRequest"] = to_class(ExtensionsEnableRequest, self.extensions_enable_request)
+        result["ExtensionsHostState"] = to_class(_ExtensionsHostState, self.extensions_host_state)
         result["ExtensionSource"] = to_enum(ExtensionSource, self.extension_source)
         result["ExtensionSources"] = to_class(ExtensionSources, self.extension_sources)
+        result["ExtensionsSetManagementToolsRequest"] = to_class(_ExtensionsSetManagementToolsRequest, self.extensions_set_management_tools_request)
         result["ExtensionStatus"] = to_enum(ExtensionStatus, self.extension_status)
         result["ExternalToolResult"] = from_union([lambda x: to_class(ExternalToolTextResultForLlm, x), from_str], self.external_tool_result)
         result["ExternalToolTextResultForLlm"] = to_class(ExternalToolTextResultForLlm, self.external_tool_text_result_for_llm)
@@ -94360,6 +95924,7 @@ class RPC:
         result["HostAgentRegistryPrepareSpawnResult"] = (self.host_agent_registry_prepare_spawn_result).to_dict()
         result["HostAgentRegistrySpawnPrepared"] = to_class(HostAgentRegistrySpawnPrepared, self.host_agent_registry_spawn_prepared)
         result["HostAgentRegistrySpawnRequest"] = to_class(HostAgentRegistrySpawnRequest, self.host_agent_registry_spawn_request)
+        result["HostApplicationCallbacksRegisterRequest"] = to_class(_HostApplicationCallbacksRegisterRequest, self.host_application_callbacks_register_request)
         result["HostAuthenticateRequest"] = to_class(HostAuthenticateRequest, self.host_authenticate_request)
         result["HostAuthentication"] = to_class(HostAuthentication, self.host_authentication)
         result["HostAuthenticationCancelledNotification"] = to_class(HostAuthenticationCancelledNotification, self.host_authentication_cancelled_notification)
@@ -94383,27 +95948,51 @@ class RPC:
         result["HostForegroundSessionRequest"] = to_class(HostForegroundSessionRequest, self.host_foreground_session_request)
         result["HostForegroundSessionResult"] = to_class(HostForegroundSessionResult, self.host_foreground_session_result)
         result["HostGitHubEnvironmentOptions"] = to_class(HostGitHubEnvironmentOptions, self.host_git_hub_environment_options)
+        result["HostJsonRpcBootstrapOptions"] = to_class(_HostJSONRpcBootstrapOptions, self.host_json_rpc_bootstrap_options)
         result["HostListSessionsRequest"] = to_class(HostListSessionsRequest, self.host_list_sessions_request)
         result["HostListSessionsResult"] = to_class(HostListSessionsResult, self.host_list_sessions_result)
         result["HostLocalServerConfiguration"] = to_class(HostLocalServerConfiguration, self.host_local_server_configuration)
         result["HostLocalServerOptions"] = to_class(HostLocalServerOptions, self.host_local_server_options)
+        result["HostManagedSessionOptions"] = to_class(_HostManagedSessionOptions, self.host_managed_session_options)
+        result["HostMcpOauthAuthorizationUrlRequest"] = to_class(_HostMCPOauthAuthorizationURLRequest, self.host_mcp_oauth_authorization_url_request)
+        result["HostMcpOauthFlowStatusRequest"] = to_class(_HostMCPOauthFlowStatusRequest, self.host_mcp_oauth_flow_status_request)
+        result["HostMcpOauthStoreRequest"] = to_class(_HostMCPOauthStoreRequest, self.host_mcp_oauth_store_request)
+        result["HostMcpOauthStoreResult"] = to_class(_HostMCPOauthStoreResult, self.host_mcp_oauth_store_result)
+        result["HostMemorySnapshotRequest"] = to_class(_HostMemorySnapshotRequest, self.host_memory_snapshot_request)
+        result["HostMemorySnapshotResult"] = to_class(_HostMemorySnapshotResult, self.host_memory_snapshot_result)
         result["HostPolicyPreCheckDecision"] = to_enum(HostPolicyPreCheckDecision, self.host_policy_pre_check_decision)
         result["HostPolicyPreCheckRequest"] = to_class(HostPolicyPreCheckRequest, self.host_policy_pre_check_request)
         result["HostPolicyPreCheckResult"] = to_class(HostPolicyPreCheckResult, self.host_policy_pre_check_result)
+        result["HostPrepareMcpGitHubAuthRequest"] = to_class(_HostPrepareMCPGitHubAuthRequest, self.host_prepare_mcp_git_hub_auth_request)
+        result["HostPrepareMcpGitHubAuthResult"] = to_class(_HostPrepareMCPGitHubAuthResult, self.host_prepare_mcp_git_hub_auth_result)
         result["HostPublishSessionRequest"] = to_class(HostPublishSessionRequest, self.host_publish_session_request)
         result["HostPublishSessionResult"] = to_class(HostPublishSessionResult, self.host_publish_session_result)
         result["HostReadyRequest"] = to_class(HostReadyRequest, self.host_ready_request)
         result["HostRegisterSessionRequest"] = to_class(HostRegisterSessionRequest, self.host_register_session_request)
+        result["HostReleaseSessionRetentionRequest"] = to_class(_HostReleaseSessionRetentionRequest, self.host_release_session_retention_request)
+        result["HostReleaseSessionRetentionResult"] = to_class(_HostReleaseSessionRetentionResult, self.host_release_session_retention_result)
+        result["HostRetainSessionRequest"] = to_class(_HostRetainSessionRequest, self.host_retain_session_request)
+        result["HostRetainSessionResult"] = to_class(_HostRetainSessionResult, self.host_retain_session_result)
         result["HostSessionAuthentication"] = to_class(HostSessionAuthentication, self.host_session_authentication)
+        result["HostSessionCleanupError"] = to_class(_HostSessionCleanupError, self.host_session_cleanup_error)
+        result["HostSessionCleanupFailure"] = to_class(_HostSessionCleanupFailure, self.host_session_cleanup_failure)
+        result["HostSessionCleanupRenderingFailure"] = to_class(_HostSessionCleanupRenderingFailure, self.host_session_cleanup_rendering_failure)
+        result["HostSessionCleanupRenderingFailureKind"] = to_enum(_HostSessionCleanupRenderingFailureKind, self.host_session_cleanup_rendering_failure_kind)
+        result["HostSessionCleanupRequest"] = to_class(_HostSessionCleanupRequest, self.host_session_cleanup_request)
+        result["HostSessionCleanupResult"] = to_class(_HostSessionCleanupResult, self.host_session_cleanup_result)
+        result["HostSessionClosedRequest"] = to_class(_HostSessionClosedRequest, self.host_session_closed_request)
         result["HostSessionCreateCallback"] = to_class(HostSessionCreateCallback, self.host_session_create_callback)
         result["HostSessionCreateRequest"] = to_class(HostSessionCreateRequest, self.host_session_create_request)
         result["HostSessionCreateResult"] = to_class(HostSessionCreateResult, self.host_session_create_result)
         result["HostSessionReleasedNotification"] = to_class(HostSessionReleasedNotification, self.host_session_released_notification)
         result["HostSessionReleaseRequest"] = to_class(HostSessionReleaseRequest, self.host_session_release_request)
         result["HostSessionSummary"] = to_class(HostSessionSummary, self.host_session_summary)
+        result["HostSetForegroundSessionRequest"] = to_class(_HostSetForegroundSessionRequest, self.host_set_foreground_session_request)
         result["HostSetSessionCreationPolicyRequest"] = to_class(HostSetSessionCreationPolicyRequest, self.host_set_session_creation_policy_request)
         result["HostStartRequest"] = to_class(HostStartRequest, self.host_start_request)
         result["HostStartResult"] = to_class(HostStartResult, self.host_start_result)
+        result["HostTelemetryConfiguration"] = to_class(_HostTelemetryConfiguration, self.host_telemetry_configuration)
+        result["HostTelemetryOptions"] = to_class(_HostTelemetryOptions, self.host_telemetry_options)
         result["HostTransportKind"] = to_enum(HostTransportKind, self.host_transport_kind)
         result["HostTransportProtocol"] = to_enum(HostTransportProtocol, self.host_transport_protocol)
         result["HostTransportRequest"] = to_class(HostTransportRequest, self.host_transport_request)
@@ -94913,6 +96502,11 @@ class RPC:
         result["ModelClearStartupSeedRequest"] = to_class(_ModelClearStartupSeedRequest, self.model_clear_startup_seed_request)
         result["ModelClearStartupSeedResult"] = to_class(_ModelClearStartupSeedResult, self.model_clear_startup_seed_result)
         result["ModelContextTierOption"] = to_class(ModelContextTierOption, self.model_context_tier_option)
+        result["ModelDefaultResolutionBilling"] = to_class(ModelDefaultResolutionBilling, self.model_default_resolution_billing)
+        result["ModelDefaultResolutionCatalogEntry"] = to_class(ModelDefaultResolutionCatalogEntry, self.model_default_resolution_catalog_entry)
+        result["ModelDefaultResolutionCustomModel"] = from_dict(lambda x: x, self.model_default_resolution_custom_model)
+        result["ModelDefaultResolutionIssue"] = to_class(ModelDefaultResolutionIssue, self.model_default_resolution_issue)
+        result["ModelDefaultResolutionPolicy"] = to_class(ModelDefaultResolutionPolicy, self.model_default_resolution_policy)
         result["ModelDescribeClientCatalogRequest"] = to_class(ModelDescribeClientCatalogRequest, self.model_describe_client_catalog_request)
         result["ModelDescribeClientCatalogResult"] = to_class(ModelDescribeClientCatalogResult, self.model_describe_client_catalog_result)
         result["ModelGenerateBranchSlugRequest"] = to_class(_ModelGenerateBranchSlugRequest, self.model_generate_branch_slug_request)
@@ -94958,6 +96552,8 @@ class RPC:
         result["ModelProviderStatus"] = to_class(ModelProviderStatus, self.model_provider_status)
         result["ModelProviderWarning"] = to_class(ModelProviderWarning, self.model_provider_warning)
         result["ModelRefinePromptRequest"] = to_class(_ModelRefinePromptRequest, self.model_refine_prompt_request)
+        result["ModelResolveDefaultRequest"] = to_class(ModelResolveDefaultRequest, self.model_resolve_default_request)
+        result["ModelResolveDefaultResult"] = to_class(ModelResolveDefaultResult, self.model_resolve_default_result)
         result["ModelSelectionPolicy"] = to_class(ModelSelectionPolicy, self.model_selection_policy)
         result["ModelSelectionPolicyEntry"] = to_class(ModelSelectionPolicyEntry, self.model_selection_policy_entry)
         result["ModelSetAllowedModelsRequest"] = to_class(ModelSetAllowedModelsRequest, self.model_set_allowed_models_request)
@@ -95334,6 +96930,8 @@ class RPC:
         result["RemoteControlTransferResult"] = to_class(RemoteControlTransferResult, self.remote_control_transfer_result)
         result["RemoteEnableRequest"] = to_class(RemoteEnableRequest, self.remote_enable_request)
         result["RemoteEnableResult"] = to_class(RemoteEnableResult, self.remote_enable_result)
+        result["RemoteGetFrontendUrlRequest"] = to_class(RemoteGetFrontendURLRequest, self.remote_get_frontend_url_request)
+        result["RemoteGetFrontendUrlResult"] = to_class(RemoteGetFrontendURLResult, self.remote_get_frontend_url_result)
         result["RemoteHostAuthenticateResourcesRequest"] = to_class(RemoteHostAuthenticateResourcesRequest, self.remote_host_authenticate_resources_request)
         result["RemoteHostAuthenticateResourcesResult"] = to_class(RemoteHostAuthenticateResourcesResult, self.remote_host_authenticate_resources_result)
         result["RemoteHostCommand"] = to_class(RemoteHostCommand, self.remote_host_command)
@@ -95518,6 +97116,8 @@ class RPC:
         result["SessionAgentListRequest"] = to_class(SessionAgentListRequest, self.session_agent_list_request)
         result["SessionAuthLoginRequest"] = to_class(SessionAuthLoginRequest, self.session_auth_login_request)
         result["SessionAuthLogoutUserRequest"] = to_class(SessionAuthLogoutUserRequest, self.session_auth_logout_user_request)
+        result["SessionAuthState"] = to_class(SessionAuthState, self.session_auth_state)
+        result["SessionAuthStateRequest"] = to_class(SessionAuthStateRequest, self.session_auth_state_request)
         result["SessionAuthStatus"] = to_class(SessionAuthStatus, self.session_auth_status)
         result["SessionAuthSwitchRequest"] = to_class(SessionAuthSwitchRequest, self.session_auth_switch_request)
         result["SessionBulkDeleteResult"] = to_class(SessionBulkDeleteResult, self.session_bulk_delete_result)
@@ -95537,6 +97137,7 @@ class RPC:
         result["SessionEventPublishRequest"] = to_class(SessionEventPublishRequest, self.session_event_publish_request)
         result["SessionEventPublishResult"] = to_class(SessionEventPublishResult, self.session_event_publish_result)
         result["SessionExtensionsConfigureHostRequest"] = to_class(_SessionExtensionsConfigureHostRequest, self.session_extensions_configure_host_request)
+        result["SessionExtensionsGetHostStateResult"] = to_class(_SessionExtensionsGetHostStateResult, self.session_extensions_get_host_state_result)
         result["SessionExtensionsInspectServiceResult"] = to_class(_SessionExtensionsInspectServiceResult, self.session_extensions_inspect_service_result)
         result["SessionExtensionsSetManagementToolsEnabledRequest"] = to_class(_SessionExtensionsSetManagementToolsEnabledRequest, self.session_extensions_set_management_tools_enabled_request)
         result["SessionExtensionsSetManagementToolsEnabledResult"] = from_bool(self.session_extensions_set_management_tools_enabled_result)
@@ -95589,6 +97190,7 @@ class RPC:
         result["SessionGitHubAuthGetAllAuthAvailableResult"] = from_list(lambda x: to_class(SessionAuthStatus, x), self.session_git_hub_auth_get_all_auth_available_result)
         result["SessionGitHubAuthLogoutResult"] = from_bool(self.session_git_hub_auth_logout_result)
         result["SessionGitHubAuthLogoutUserResult"] = from_bool(self.session_git_hub_auth_logout_user_result)
+        result["SessionGitHubAuthResolveCurrentStateRequest"] = to_class(SessionGitHubAuthResolveCurrentStateRequest, self.session_git_hub_auth_resolve_current_state_request)
         result["SessionHandoffConfirmationRequest"] = to_class(SessionHandoffConfirmationRequest, self.session_handoff_confirmation_request)
         result["SessionHandoffConfirmationResponse"] = to_class(SessionHandoffConfirmationResponse, self.session_handoff_confirmation_response)
         result["SessionHandoffProgressNotification"] = to_class(SessionHandoffProgressNotification, self.session_handoff_progress_notification)
@@ -95689,6 +97291,8 @@ class RPC:
         result["SessionModelPriceCategory"] = to_class(SessionModelPriceCategory, self.session_model_price_category)
         result["SessionModelRefinePromptRequest"] = to_class(_SessionModelRefinePromptRequest, self.session_model_refine_prompt_request)
         result["SessionModelRefinePromptResult"] = to_class(_SessionModelRefinePromptResult, self.session_model_refine_prompt_result)
+        result["SessionModelResolveDefaultRequest"] = to_class(SessionModelResolveDefaultRequest, self.session_model_resolve_default_request)
+        result["SessionModelResolveDefaultResult"] = to_class(_SessionModelResolveDefaultResult, self.session_model_resolve_default_result)
         result["SessionNameGenerateRequest"] = to_class(_SessionNameGenerateRequest, self.session_name_generate_request)
         result["SessionNameGenerateResult"] = to_class(_SessionNameGenerateResult, self.session_name_generate_result)
         result["SessionNameMatch"] = to_class(SessionNameMatch, self.session_name_match)
@@ -96315,6 +97919,7 @@ class RPC:
         result["HostAuthenticateResult"] = from_union([lambda x: to_class(HostAuthenticationResult, x), from_none], self.host_authenticate_result)
         result["ManagedSettingsCurrentSnapshotResult"] = from_union([lambda x: to_class(ManagedSettingsResolvedData, x), from_none], self.managed_settings_current_snapshot_result)
         result["SessionAuthInfoResult"] = from_union([lambda x: to_class(AuthIdentity, x), from_none], self.session_auth_info_result)
+        result["SessionAuthStateResult"] = from_union([lambda x: to_class(SessionAuthState, x), from_none], self.session_auth_state_result)
         result["SessionContextAttribution"] = from_union([lambda x: to_class(SessionContextAttribution, x), from_none], self.session_context_attribution)
         result["SessionContextInfo"] = from_union([lambda x: to_class(SessionContextInfo, x), from_none], self.session_context_info)
         result["SubagentSettings"] = from_union([lambda x: to_class(SubagentSettingsConfig, x), from_none], self.subagent_settings)
@@ -96873,6 +98478,7 @@ McpServerCardReference = MCPServerCardReference
 McpServerConfigHttpOauthGrantType = MCPGrantType
 McpToolResult = dict
 MetadataSnapshotRemoteMetadataTaskType = TaskType
+ModelDefaultResolutionCustomModel = dict
 ModelListRequest = Any
 OptionsUpdateAdditionalContentExclusionPolicyScope = AdditionalContentExclusionPolicyScope
 OptionsUpdateEnvValueMode = MCPSetEnvValueModeDetails
@@ -96903,6 +98509,7 @@ SandboxSettingsApplyDefaultsResult = dict
 _SandboxSettingsGetPathResult = str
 SessionAccountsLogoutResult = bool
 SessionAuthInfoResult = AuthIdentity | None
+SessionAuthStateResult = SessionAuthState | None
 SessionCancelAllBackgroundAgentsResult = int
 SessionContextHostType = HostType
 _SessionExtensionsSetManagementToolsEnabledResult = bool
@@ -97340,7 +98947,7 @@ class ServerSessionsApi:
         return list(await self._client.request("sessions.getClientMetadata", params_dict, **_timeout_kwargs(timeout)))
 
     async def read_persisted_events(self, params: SessionsReadPersistedEventsRequest, *, timeout: float | None = None) -> EventsReadResult:
-        "Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. Pages have a soft 1 MiB serialized event-array budget including resolved binary assets; one oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.\n\nArgs:\n    params: Pagination options for reading an inactive or active local session's persisted event journal.\n\nReturns:\n    Batch of session events returned by a read, with cursor and continuation metadata."
+        "Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. A recorded built-in ask_user response, its direct durable session.binary_asset children, and any intervening ancestry-transparent receipts are returned as one chronological reconstruction unit; the children are otherwise private. When that unit is the page's first item it may exceed the requested event count or soft 1 MiB serialized event-array budget so the response is never exposed without its image records, but a later unit is deferred after the budget is exhausted. One other oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.\n\nArgs:\n    params: Pagination options for reading an inactive or active local session's persisted event journal.\n\nReturns:\n    Batch of session events returned by a read, with cursor and continuation metadata."
         params_dict = {k: v for k, v in params.to_dict().items() if v is not None}
         return EventsReadResult.from_dict(await self._client.request("sessions.readPersistedEvents", params_dict, **_timeout_kwargs(timeout)))
 
@@ -98430,9 +100037,21 @@ class ServerRpc:
 
 
 # Experimental: this API group is experimental and may change or be removed.
+class _InternalServerHostCallbacksApi:
+    def __init__(self, client: "JsonRpcClient"):
+        self._client = client
+
+    async def _register_application(self, params: _HostApplicationCallbacksRegisterRequest, *, timeout: float | None = None) -> None:
+        "Updates application callback capabilities only on the original SDK runtime controller. Omitted flags preserve their current values; false disables the selected callback. This registration does not change foreground or spawn callbacks. The runtime retains session and process ownership.\n\nArgs:\n    params: Application callbacks from the original SDK-owned runtime controller.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None}
+        await self._client.request("host.callbacks.registerApplication", params_dict, **_timeout_kwargs(timeout))
+
+
+# Experimental: this API group is experimental and may change or be removed.
 class _InternalServerHostApi:
     def __init__(self, client: "JsonRpcClient"):
         self._client = client
+        self.callbacks = _InternalServerHostCallbacksApi(client)
 
     async def _get_or_create_compute_id(self, params: UserSettingsDocumentRequest, *, timeout: float | None = None) -> HostComputeIdentityResult:
         "Reads or atomically creates the stable compute UUID used by hosted environments in the selected canonical settings document. Preserves concurrent edits and refuses malformed files or identities.\n\nArgs:\n    params: Select the canonical settings document without normalizing its contents.\n\nReturns:\n    Stable compute identity stored atomically in the canonical settings document.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
@@ -98453,6 +100072,36 @@ class _InternalServerHostApi:
         "Releases app ownership retention after AHP detaches.\n\nArgs:\n    params: Ends one participation, not the application's session lifetime.\n\nReturns:\n    Empty acknowledgement for a completed host lifecycle operation.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
         params_dict = {k: v for k, v in params.to_dict().items() if v is not None or k in ["handoffId"]}
         return HostEmptyResult.from_dict(await self._client.request("host.releaseSession", params_dict, **_timeout_kwargs(timeout)))
+
+    async def _configure_session_defaults(self, params: RuntimeHostConfiguration, *, timeout: float | None = None) -> None:
+        "Applies supplied session-default fields to this SDK-owned runtime host. Only its original native SDK owner can update defaults. Omitted fields and existing sessions stay unchanged. configDirectory is startup-only and is rejected here. Hosts can resolve policy through the runtime before configuring defaults and starting transports.\n\nArgs:\n    params: Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.\n\nAuthentication remains with the live auth owner or the SDK's authentication configuration.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None}
+        await self._client.request("host.configureSessionDefaults", params_dict, **_timeout_kwargs(timeout))
+
+    async def _prepare_mcp_github_auth(self, params: _HostPrepareMCPGitHubAuthRequest, *, timeout: float | None = None) -> _HostPrepareMCPGitHubAuthResult:
+        "Validates explicit GitHub-account MCP server approvals and retains the native grants on this canonical host. Only the original runtime controller may call this method, before sessions use the policy. Returns the remaining explicit MCP configuration without exporting approval handles.\n\nArgs:\n    params: Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.\n\nReturns:\n    Remaining MCP configuration after the canonical runtime records GitHub-account approvals.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None or k in ["specifications","additionalConfigJson"]}
+        return _HostPrepareMCPGitHubAuthResult.from_dict(await self._client.request("host.prepareMcpGithubAuth", params_dict, **_timeout_kwargs(timeout)))
+
+    async def _configure_telemetry(self, params: _HostTelemetryConfiguration, *, timeout: float | None = None) -> None:
+        "Supplies resolved application facts to a runtime started with applicationTelemetry enabled. Only the original SDK controller can configure this process pipeline. Configuration is accepted once, before telemetry initialization completes; credentials remain with the live runtime auth owner.\n\nArgs:\n    params: Application facts for the runtime-owned process telemetry pipeline.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None or k in ["options","hostConfigJson"]}
+        await self._client.request("host.configureTelemetry", params_dict, **_timeout_kwargs(timeout))
+
+    async def _set_foreground_session(self, params: _HostSetForegroundSessionRequest, *, timeout: float | None = None) -> None:
+        "Publishes the original SDK controller's existing local foreground selection without requesting a UI switch. Null clears selection. Only the original runtime controller can publish, and the selected local session must belong to this host.\n\nArgs:\n    params: The foreground selection already made by the original runtime controller.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None}
+        await self._client.request("host.setForegroundSession", params_dict, **_timeout_kwargs(timeout))
+
+    async def _retain_session(self, params: _HostRetainSessionRequest, *, timeout: float | None = None) -> _HostRetainSessionResult:
+        "Retains an existing local session for the original SDK controller independently of foreground selection. The runtime binds the lease to its session generation and controller connection. Controller disconnection releases the lease.\n\nArgs:\n    params: A session retained by the original runtime controller.\n\nReturns:\n    A connection-owned session retention lease.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None}
+        return _HostRetainSessionResult.from_dict(await self._client.request("host.retainSession", params_dict, **_timeout_kwargs(timeout)))
+
+    async def _release_session_retention(self, params: _HostReleaseSessionRetentionRequest, *, timeout: float | None = None) -> _HostReleaseSessionRetentionResult:
+        "Releases a retention lease only on its original SDK controller connection. Returns false for a foreign, unknown, or already released lease. Does not close the session.\n\nArgs:\n    params: Release a session retention lease from its original controller connection.\n\nReturns:\n    Whether the caller released its session retention lease.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict = {k: v for k, v in params.to_dict().items() if v is not None or k in ["retentionId"]}
+        return _HostReleaseSessionRetentionResult.from_dict(await self._client.request("host.releaseSessionRetention", params_dict, **_timeout_kwargs(timeout)))
 
     async def _get_environment_credentials(self, *, timeout: float | None = None) -> HostEnvironmentCredentials:
         "Resolves current authenticated credentials and remote-control policy only for the runtime-owned Mission Control hosting participant.\n\nReturns:\n    Private credentials delivered only to a runtime-owned Mission Control hosting participant.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
@@ -99831,7 +101480,7 @@ class _InternalServerGlobalStateApi:
         return _GlobalStateLoadResult.from_dict(await self._client.request("globalState.loadForConfigDir", params_dict, **_timeout_kwargs(timeout)))
 
     async def _write_key(self, params: _GlobalStateWriteKeyRequest, *, timeout: float | None = None) -> None:
-        "Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.\n\nArgs:\n    params: A single top-level key to record in the host's machine-wide state. The write replaces only that key and leaves the rest of the document untouched, so two writers recording different one-off flags do not overwrite each other. The stored credential keys cannot be written through this method.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        "Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `feedbackNudgeLastShownAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.\n\nArgs:\n    params: A single top-level key to record in the host's machine-wide state. The write replaces only that key and leaves the rest of the document untouched, so two writers recording different one-off flags do not overwrite each other. The stored credential keys cannot be written through this method.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
         params_dict = {k: v for k, v in params.to_dict().items() if v is not None or k in ["key"]}
         await self._client.request("globalState.writeKey", params_dict, **_timeout_kwargs(timeout))
 
@@ -100705,6 +102354,12 @@ class RemoteApi:
     def __init__(self, client: "JsonRpcClient", session_id: str):
         self._client = client
         self._session_id = session_id
+
+    async def get_frontend_url(self, params: RemoteGetFrontendURLRequest | None = None, *, timeout: float | None = None) -> RemoteGetFrontendURLResult:
+        "Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.\n\nArgs:\n    params: Reads a registered task link. A trusted in-process CLI host can select its live local attachment.\n\nReturns:\n    The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists."
+        params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None} if params is not None else {}
+        params_dict["sessionId"] = self._session_id
+        return RemoteGetFrontendURLResult.from_dict(await self._client.request("session.remote.getFrontendUrl", params_dict, **_timeout_kwargs(timeout)))
 
     async def enable(self, params: RemoteEnableRequest, *, timeout: float | None = None) -> RemoteEnableResult:
         "Enables remote session export or steering.\n\nArgs:\n    params: Optional remote session mode (\"off\", \"export\", or \"on\"); defaults to enabling both export and remote steering.\n\nReturns:\n    GitHub URL and remote export and steering state, with an optional warning when cloud session storage policy refuses export."
@@ -102622,6 +104277,26 @@ class _InternalExtensionsApi:
         "Inspects whether the selected session has an attached extension service and returns its current inventory without starting or replacing it.\n\nReturns:\n    Distinguishes an absent extension service from an installed service with an empty inventory.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
         return _SessionExtensionsInspectServiceResult.from_dict(await self._client.request("session.extensions.inspectService", {"sessionId": self._session_id}, **_timeout_kwargs(timeout)))
 
+    async def _configure(self, params: _ExtensionsConfigureRequest, *, timeout: float | None = None) -> None:
+        "Installs the canonical extension service for a local session through the host's registered extension launch provider. Preserves startup barriers, trust source restrictions, disabled overrides, launch gates, and unchanged activations. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Network clients and extensions cannot configure the host service.\n\nArgs:\n    params: Host-owned extension installation inputs. The runtime retains the service, process policy, and connection lifecycle.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None or k in ["homeDirectory","projectRoot","workingDirectory","sdkPath","blockedEnv","disabledIds","disabledIdsFromSettings","launchProcesses","retainProcessesIfUnchanged","managementToolsEnabled"]}
+        params_dict["sessionId"] = self._session_id
+        await self._client.request("session.extensions.configure", params_dict, **_timeout_kwargs(timeout))
+
+    async def _get_host_state(self, *, timeout: float | None = None) -> _SessionExtensionsGetHostStateResult:
+        "Reads canonical extension opt-out and startup state for an existing local session. Only the original runtime controller or its trusted in-process session host may query this state. A failed or canceled resume preserves the preceding explicit opt-out.\n\nReturns:\n    Canonical extension policy and readiness for an existing local session.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        return _SessionExtensionsGetHostStateResult.from_dict(await self._client.request("session.extensions.getHostState", {"sessionId": self._session_id}, **_timeout_kwargs(timeout)))
+
+    async def _set_management_tools(self, params: _ExtensionsSetManagementToolsRequest, *, timeout: float | None = None) -> None:
+        "Changes the live management gate on the canonical extension service without restarting its processes. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. A session without an installed service remains unchanged.\n\nArgs:\n    params: The live extension management gate for the current session service.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None or k in ["enabled"]}
+        params_dict["sessionId"] = self._session_id
+        await self._client.request("session.extensions.setManagementTools", params_dict, **_timeout_kwargs(timeout))
+
+    async def _shutdown(self, *, timeout: float | None = None) -> None:
+        "Stops the canonical extension service and waits for its process and contribution cleanup. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Does not close the session or its host.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        await self._client.request("session.extensions.shutdown", {"sessionId": self._session_id}, **_timeout_kwargs(timeout))
+
 
 # Experimental: this API group is experimental and may change or be removed.
 class _InternalPluginsApi:
@@ -102674,6 +104349,12 @@ class _InternalModelApi:
         params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None or k in ["conversation","changeSummary","fallbackPrefix"]}
         params_dict["sessionId"] = self._session_id
         return _SessionModelGenerateBranchSlugResult.from_dict(await self._client.request("session.model.generateBranchSlug", params_dict, **_timeout_kwargs(timeout)))
+
+    async def _resolve_default(self, params: SessionModelResolveDefaultRequest, *, timeout: float | None = None) -> _SessionModelResolveDefaultResult:
+        "Resolves a default model from fresh host settings, the host environment, and the caller's exact catalog snapshot, without retaining the current model or reasoning override. Does not fetch models, read the session catalog cache, or mutate selection. Requires a trusted host because the request supplies a settings context.\n\nArgs:\n    params: Host inputs for resolving the default model without retaining an agent's selection.\n\nReturns:\n    Default selection facts. Resolution does not change the session or persisted settings.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None or k in ["settingsContext","models","autoAvailable","gptDefaultEnabled"]}
+        params_dict["sessionId"] = self._session_id
+        return _SessionModelResolveDefaultResult.from_dict(await self._client.request("session.model.resolveDefault", params_dict, **_timeout_kwargs(timeout)))
 
     async def _describe_load_error(self, params: SessionModelDescribeLoadErrorRequest, *, timeout: float | None = None) -> _SessionModelDescribeLoadErrorResult:
         "Classifies a serialized model-catalog error and returns request identifiers, authorization details, and the bound account's Copilot settings URL. Hosts use these facts to present catalog failures without parsing provider errors or deriving enterprise URLs themselves. Does not resolve credentials or fetch models.\n\nArgs:\n    params: A serialized provider error from a failed model-catalog request.\n\nReturns:\n    Model-catalog failure facts without host-specific presentation text.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
@@ -102929,6 +104610,13 @@ class _InternalGitHubAuthApi:
         "Resolves authentication through the session's existing credential owner and applies it before returning a credential-free identity, or null when no account is available. Internal hosts use this before a model request when background sign-in has not finished. Preserves the session's provider and configuration; does not create another auth manager.\n\nReturns:\n    Current authentication information, or null when no authentication is active.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
         _result = await self._client.request("session.gitHubAuth.resolveCurrentAuthInfo", {"sessionId": self._session_id}, **_timeout_kwargs(timeout))
         return AuthIdentity.from_dict(_result) if _result is not None else None
+
+    async def _resolve_current_state(self, params: SessionGitHubAuthResolveCurrentStateRequest, *, timeout: float | None = None) -> SessionAuthState | None:
+        "Resolves the session's existing credential manager and frozen environment without applying credentials or changing the foreground binding. Returns its exact credential-source selection identity and credential-free metadata together, or null after sign-out. Joins existing account resolution on a cache miss. An optional timeout bounds this lookup, not shared account work.\n\nArgs:\n    params: Options for resolving the session credential owner's current identity without applying credentials.\n\nReturns:\n    The resolved credential-owner state, or null when no account is available.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None}
+        params_dict["sessionId"] = self._session_id
+        _result = await self._client.request("session.gitHubAuth.resolveCurrentState", params_dict, **_timeout_kwargs(timeout))
+        return SessionAuthState.from_dict(_result) if _result is not None else None
 
     async def _get_all_auth_available(self, *, timeout: float | None = None) -> list:
         "Gets all authentication accounts available to the internal session host.\n\nReturns:\n    Authentication accounts available to the internal session host.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
@@ -103379,7 +105067,7 @@ class _InternalGitHubApi:
         self._session_id = session_id
 
     async def _create_secret_gist(self, params: _GitHubCreateSecretGistRequest, *, timeout: float | None = None) -> _GitHubCreateSecretGistResult:
-        "Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session and research export errors without returning credentials.\n\nArgs:\n    params: Creates a secret gist through the bound session's original credential owner.\n\nReturns:\n    The URL returned by GitHub after it creates the secret gist.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
+        "Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session, research, and debug export errors without returning credentials.\n\nArgs:\n    params: Creates a secret gist through the bound session's original credential owner.\n\nReturns:\n    The URL returned by GitHub after it creates the secret gist.\n\n:meta private:\n\nInternal SDK API; not part of the public surface."
         params_dict: dict[str, Any] = {k: v for k, v in params.to_dict().items() if v is not None or k in ["files","description","useCase"]}
         params_dict["sessionId"] = self._session_id
         return _GitHubCreateSecretGistResult.from_dict(await self._client.request("session.github.createSecretGist", params_dict, **_timeout_kwargs(timeout)))
@@ -103718,39 +105406,6 @@ class McpHandler(Protocol):
         pass
 
 # Experimental: this API group is experimental and may change or be removed.
-class EmbedderHandler(Protocol):
-    async def prepare_shutdown(self, params: EmbedderLifecycleRequest) -> None:
-        "Disposes the embedding application's process resources before native session shutdown. Sent only to the original in-process observer. Do not stop the SDK connection or request another shutdown from this callback.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
-        pass
-    async def finalize_shutdown(self, params: EmbedderLifecycleRequest) -> None:
-        "Drains the embedding application's transports after the shutdown response enters its original transport. Native session cleanup already completed. Keep the observer connection alive until this callback returns.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
-        pass
-    async def managed_idle(self, params: EmbedderLifecycleRequest) -> None:
-        "Reports that native idle cleanup removed the foreground session and left no foreground session. The embedding application decides whether its UI and process should exit; it does not repeat session cleanup.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
-        pass
-    async def set_foreground(self, params: EmbedderForegroundRequest) -> EmbedderForegroundResult:
-        "Requests a terminal UI switch after native admission. The runtime keeps session construction, ownership, and cleanup; this callback only changes the embedding application's visible view.\n\nArgs:\n    params: Terminal foreground change that the runtime already admits.\n\nReturns:\n    Result of a terminal foreground change."
-        pass
-    async def agent_registry_spawn(self, params: AgentRegistrySpawnRequest) -> EmbedderAgentRegistrySpawnResult:
-        "Requests a process launch from the original in-process controller. The live controller enforces its spawn gates and permissions. Preserves delegate results and structured errors without transferring session ownership to the controller.\n\nArgs:\n    params: Inputs to spawn a managed-server child via the controller's spawn delegate.\n\nReturns:\n    Reply from the original controller's process-launch delegate."
-        pass
-    async def send_admission(self, params: SessionSendAdmissionRequest) -> None:
-        "Acknowledges one request-specific send after canonical queue admission on its original in-process SDK connection. The send's completion remains separate. Rejects unknown, mismatched-session, and already-settled invocation identifiers.\n\nArgs:\n    params: Acknowledges one admitted send to its original in-process SDK owner without completing the turn."
-        pass
-    async def mcp_client(self, params: MCPIDEClientCallback) -> MCPIDEClientCallbackResult:
-        "Calls or cancels an IDE client retained by the original SDK host. Callback identities distinguish replacements and remain live through graph shutdown.\n\nArgs:\n    params: One callback routed only to the engine's original observer.\n\nReturns:\n    Serialized response from the original host's live IDE client."
-        pass
-
-# Experimental: this API group is experimental and may change or be removed.
-class RemoteHostsHandler(Protocol):
-    async def state_changed(self, params: RemoteHostStateChanged) -> None:
-        "Delivers the owning outgoing engine's revisioned state only to its SDK connection.\n\nArgs:\n    params: Revisioned connection notification, delivered only to its owning SDK peer."
-        pass
-    async def session_changed(self, params: RemoteHostSessionChanged) -> None:
-        "Delivers an existing engine projection for a subscribed remote session only to its SDK connection.\n\nArgs:\n    params: A session action projected by the existing relay engine."
-        pass
-
-# Experimental: this API group is experimental and may change or be removed.
 class HostHandler(Protocol):
     async def unregister_session(self, params: HostUnregisterSessionRequest) -> HostUnpublishSessionResult:
         "Removes an application publication from the durable catalog and revokes AHP attachments without deleting the underlying local session. Rejects nonapplication publications.\n\nArgs:\n    params: Removes a durable application publication and revokes its AHP attachments.\n\nReturns:\n    Publication withdrawal outcome; local history, worktrees and ongoing work are preserved."
@@ -103861,17 +105516,11 @@ class SessionHandoffHandler(Protocol):
         "Asks the handoff requester to confirm a repository mismatch before Git or session mutation. Missing, invalid, failed, or declined confirmation refuses the handoff.\n\nArgs:\n    params: Requests confirmation before a handoff uses a different local repository.\n\nReturns:\n    A decision for the handoff's repository mismatch."
         pass
 
-# Experimental: this API group is experimental and may change or be removed.
-class AcpHandler(Protocol):
-    async def telemetry(self, params: AcpTelemetryRequest) -> AcpTelemetryReply:
-        "Runs one host-owned telemetry transaction step around ACP session admission on the original SDK connection.\n\nArgs:\n    params: One host-owned step in the ACP telemetry transaction.\n\nReturns:\n    The result of one host-owned ACP telemetry step."
-        pass
-
 @dataclass
 class ClientGlobalApiHandlers:
     mcp: McpHandler | None = None
-    embedder: EmbedderHandler | None = None
-    remote_hosts: RemoteHostsHandler | None = None
+    embedder: object | None = None
+    remote_hosts: object | None = None
     host: HostHandler | None = None
     hooks: HooksHandler | None = None
     extension_launch_provider: ExtensionLaunchProviderHandler | None = None
@@ -103884,7 +105533,7 @@ class ClientGlobalApiHandlers:
     installations: InstallationsHandler | None = None
     runtime_host: RuntimeHostHandler | None = None
     session_handoff: SessionHandoffHandler | None = None
-    acp: AcpHandler | None = None
+    acp: object | None = None
 
 def register_client_global_api_handlers(
     client: "JsonRpcClient",
@@ -103910,69 +105559,6 @@ def register_client_global_api_handlers(
         await handler.authorization_url(request)
         return None
     client.set_request_handler("mcp.oauth.authorizationUrl", handle_mcp_oauth_authorization_url)
-    async def handle_embedder_prepare_shutdown(params: dict) -> dict | None:
-        request = EmbedderLifecycleRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        await handler.prepare_shutdown(request)
-        return None
-    client.set_request_handler("embedder.prepareShutdown", handle_embedder_prepare_shutdown)
-    async def handle_embedder_finalize_shutdown(params: dict) -> dict | None:
-        request = EmbedderLifecycleRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        await handler.finalize_shutdown(request)
-        return None
-    client.set_request_handler("embedder.finalizeShutdown", handle_embedder_finalize_shutdown)
-    async def handle_embedder_managed_idle(params: dict) -> None:
-        request = EmbedderLifecycleRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: return None
-        await handler.managed_idle(request)
-        return None
-    client.set_notification_method_handler("embedder.managedIdle", handle_embedder_managed_idle)
-    async def handle_embedder_set_foreground(params: dict) -> dict | None:
-        request = EmbedderForegroundRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        result = await handler.set_foreground(request)
-        return result.to_dict()
-    client.set_request_handler("embedder.setForeground", handle_embedder_set_foreground)
-    async def handle_embedder_agent_registry_spawn(params: dict) -> dict | None:
-        request = AgentRegistrySpawnRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        result = await handler.agent_registry_spawn(request)
-        return result.value if hasattr(result, 'value') else result
-    client.set_request_handler("embedder.agentRegistrySpawn", handle_embedder_agent_registry_spawn)
-    async def handle_embedder_send_admission(params: dict) -> dict | None:
-        request = SessionSendAdmissionRequest.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        await handler.send_admission(request)
-        return None
-    client.set_request_handler("embedder.sendAdmission", handle_embedder_send_admission)
-    async def handle_embedder_mcp_client(params: dict) -> dict | None:
-        request = MCPIDEClientCallback.from_dict(params)
-        handler = handlers.embedder
-        if handler is None: raise RuntimeError("No embedder client-global handler registered")
-        result = await handler.mcp_client(request)
-        return result.to_dict()
-    client.set_request_handler("embedder.mcpClient", handle_embedder_mcp_client)
-    async def handle_remote_hosts_state_changed(params: dict) -> None:
-        request = RemoteHostStateChanged.from_dict(params)
-        handler = handlers.remote_hosts
-        if handler is None: return None
-        await handler.state_changed(request)
-        return None
-    client.set_notification_method_handler("remoteHosts.stateChanged", handle_remote_hosts_state_changed)
-    async def handle_remote_hosts_session_changed(params: dict) -> None:
-        request = RemoteHostSessionChanged.from_dict(params)
-        handler = handlers.remote_hosts
-        if handler is None: return None
-        await handler.session_changed(request)
-        return None
-    client.set_notification_method_handler("remoteHosts.sessionChanged", handle_remote_hosts_session_changed)
     async def handle_host_unregister_session(params: dict) -> dict | None:
         request = HostUnregisterSessionRequest.from_dict(params)
         handler = handlers.host
@@ -104148,6 +105734,219 @@ def register_client_global_api_handlers(
         result = await handler.confirm(request)
         return result.to_dict()
     client.set_request_handler("sessionHandoff.confirm", handle_session_handoff_confirm)
+
+# Experimental: this API group is experimental and may change or be removed.
+class _InternalEmbedderHandler(Protocol):
+    async def prepare_shutdown(self, params: EmbedderLifecycleRequest) -> None:
+        "Disposes the embedding application's process resources before native session shutdown. Sent only to the original in-process observer. Do not stop the SDK connection or request another shutdown from this callback.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
+        pass
+    async def finalize_shutdown(self, params: EmbedderLifecycleRequest) -> None:
+        "Drains the embedding application's transports after the shutdown response enters its original transport. Native session cleanup already completed. Keep the observer connection alive until this callback returns.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
+        pass
+    async def managed_idle(self, params: EmbedderLifecycleRequest) -> None:
+        "Reports that native idle cleanup removed the foreground session and left no foreground session. The embedding application decides whether its UI and process should exit; it does not repeat session cleanup.\n\nArgs:\n    params: Process-resource callback from an owned in-process runtime."
+        pass
+    async def set_foreground(self, params: EmbedderForegroundRequest) -> EmbedderForegroundResult:
+        "Requests a terminal UI switch after native admission. The runtime keeps session construction, ownership, and cleanup; this callback only changes the embedding application's visible view.\n\nArgs:\n    params: Terminal foreground change that the runtime already admits.\n\nReturns:\n    Result of a terminal foreground change."
+        pass
+    async def agent_registry_spawn(self, params: AgentRegistrySpawnRequest) -> EmbedderAgentRegistrySpawnResult:
+        "Requests a process launch from the original in-process controller. The live controller enforces its spawn gates and permissions. Preserves delegate results and structured errors without transferring session ownership to the controller.\n\nArgs:\n    params: Inputs to spawn a managed-server child via the controller's spawn delegate.\n\nReturns:\n    Reply from the original controller's process-launch delegate."
+        pass
+    async def send_admission(self, params: SessionSendAdmissionRequest) -> None:
+        "Acknowledges one request-specific send after canonical queue admission on its original in-process SDK connection. The send's completion remains separate. Rejects unknown, mismatched-session, and already-settled invocation identifiers.\n\nArgs:\n    params: Acknowledges one admitted send to its original in-process SDK owner without completing the turn."
+        pass
+    async def mcp_client(self, params: MCPIDEClientCallback) -> MCPIDEClientCallbackResult:
+        "Calls or cancels an IDE client retained by the original SDK host. Callback identities distinguish replacements and remain live through graph shutdown.\n\nArgs:\n    params: One callback routed only to the engine's original observer.\n\nReturns:\n    Serialized response from the original host's live IDE client."
+        pass
+
+# Experimental: this API group is experimental and may change or be removed.
+class _InternalRemoteHostsHandler(Protocol):
+    async def state_changed(self, params: RemoteHostStateChanged) -> None:
+        "Delivers the owning outgoing engine's revisioned state only to its SDK connection.\n\nArgs:\n    params: Revisioned connection notification, delivered only to its owning SDK peer."
+        pass
+    async def session_changed(self, params: RemoteHostSessionChanged) -> None:
+        "Delivers an existing engine projection for a subscribed remote session only to its SDK connection.\n\nArgs:\n    params: A session action projected by the existing relay engine."
+        pass
+
+# Experimental: this API group is experimental and may change or be removed.
+class _InternalRuntimeHostHandler(Protocol):
+    async def mcp_oauth_store_read(self, params: _HostMCPOauthStoreRequest) -> _HostMCPOauthStoreResult:
+        "Reads a host-driven MCP OAuth grant from the original application's registered custom store.\n\nArgs:\n    params: An MCP OAuth store operation on the application's registered store.\n\nReturns:\n    The application store's response to a read or write."
+        pass
+    async def mcp_oauth_store_write(self, params: _HostMCPOauthStoreRequest) -> _HostMCPOauthStoreResult:
+        "Writes a host-driven MCP OAuth grant to the original application's registered custom store.\n\nArgs:\n    params: An MCP OAuth store operation on the application's registered store.\n\nReturns:\n    The application store's response to a read or write."
+        pass
+    async def mcp_oauth_flow_status(self, params: _HostMCPOauthFlowStatusRequest) -> HostEmptyResult:
+        "Delivers progress for an identified MCP OAuth flow to the original application.\n\nArgs:\n    params: Progress from a specific host-driven MCP OAuth flow.\n\nReturns:\n    Empty acknowledgement for a completed host lifecycle operation."
+        pass
+    async def mcp_oauth_authorization_url(self, params: _HostMCPOauthAuthorizationURLRequest) -> HostEmptyResult:
+        "Asks the original application to present the authorization URL for an identified MCP OAuth flow.\n\nArgs:\n    params: Authorization URL from a specific host-driven MCP OAuth flow.\n\nReturns:\n    Empty acknowledgement for a completed host lifecycle operation."
+        pass
+    async def prepare_shutdown(self, params: HostEmptyResult) -> None:
+        "Asks the original application to prepare for process shutdown. The application keeps telemetry admission open until its resource cleanup and final producers finish. Its reply releases runtime shutdown.\n\nArgs:\n    params: Empty acknowledgement for a completed host lifecycle operation."
+        pass
+    async def extension_host_state_changed(self, params: _HostRetainSessionRequest) -> None:
+        "Tells the original application to refresh a session's canonical extension state after negotiation or configuration settles. Delivery does not gate session creation, resume, or extension startup.\n\nArgs:\n    params: A session retained by the original runtime controller."
+        pass
+    async def memory_snapshot(self, params: _HostMemorySnapshotRequest) -> _HostMemorySnapshotResult:
+        "Requests a process memory snapshot from the original application. Returns a serialized snapshot or null when unavailable. The runtime owns the telemetry operation and applies its content policy.\n\nArgs:\n    params: A runtime request for an application memory snapshot.\n\nReturns:\n    Memory information returned by the original application."
+        pass
+    async def session_cleanup(self, params: _HostSessionCleanupRequest) -> _HostSessionCleanupResult:
+        "Releases application resources before canonical session shutdown. The controller flushes application tracking and finishes session-local UI work without closing the runtime session again. The runtime owns the enclosing close operation and awaits this callback.\n\nArgs:\n    params: An application cleanup request within the runtime-owned session close operation.\n\nReturns:\n    Result of application cleanup before native shutdown."
+        pass
+    async def session_closed(self, params: _HostSessionClosedRequest) -> None:
+        "Releases application references after canonical session shutdown. This callback does not delete persisted session data. The runtime awaits its completion before finalizing the close operation.\n\nArgs:\n    params: A request to release application references after canonical session shutdown."
+        pass
+
+# Experimental: this API group is experimental and may change or be removed.
+class _InternalAcpHandler(Protocol):
+    async def telemetry(self, params: AcpTelemetryRequest) -> AcpTelemetryReply:
+        "Runs one host-owned telemetry transaction step around ACP session admission on the original SDK connection.\n\nArgs:\n    params: One host-owned step in the ACP telemetry transaction.\n\nReturns:\n    The result of one host-owned ACP telemetry step."
+        pass
+
+@dataclass
+class _InternalClientGlobalApiHandlers:
+    embedder: _InternalEmbedderHandler | None = None
+    remote_hosts: _InternalRemoteHostsHandler | None = None
+    runtime_host: _InternalRuntimeHostHandler | None = None
+    acp: _InternalAcpHandler | None = None
+
+def _register_internal_client_global_api_handlers(
+    client: "JsonRpcClient",
+    handlers: _InternalClientGlobalApiHandlers,
+) -> None:
+    """Register client-global request handlers on a JSON-RPC connection.
+
+    Unlike client-session handlers these methods carry no implicit
+    session_id dispatch key; a single set of handlers serves the entire
+    connection.
+    """
+    async def handle_embedder_prepare_shutdown(params: dict) -> dict | None:
+        request = EmbedderLifecycleRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        await handler.prepare_shutdown(request)
+        return None
+    client.set_request_handler("embedder.prepareShutdown", handle_embedder_prepare_shutdown)
+    async def handle_embedder_finalize_shutdown(params: dict) -> dict | None:
+        request = EmbedderLifecycleRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        await handler.finalize_shutdown(request)
+        return None
+    client.set_request_handler("embedder.finalizeShutdown", handle_embedder_finalize_shutdown)
+    async def handle_embedder_managed_idle(params: dict) -> None:
+        request = EmbedderLifecycleRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: return None
+        await handler.managed_idle(request)
+        return None
+    client.set_notification_method_handler("embedder.managedIdle", handle_embedder_managed_idle)
+    async def handle_embedder_set_foreground(params: dict) -> dict | None:
+        request = EmbedderForegroundRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        result = await handler.set_foreground(request)
+        return result.to_dict()
+    client.set_request_handler("embedder.setForeground", handle_embedder_set_foreground)
+    async def handle_embedder_agent_registry_spawn(params: dict) -> dict | None:
+        request = AgentRegistrySpawnRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        result = await handler.agent_registry_spawn(request)
+        return result.value if hasattr(result, 'value') else result
+    client.set_request_handler("embedder.agentRegistrySpawn", handle_embedder_agent_registry_spawn)
+    async def handle_embedder_send_admission(params: dict) -> dict | None:
+        request = SessionSendAdmissionRequest.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        await handler.send_admission(request)
+        return None
+    client.set_request_handler("embedder.sendAdmission", handle_embedder_send_admission)
+    async def handle_embedder_mcp_client(params: dict) -> dict | None:
+        request = MCPIDEClientCallback.from_dict(params)
+        handler = handlers.embedder
+        if handler is None: raise RuntimeError("No embedder client-global handler registered")
+        result = await handler.mcp_client(request)
+        return result.to_dict()
+    client.set_request_handler("embedder.mcpClient", handle_embedder_mcp_client)
+    async def handle_remote_hosts_state_changed(params: dict) -> None:
+        request = RemoteHostStateChanged.from_dict(params)
+        handler = handlers.remote_hosts
+        if handler is None: return None
+        await handler.state_changed(request)
+        return None
+    client.set_notification_method_handler("remoteHosts.stateChanged", handle_remote_hosts_state_changed)
+    async def handle_remote_hosts_session_changed(params: dict) -> None:
+        request = RemoteHostSessionChanged.from_dict(params)
+        handler = handlers.remote_hosts
+        if handler is None: return None
+        await handler.session_changed(request)
+        return None
+    client.set_notification_method_handler("remoteHosts.sessionChanged", handle_remote_hosts_session_changed)
+    async def handle_runtime_host_mcp_oauth_store_read(params: dict) -> dict | None:
+        request = _HostMCPOauthStoreRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.mcp_oauth_store_read(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.mcpOauthStoreRead", handle_runtime_host_mcp_oauth_store_read)
+    async def handle_runtime_host_mcp_oauth_store_write(params: dict) -> dict | None:
+        request = _HostMCPOauthStoreRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.mcp_oauth_store_write(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.mcpOauthStoreWrite", handle_runtime_host_mcp_oauth_store_write)
+    async def handle_runtime_host_mcp_oauth_flow_status(params: dict) -> dict | None:
+        request = _HostMCPOauthFlowStatusRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.mcp_oauth_flow_status(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.mcpOauthFlowStatus", handle_runtime_host_mcp_oauth_flow_status)
+    async def handle_runtime_host_mcp_oauth_authorization_url(params: dict) -> dict | None:
+        request = _HostMCPOauthAuthorizationURLRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.mcp_oauth_authorization_url(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.mcpOauthAuthorizationUrl", handle_runtime_host_mcp_oauth_authorization_url)
+    async def handle_runtime_host_prepare_shutdown(params: dict) -> dict | None:
+        request = HostEmptyResult.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        await handler.prepare_shutdown(request)
+        return None
+    client.set_request_handler("runtimeHost.prepareShutdown", handle_runtime_host_prepare_shutdown)
+    async def handle_runtime_host_extension_host_state_changed(params: dict) -> None:
+        request = _HostRetainSessionRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: return None
+        await handler.extension_host_state_changed(request)
+        return None
+    client.set_notification_method_handler("runtimeHost.extensionHostStateChanged", handle_runtime_host_extension_host_state_changed)
+    async def handle_runtime_host_memory_snapshot(params: dict) -> dict | None:
+        request = _HostMemorySnapshotRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.memory_snapshot(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.memorySnapshot", handle_runtime_host_memory_snapshot)
+    async def handle_runtime_host_session_cleanup(params: dict) -> dict | None:
+        request = _HostSessionCleanupRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        result = await handler.session_cleanup(request)
+        return result.to_dict()
+    client.set_request_handler("runtimeHost.sessionCleanup", handle_runtime_host_session_cleanup)
+    async def handle_runtime_host_session_closed(params: dict) -> dict | None:
+        request = _HostSessionClosedRequest.from_dict(params)
+        handler = handlers.runtime_host
+        if handler is None: raise RuntimeError("No runtime_host client-global handler registered")
+        await handler.session_closed(request)
+        return None
+    client.set_request_handler("runtimeHost.sessionClosed", handle_runtime_host_session_closed)
     async def handle_acp_telemetry(params: dict) -> dict | None:
         request = AcpTelemetryRequest.from_dict(params)
         handler = handlers.acp
@@ -104157,6 +105956,9 @@ def register_client_global_api_handlers(
     client.set_request_handler("acp.telemetry", handle_acp_telemetry)
 
 # Preserve published type names after code generation.
+EmbedderHandler = _InternalEmbedderHandler
+RemoteHostsHandler = _InternalRemoteHostsHandler
+AcpHandler = _InternalAcpHandler
 ProviderType = ProviderConfigType
 SessionModelClearStartupSeedRequest = _SessionModelClearStartupSeedRequest
 SessionModelClearStartupSeedResult = _SessionModelClearStartupSeedResult
@@ -105474,6 +107276,11 @@ __all__ = [
     "ModelCapabilitiesOverrideSupports",
     "ModelCapabilitiesSupports",
     "ModelContextTierOption",
+    "ModelDefaultResolutionBilling",
+    "ModelDefaultResolutionCatalogEntry",
+    "ModelDefaultResolutionCustomModel",
+    "ModelDefaultResolutionIssue",
+    "ModelDefaultResolutionPolicy",
     "ModelDescribeClientCatalogRequest",
     "ModelDescribeClientCatalogResult",
     "ModelGetReasoningSummariesRequest",
@@ -105516,6 +107323,8 @@ __all__ = [
     "ModelProviderSaveConfigurationRequest",
     "ModelProviderStatus",
     "ModelProviderWarning",
+    "ModelResolveDefaultRequest",
+    "ModelResolveDefaultResult",
     "ModelSelectionPolicy",
     "ModelSelectionPolicyEntry",
     "ModelSetAllowedModelsRequest",
@@ -105952,6 +107761,8 @@ __all__ = [
     "RemoteControlTransferResult",
     "RemoteEnableRequest",
     "RemoteEnableResult",
+    "RemoteGetFrontendURLRequest",
+    "RemoteGetFrontendURLResult",
     "RemoteHostAuthenticateResourcesRequest",
     "RemoteHostAuthenticateResourcesResult",
     "RemoteHostCommand",
@@ -106165,6 +107976,9 @@ __all__ = [
     "SessionAuthInfoResult",
     "SessionAuthLoginRequest",
     "SessionAuthLogoutUserRequest",
+    "SessionAuthState",
+    "SessionAuthStateRequest",
+    "SessionAuthStateResult",
     "SessionAuthStatus",
     "SessionAuthSwitchRequest",
     "SessionBulkDeleteResult",
@@ -106233,6 +108047,7 @@ __all__ = [
     "SessionGitHubAuthGetAllAuthAvailableResult",
     "SessionGitHubAuthLogoutResult",
     "SessionGitHubAuthLogoutUserResult",
+    "SessionGitHubAuthResolveCurrentStateRequest",
     "SessionHandoffConfirmationRequest",
     "SessionHandoffConfirmationResponse",
     "SessionHandoffHandler",
@@ -106308,6 +108123,7 @@ __all__ = [
     "SessionModelList",
     "SessionModelListRequest",
     "SessionModelPriceCategory",
+    "SessionModelResolveDefaultRequest",
     "SessionNameMatch",
     "SessionOpenAgentOptions",
     "SessionOpenEventOptions",

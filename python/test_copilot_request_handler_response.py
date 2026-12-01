@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from typing import Literal
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from copilot.copilot_request_handler import (
     CopilotWebSocketHandler,
     _CopilotRequestAdapterHandler,
     _CopilotRequestExchange,
+    _HttpResponseReader,
     _stream_response_to_exchange,
     create_copilot_request_adapter,
 )
@@ -56,7 +58,7 @@ async def test_http_start_invocation_identity_survives_physical_retries(agent_in
                 end=True,
             )
         )
-        await asyncio.wait_for(task, timeout=2)
+        await task
         ctx = contexts[-1]
         assert ctx.agent_invocation_id == agent_invocation_id
         assert ctx.request_id == request_id
@@ -126,7 +128,7 @@ async def test_websocket_invocation_identity_is_per_queued_message(legacy):
     await adapter.http_request_chunk(
         LlmInferenceHTTPRequestChunkRequest(request_id="reused-socket", data="", end=True)
     )
-    await asyncio.wait_for(task, timeout=2)
+    await task
 
     assert [data for data, _ in messages] == [f"message-{i}" for i in range(len(ids))]
     assert rpc.starts[0].status == 101
@@ -220,13 +222,13 @@ async def test_default_websocket_forwarder_relays_messages_above_one_mebibyte():
         await adapter.http_request_chunk(
             LlmInferenceHTTPRequestChunkRequest(request_id="large-message", data="request")
         )
-        await _wait_for(lambda: rpc.chunks, rpc.changed, timeout=10)
+        await _wait_for(lambda: rpc.chunks, rpc.changed)
         assert rpc.chunks[0].error is None
         rpc.acknowledge(0)
         await adapter.http_request_chunk(
             LlmInferenceHTTPRequestChunkRequest(request_id="large-message", data="", end=True)
         )
-        await asyncio.wait_for(task, timeout=10)
+        await task
 
     assert rpc.starts[0].status == 101
     assert [chunk.data for chunk in rpc.data_chunks] == [message]
@@ -234,13 +236,12 @@ async def test_default_websocket_forwarder_relays_messages_above_one_mebibyte():
     assert rpc.chunks[-1].error is None
 
 
-async def _wait_for(predicate, changed: asyncio.Event, timeout: float = 2.0) -> None:
-    async with asyncio.timeout(timeout):
-        while True:
-            changed.clear()
-            if predicate():
-                return
-            await changed.wait()
+async def _wait_for(predicate, changed: asyncio.Event) -> None:
+    while True:
+        changed.clear()
+        if predicate():
+            return
+        await changed.wait()
 
 
 class _ControlledStream(httpx.AsyncByteStream):
@@ -382,26 +383,58 @@ def _decoded_data(rpc: _WithheldAckRpc) -> list[bytes]:
     return [base64.b64decode(chunk.data) for chunk in rpc.data_chunks]
 
 
+class _CountingCondition(asyncio.Condition):
+    """Counts parked waiters; wait_for() calls wait() only while its predicate is false."""
+
+    def __init__(self, changed: asyncio.Event) -> None:
+        super().__init__()
+        self.waiting = 0
+        self._changed = changed
+
+    async def wait(self) -> Literal[True]:
+        self.waiting += 1
+        self._changed.set()
+        try:
+            return await super().wait()
+        finally:
+            self.waiting -= 1
+
+
 @pytest.mark.asyncio
-async def test_reads_ahead_and_coalesces_with_one_data_rpc_outstanding() -> None:
+async def test_reads_ahead_and_coalesces_with_one_data_rpc_outstanding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     stream = _ControlledStream([b"x" * 1024] * 70)
     response = _response(stream)
     rpc = _WithheldAckRpc(stream.changed)
     exchange = _CopilotRequestExchange("request", lambda: rpc)
+    condition = _CountingCondition(stream.changed)
+
+    class _ObservedReader(_HttpResponseReader):
+        def __init__(self, *args) -> None:
+            super().__init__(*args)
+            # The producer task has not started yet, so it only ever sees this condition.
+            self._condition = condition
+
+    monkeypatch.setattr("copilot.copilot_request_handler._HttpResponseReader", _ObservedReader)
 
     pump = asyncio.create_task(_pump(response, exchange))
-    await _wait_for(lambda: len(rpc.data_chunks) == 1 and stream.read_count == 33, rpc.changed)
+    # While the consumer awaits the first RPC, only the producer can wait on the condition,
+    # and it waits only once read-ahead is full, so this observes the reads at capacity.
+    await _wait_for(
+        lambda: len(rpc.data_chunks) == 1 and (condition.waiting == 1 or stream.exhausted.is_set()),
+        rpc.changed,
+    )
 
+    assert stream.read_count == 33
     assert _decoded_data(rpc) == [b"x" * 1024]
     assert rpc.outstanding_data == 1
     assert rpc.max_outstanding_data == 1
-    reads_at_capacity = stream.read_count
-    await asyncio.sleep(0.01)
-    assert stream.read_count == reads_at_capacity
-    assert len(rpc.data_chunks) == 1
 
     rpc.acknowledge(0)
     await _wait_for(lambda: len(rpc.data_chunks) == 2 and stream.read_count == 65, rpc.changed)
+    # The next chunk coalesces everything read while the first was unacknowledged, so its
+    # size proves the reader stopped at the read-ahead limit without a quiet window.
     assert len(_decoded_data(rpc)[1]) == 32 * 1024
     assert rpc.max_outstanding_data == 1
 
@@ -413,7 +446,7 @@ async def test_reads_ahead_and_coalesces_with_one_data_rpc_outstanding() -> None
     await _wait_for(lambda: len(rpc.data_chunks) == 4, rpc.changed)
     assert len(_decoded_data(rpc)[3]) == 5 * 1024
     rpc.acknowledge(3)
-    await asyncio.wait_for(pump, timeout=2)
+    await pump
 
     assert b"".join(_decoded_data(rpc)) == b"x" * (70 * 1024)
     assert rpc.max_outstanding_data == 1
@@ -434,7 +467,7 @@ async def test_response_iterator_is_advanced_by_one_persistent_task() -> None:
     rpc.acknowledge(0)
     await _wait_for(lambda: len(rpc.data_chunks) == 2, rpc.changed)
     rpc.acknowledge(1)
-    await asyncio.wait_for(pump, timeout=2)
+    await pump
 
     assert b"".join(_decoded_data(rpc)) == b"firstsecond"
     assert stream.closed.is_set()
@@ -452,7 +485,7 @@ async def test_response_stream_is_closed_by_producer_when_read_ahead_is_full() -
     rpc.reject(0, ConnectionError("runtime connection lost"))
 
     with pytest.raises(ConnectionError, match="runtime connection lost"):
-        await asyncio.wait_for(pump, timeout=2)
+        await pump
     assert stream.closed.is_set()
 
 
@@ -503,7 +536,7 @@ async def _start_adapter_request(
 async def test_runtime_cancellation_stops_pending_read_and_closes_source() -> None:
     stream = _ControlledStream([b"first"], block_after_chunks=True)
     rpc, adapter, task = await _start_adapter_request(stream)
-    await asyncio.wait_for(stream.read_blocked.wait(), timeout=2)
+    await stream.read_blocked.wait()
     await _wait_for(lambda: len(rpc.data_chunks) == 1, rpc.changed)
 
     await adapter.http_request_chunk(
@@ -514,7 +547,7 @@ async def test_runtime_cancellation_stops_pending_read_and_closes_source() -> No
             cancel_reason="consumer stopped",
         )
     )
-    await asyncio.wait_for(task, timeout=2)
+    await task
 
     assert stream.read_cancelled.is_set()
     assert stream.closed.is_set()
@@ -531,13 +564,13 @@ async def test_upstream_error_follows_all_buffered_bytes() -> None:
         error=RuntimeError("synthetic upstream failure"),
     )
     rpc, _, task = await _start_adapter_request(stream)
-    await asyncio.wait_for(stream.exhausted.wait(), timeout=2)
+    await stream.exhausted.wait()
     await _wait_for(lambda: len(rpc.data_chunks) == 1, rpc.changed)
 
     rpc.acknowledge(0)
     await _wait_for(lambda: len(rpc.data_chunks) == 2, rpc.changed)
     rpc.acknowledge(1)
-    await asyncio.wait_for(task, timeout=2)
+    await task
 
     assert _decoded_data(rpc) == [b"first", b"partial"]
     assert rpc.chunks[-1].end is True
@@ -549,11 +582,11 @@ async def test_upstream_error_follows_all_buffered_bytes() -> None:
 async def test_rpc_rejection_stops_pending_read_and_closes_source() -> None:
     stream = _ControlledStream([b"first"], block_after_chunks=True)
     rpc, _, task = await _start_adapter_request(stream)
-    await asyncio.wait_for(stream.read_blocked.wait(), timeout=2)
+    await stream.read_blocked.wait()
     await _wait_for(lambda: len(rpc.data_chunks) == 1, rpc.changed)
 
     rpc.reject(0, ConnectionError("runtime connection lost"))
-    await asyncio.wait_for(task, timeout=2)
+    await task
 
     assert stream.read_cancelled.is_set()
     assert stream.closed.is_set()
@@ -567,10 +600,10 @@ async def test_rpc_rejection_stops_pending_read_and_closes_source() -> None:
 async def test_connection_loss_stops_idle_read_and_closes_source() -> None:
     stream = _ControlledStream([], block_after_chunks=True)
     rpc, adapter, task = await _start_adapter_request(stream)
-    await asyncio.wait_for(stream.read_blocked.wait(), timeout=2)
+    await stream.read_blocked.wait()
 
     adapter.cancel_pending()
-    await asyncio.wait_for(task, timeout=2)
+    await task
 
     assert stream.read_cancelled.is_set()
     assert stream.closed.is_set()

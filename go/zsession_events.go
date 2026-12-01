@@ -390,6 +390,7 @@ type (
 	SessionEventType                                               = rpc.SessionEventType
 	SessionExtensionsAttachmentsPushedData                         = rpc.SessionExtensionsAttachmentsPushedData
 	SessionExtensionsLoadedData                                    = rpc.SessionExtensionsLoadedData
+	SessionFeedbackNudgeData                                       = rpc.SessionFeedbackNudgeData
 	SessionFusionCompletedData                                     = rpc.SessionFusionCompletedData
 	SessionFusionResolvedData                                      = rpc.SessionFusionResolvedData
 	SessionFusionRouteFailedData                                   = rpc.SessionFusionRouteFailedData
@@ -1148,6 +1149,7 @@ const (
 	SessionEventTypeSessionError                                         = rpc.SessionEventTypeSessionError
 	SessionEventTypeSessionExtensionsAttachmentsPushed                   = rpc.SessionEventTypeSessionExtensionsAttachmentsPushed
 	SessionEventTypeSessionExtensionsLoaded                              = rpc.SessionEventTypeSessionExtensionsLoaded
+	SessionEventTypeSessionFeedbackNudge                                 = rpc.SessionEventTypeSessionFeedbackNudge
 	SessionEventTypeSessionFusionCompleted                               = rpc.SessionEventTypeSessionFusionCompleted
 	SessionEventTypeSessionFusionResolved                                = rpc.SessionEventTypeSessionFusionResolved
 	SessionEventTypeSessionFusionRouteFailed                             = rpc.SessionEventTypeSessionFusionRouteFailed

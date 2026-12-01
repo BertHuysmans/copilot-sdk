@@ -255,10 +255,7 @@ async fn missing_provider_returns_client_global_handler_error() {
     )
     .await;
 
-    let response = timeout(TEST_TIMEOUT, read_framed(&mut server_read))
-        .await
-        .unwrap()
-        .unwrap();
+    let response = read_framed(&mut server_read).await.unwrap();
     assert_eq!(response["id"], 42);
     assert_eq!(response["error"]["code"], -32603);
     assert_eq!(
@@ -292,10 +289,7 @@ async fn provider_error_is_returned_as_json_rpc_error() {
     )
     .await;
 
-    let response = timeout(TEST_TIMEOUT, read_framed(&mut server_read))
-        .await
-        .unwrap()
-        .unwrap();
+    let response = read_framed(&mut server_read).await.unwrap();
     assert_eq!(response["id"], 43);
     assert_eq!(response["error"]["code"], -32603);
     assert!(
@@ -333,10 +327,7 @@ async fn provider_panic_is_returned_as_json_rpc_error() {
         )
         .await;
 
-        let response = timeout(TEST_TIMEOUT, read_framed(&mut server_read))
-            .await
-            .unwrap()
-            .unwrap();
+        let response = read_framed(&mut server_read).await.unwrap();
         assert_eq!(response["id"], id);
         assert_eq!(response["error"]["code"], -32603);
         assert_eq!(
@@ -421,11 +412,8 @@ async fn registration_precedes_session_work_and_routes_during_start() {
             }),
         )
         .await;
-        assert!(
-            timeout(Duration::from_millis(50), read_framed(&mut reader))
-                .await
-                .is_err()
-        );
+        // Read until the client closes the connection on stop.
+        read_framed(&mut reader).await
     });
 
     let client = Client::start(external_options(
@@ -440,9 +428,13 @@ async fn registration_precedes_session_work_and_routes_during_start() {
     .await
     .unwrap();
 
-    timeout(TEST_TIMEOUT, server).await.unwrap().unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     client.stop().await.unwrap();
+    let after_registration = server.await.unwrap();
+    assert!(
+        after_registration.is_none(),
+        "client sent a frame after registration: {after_registration:?}"
+    );
 }
 
 async fn serve_registered_client(
@@ -514,15 +506,9 @@ async fn shutdown_and_restart_do_not_reuse_or_duplicate_providers() {
     ))
     .await
     .unwrap();
-    timeout(TEST_TIMEOUT, response_rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    response_rx.recv().await.unwrap();
     first.stop().await.unwrap();
-    timeout(TEST_TIMEOUT, served_rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    served_rx.recv().await.unwrap();
 
     let second = Client::start(external_options(
         port,
@@ -535,16 +521,10 @@ async fn shutdown_and_restart_do_not_reuse_or_duplicate_providers() {
     ))
     .await
     .unwrap();
-    timeout(TEST_TIMEOUT, response_rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    response_rx.recv().await.unwrap();
     second.stop().await.unwrap();
-    timeout(TEST_TIMEOUT, served_rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    timeout(TEST_TIMEOUT, server).await.unwrap().unwrap();
+    served_rx.recv().await.unwrap();
+    server.await.unwrap();
 
     assert_eq!(first_calls.load(Ordering::SeqCst), 1);
     assert_eq!(second_calls.load(Ordering::SeqCst), 1);

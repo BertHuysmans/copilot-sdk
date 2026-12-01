@@ -133,9 +133,10 @@ class GeneratedRpcRecordsCoverageTest {
 
     @Test
     @AllowCopilotExperimental
-    void skills_discovery_preserves_released_constructor_and_wire_fields() throws Exception {
-        var constructor = SkillsDiscoverParams.class.getConstructor(List.class, List.class, List.class, Boolean.class);
-        var params = constructor.newInstance(List.of("/project"), List.of("/skills"), List.of("/ignored"), true);
+    void skills_discovery_builder_preserves_wire_fields() throws Exception {
+        var params = SkillsDiscoverParams.builder().projectPaths(List.of("/project"))
+                .skillDirectories(List.of("/skills")).ignoredSkillsLocations(List.of("/ignored"))
+                .excludeHostSkills(true).build();
         var mapper = new ObjectMapper();
         assertEquals(mapper.readTree("""
                 {"projectPaths":["/project"],"skillDirectories":["/skills"],
@@ -145,10 +146,10 @@ class GeneratedRpcRecordsCoverageTest {
 
     @Test
     @AllowCopilotExperimental
-    void skills_discovery_paths_preserves_released_constructor_and_wire_fields() throws Exception {
-        var constructor = SkillsGetDiscoveryPathsParams.class.getConstructor(List.class, List.class, List.class,
-                Boolean.class);
-        var params = constructor.newInstance(List.of("/skills"), List.of("/project"), List.of("/ignored"), true);
+    void skills_discovery_paths_builder_preserves_wire_fields() throws Exception {
+        var params = SkillsGetDiscoveryPathsParams.builder().skillDirectories(List.of("/skills"))
+                .projectPaths(List.of("/project")).ignoredSkillsLocations(List.of("/ignored")).excludeHostSkills(true)
+                .build();
         var mapper = new ObjectMapper();
         assertEquals(mapper.readTree("""
                 {"skillDirectories":["/skills"],"projectPaths":["/project"],

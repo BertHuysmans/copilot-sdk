@@ -258,11 +258,15 @@ type AccountGetWebURLResult struct {
 // persistence owner.
 // Experimental: AccountLoginProcessRequest is part of an experimental API and may change or
 // be removed.
+// Internal: AccountLoginProcessRequest is an internal SDK API and is not part of the public
+// surface.
 type AccountLoginProcessRequest interface {
 	accountLoginProcessRequest()
 	Operation() AccountLoginProcessRequestOperation
 }
 
+// Internal: RawAccountLoginProcessRequestData is an internal SDK API and is not part of the
+// public surface.
 type RawAccountLoginProcessRequestData struct {
 	Discriminator AccountLoginProcessRequestOperation
 	Raw           json.RawMessage
@@ -274,6 +278,8 @@ func (r RawAccountLoginProcessRequestData) Operation() AccountLoginProcessReques
 }
 
 // Cancels pending authorization and releases this owner.
+// Internal: AccountLoginProcessRequestClose is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessRequestClose struct {
 	// The opaque handle returned by open.
 	OwnerID string `json:"ownerId"`
@@ -285,6 +291,8 @@ func (AccountLoginProcessRequestClose) Operation() AccountLoginProcessRequestOpe
 }
 
 // Completes the owner's current authorization flow.
+// Internal: AccountLoginProcessRequestComplete is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestComplete struct {
 	// The opaque handle returned by open.
 	OwnerID string `json:"ownerId"`
@@ -296,6 +304,8 @@ func (AccountLoginProcessRequestComplete) Operation() AccountLoginProcessRequest
 }
 
 // Continues the same pending persistence operation after plaintext consent.
+// Internal: AccountLoginProcessRequestContinue is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestContinue struct {
 	// Whether the user consented to plaintext credential storage.
 	AllowPlaintext bool `json:"allowPlaintext"`
@@ -309,6 +319,8 @@ func (AccountLoginProcessRequestContinue) Operation() AccountLoginProcessRequest
 }
 
 // Removes only the credential that this owner currently resolves.
+// Internal: AccountLoginProcessRequestDiscard is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessRequestDiscard struct {
 	// The opaque handle returned by open.
 	OwnerID string `json:"ownerId"`
@@ -320,6 +332,8 @@ func (AccountLoginProcessRequestDiscard) Operation() AccountLoginProcessRequestO
 }
 
 // Creates a connection-owned authentication handle without starting a login flow.
+// Internal: AccountLoginProcessRequestOpen is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessRequestOpen struct {
 	// The original immutable authentication configuration.
 	// Internal: Context is part of the SDK's internal API surface and is not intended for
@@ -333,6 +347,8 @@ func (AccountLoginProcessRequestOpen) Operation() AccountLoginProcessRequestOper
 }
 
 // Opens the authorization page for the owner's current flow.
+// Internal: AccountLoginProcessRequestOpenBrowser is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestOpenBrowser struct {
 	// The opaque handle returned by open.
 	OwnerID string `json:"ownerId"`
@@ -344,6 +360,8 @@ func (AccountLoginProcessRequestOpenBrowser) Operation() AccountLoginProcessRequ
 }
 
 // Evaluates both organization policy channels against the owner's current credential.
+// Internal: AccountLoginProcessRequestPolicy is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessRequestPolicy struct {
 	// The original host's current policy inputs.
 	// Internal: Context is part of the SDK's internal API surface and is not intended for
@@ -359,6 +377,8 @@ func (AccountLoginProcessRequestPolicy) Operation() AccountLoginProcessRequestOp
 }
 
 // Starts the original device-code flow.
+// Internal: AccountLoginProcessRequestStartDevice is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestStartDevice struct {
 	// The normalized GitHub host.
 	Host string `json:"host"`
@@ -372,6 +392,8 @@ func (AccountLoginProcessRequestStartDevice) Operation() AccountLoginProcessRequ
 }
 
 // Starts the original loopback browser flow with its existing deadline and PKCE behavior.
+// Internal: AccountLoginProcessRequestStartWeb is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestStartWeb struct {
 	// The normalized GitHub host.
 	Host string `json:"host"`
@@ -385,6 +407,8 @@ func (AccountLoginProcessRequestStartWeb) Operation() AccountLoginProcessRequest
 }
 
 // Validates and persists a token through the original authentication handle.
+// Internal: AccountLoginProcessRequestToken is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessRequestToken struct {
 	// The normalized GitHub host.
 	Host string `json:"host"`
@@ -402,11 +426,15 @@ func (AccountLoginProcessRequestToken) Operation() AccountLoginProcessRequestOpe
 // The result of one connection-owned pre-session login action.
 // Experimental: AccountLoginProcessResult is part of an experimental API and may change or
 // be removed.
+// Internal: AccountLoginProcessResult is an internal SDK API and is not part of the public
+// surface.
 type AccountLoginProcessResult interface {
 	accountLoginProcessResult()
 	Kind() AccountLoginProcessResultKind
 }
 
+// Internal: RawAccountLoginProcessResultData is an internal SDK API and is not part of the
+// public surface.
 type RawAccountLoginProcessResultData struct {
 	Discriminator AccountLoginProcessResultKind
 	Raw           json.RawMessage
@@ -418,6 +446,8 @@ func (r RawAccountLoginProcessResultData) Kind() AccountLoginProcessResultKind {
 }
 
 // The device-code instructions to present to the user.
+// Internal: AccountLoginProcessResultDeviceCode is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessResultDeviceCode struct {
 	// The code the user enters.
 	UserCode string `json:"userCode"`
@@ -431,6 +461,8 @@ func (AccountLoginProcessResultDeviceCode) Kind() AccountLoginProcessResultKind 
 }
 
 // The current credential removal result.
+// Internal: AccountLoginProcessResultDiscarded is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessResultDiscarded struct {
 	// Whether a credential was removed.
 	Removed bool `json:"removed"`
@@ -442,6 +474,8 @@ func (AccountLoginProcessResultDiscarded) Kind() AccountLoginProcessResultKind {
 }
 
 // The requested browser or cleanup action completed.
+// Internal: AccountLoginProcessResultDone is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessResultDone struct {
 }
 
@@ -451,6 +485,8 @@ func (AccountLoginProcessResultDone) Kind() AccountLoginProcessResultKind {
 }
 
 // The original authentication owner is ready.
+// Internal: AccountLoginProcessResultOpened is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessResultOpened struct {
 	// The opaque owner identifier, usable only by this connection.
 	OwnerID string `json:"ownerId"`
@@ -462,6 +498,8 @@ func (AccountLoginProcessResultOpened) Kind() AccountLoginProcessResultKind {
 }
 
 // A persistence operation completed or requires user input.
+// Internal: AccountLoginProcessResultPersistence is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessResultPersistence struct {
 	// The original persistence result.
 	// Internal: Result is part of the SDK's internal API surface and is not intended for
@@ -475,6 +513,8 @@ func (AccountLoginProcessResultPersistence) Kind() AccountLoginProcessResultKind
 }
 
 // The organization policy verdict.
+// Internal: AccountLoginProcessResultPolicy is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessResultPolicy struct {
 	// The verdict from both original policy channels.
 	// Internal: Decision is part of the SDK's internal API surface and is not intended for
@@ -490,6 +530,8 @@ func (AccountLoginProcessResultPolicy) Kind() AccountLoginProcessResultKind {
 }
 
 // The authorization page for the original loopback flow.
+// Internal: AccountLoginProcessResultWeb is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessResultWeb struct {
 	// The authorization URL.
 	URL string `json:"url"`
@@ -3652,11 +3694,15 @@ type CafeMetricsRelease struct {
 // Immutable release lookup result.
 // Experimental: CafeMetricsResolveAdmissionRequest is part of an experimental API and may
 // change or be removed.
+// Internal: CafeMetricsResolveAdmissionRequest is an internal SDK API and is not part of
+// the public surface.
 type CafeMetricsResolveAdmissionRequest interface {
 	cafeMetricsResolveAdmissionRequest()
 	Kind() CafeMetricsResolveAdmissionRequestKind
 }
 
+// Internal: RawCafeMetricsResolveAdmissionRequestData is an internal SDK API and is not
+// part of the public surface.
 type RawCafeMetricsResolveAdmissionRequestData struct {
 	Discriminator CafeMetricsResolveAdmissionRequestKind
 	Raw           json.RawMessage
@@ -3667,6 +3713,8 @@ func (r RawCafeMetricsResolveAdmissionRequestData) Kind() CafeMetricsResolveAdmi
 	return r.Discriminator
 }
 
+// Internal: CafeMetricsResolveAdmissionRequestFailed is an internal SDK API and is not part
+// of the public surface.
 type CafeMetricsResolveAdmissionRequestFailed struct {
 	// Finite non-negative lookup duration in milliseconds.
 	LookupDurationMs float64 `json:"lookupDurationMs"`
@@ -3677,6 +3725,8 @@ func (CafeMetricsResolveAdmissionRequestFailed) Kind() CafeMetricsResolveAdmissi
 	return CafeMetricsResolveAdmissionRequestKindFailed
 }
 
+// Internal: CafeMetricsResolveAdmissionRequestSuccess is an internal SDK API and is not
+// part of the public surface.
 type CafeMetricsResolveAdmissionRequestSuccess struct {
 	// Finite non-negative lookup duration in milliseconds.
 	LookupDurationMs float64 `json:"lookupDurationMs"`
@@ -3694,11 +3744,15 @@ func (CafeMetricsResolveAdmissionRequestSuccess) Kind() CafeMetricsResolveAdmiss
 // Admission result.
 // Experimental: CafeMetricsResolveAdmissionResult is part of an experimental API and may
 // change or be removed.
+// Internal: CafeMetricsResolveAdmissionResult is an internal SDK API and is not part of the
+// public surface.
 type CafeMetricsResolveAdmissionResult interface {
 	cafeMetricsResolveAdmissionResult()
 	Kind() CafeMetricsResolveAdmissionResultKind
 }
 
+// Internal: RawCafeMetricsResolveAdmissionResultData is an internal SDK API and is not part
+// of the public surface.
 type RawCafeMetricsResolveAdmissionResultData struct {
 	Discriminator CafeMetricsResolveAdmissionResultKind
 	Raw           json.RawMessage
@@ -3709,6 +3763,8 @@ func (r RawCafeMetricsResolveAdmissionResultData) Kind() CafeMetricsResolveAdmis
 	return r.Discriminator
 }
 
+// Internal: CafeMetricsResolveAdmissionResultAlreadyResolved is an internal SDK API and is
+// not part of the public surface.
 type CafeMetricsResolveAdmissionResultAlreadyResolved struct {
 }
 
@@ -3717,6 +3773,8 @@ func (CafeMetricsResolveAdmissionResultAlreadyResolved) Kind() CafeMetricsResolv
 	return CafeMetricsResolveAdmissionResultKindAlreadyResolved
 }
 
+// Internal: CafeMetricsResolveAdmissionResultApplied is an internal SDK API and is not part
+// of the public surface.
 type CafeMetricsResolveAdmissionResultApplied struct {
 }
 
@@ -3725,6 +3783,8 @@ func (CafeMetricsResolveAdmissionResultApplied) Kind() CafeMetricsResolveAdmissi
 	return CafeMetricsResolveAdmissionResultKindApplied
 }
 
+// Internal: CafeMetricsResolveAdmissionResultNotStarted is an internal SDK API and is not
+// part of the public surface.
 type CafeMetricsResolveAdmissionResultNotStarted struct {
 }
 
@@ -3733,6 +3793,8 @@ func (CafeMetricsResolveAdmissionResultNotStarted) Kind() CafeMetricsResolveAdmi
 	return CafeMetricsResolveAdmissionResultKindNotStarted
 }
 
+// Internal: CafeMetricsResolveAdmissionResultShutdown is an internal SDK API and is not
+// part of the public surface.
 type CafeMetricsResolveAdmissionResultShutdown struct {
 }
 
@@ -8546,6 +8608,45 @@ type ExtensionManagedPolicy struct {
 	Standalone StandaloneExtensionAdmission `json:"standalone"`
 }
 
+// Host-owned extension installation inputs. The runtime retains the service, process
+// policy, and connection lifecycle.
+// Experimental: ExtensionsConfigureRequest is part of an experimental API and may change or
+// be removed.
+// Internal: ExtensionsConfigureRequest is an internal SDK API and is not part of the public
+// surface.
+type ExtensionsConfigureRequest struct {
+	// Environment names excluded from inherited child environments.
+	BlockedEnv []string `json:"blockedEnv"`
+	// Source-qualified extension identifiers disabled by the host.
+	DisabledIDs []string `json:"disabledIds"`
+	// Whether disabled identifiers follow the persisted settings on subsequent reloads.
+	DisabledIDsFromSettings bool `json:"disabledIdsFromSettings"`
+	// Whether this host offers the extension management tools to the model.
+	ExposeManagementTools *bool `json:"exposeManagementTools,omitempty"`
+	// Configuration home used for extension discovery and logs.
+	HomeDirectory string `json:"homeDirectory"`
+	// Discovery sources allowed by workspace trust. Omit to permit every policy-eligible source.
+	IncludeSources []string `json:"includeSources,omitzero"`
+	// Existing runtime startup barrier to settle with this installation.
+	InitialStartupToken *string `json:"initialStartupToken,omitempty"`
+	// Whether installation starts extension processes.
+	LaunchProcesses bool `json:"launchProcesses"`
+	// Whether extension management tools can change extension state.
+	ManagementToolsEnabled bool `json:"managementToolsEnabled"`
+	// Project root used for extension discovery.
+	ProjectRoot string `json:"projectRoot"`
+	// Whether unchanged activations survive this installation.
+	RetainProcessesIfUnchanged bool `json:"retainProcessesIfUnchanged"`
+	// SDK module path supplied to extension children.
+	SDKPath string `json:"sdkPath"`
+	// Session state directory, when workspace storage is enabled.
+	SessionStatePath *string `json:"sessionStatePath,omitempty"`
+	// Settings file used to persist extension preferences.
+	SettingsPath *string `json:"settingsPath,omitempty"`
+	// Working directory used for extension discovery and child processes.
+	WorkingDirectory string `json:"workingDirectory"`
+}
+
 // Source-qualified extension identifier to disable for the session.
 // Experimental: ExtensionsDisableRequest is part of an experimental API and may change or
 // be removed.
@@ -8572,6 +8673,20 @@ type ExtensionsEnableRequest struct {
 type ExtensionsEnableResult struct {
 }
 
+// Canonical extension policy and readiness for an existing local session.
+// Experimental: ExtensionsHostState is part of an experimental API and may change or be
+// removed.
+// Internal: ExtensionsHostState is an internal SDK API and is not part of the public
+// surface.
+type ExtensionsHostState struct {
+	// Configuration directory from the canonical session settings, when set.
+	ConfigDir *string `json:"configDir,omitempty"`
+	// Extension configuration, session negotiation, or initial extension startup remains active.
+	InitialStartupPending bool `json:"initialStartupPending"`
+	// An SDK create or resume explicitly disabled extensions for this session.
+	UserOptedOut bool `json:"userOptedOut"`
+}
+
 // Session-owned extension source overrides. These do not enable extensions or activate
 // plugins.
 // Experimental: ExtensionSources is part of an experimental API and may change or be
@@ -8583,9 +8698,22 @@ type ExtensionSources struct {
 	// Discover project extensions when true; exclude them when false. Omission preserves
 	// existing discovery and trust checks.
 	Project *bool `json:"project,omitempty"`
+	// Permit session-owned extensions, including agent-authored extensions. Defaults to true;
+	// management and file authoring are unaffected.
+	Session *bool `json:"session,omitempty"`
 	// Discover personal extensions when true; exclude them when false. Omission preserves
 	// existing discovery.
 	User *bool `json:"user,omitempty"`
+}
+
+// The live extension management gate for the current session service.
+// Experimental: ExtensionsSetManagementToolsRequest is part of an experimental API and may
+// change or be removed.
+// Internal: ExtensionsSetManagementToolsRequest is an internal SDK API and is not part of
+// the public surface.
+type ExtensionsSetManagementToolsRequest struct {
+	// Whether extension management tools can change extension state.
+	Enabled bool `json:"enabled"`
 }
 
 // Tool call result (string or expanded result object)
@@ -10286,11 +10414,14 @@ type GitHubFetchRequestID struct {
 // The HTTP response or a classified request failure.
 // Experimental: GitHubFetchResult is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubFetchResult is an internal SDK API and is not part of the public surface.
 type GitHubFetchResult interface {
 	githubFetchResult()
 	Kind() GitHubFetchResultKind
 }
 
+// Internal: RawGitHubFetchResultData is an internal SDK API and is not part of the public
+// surface.
 type RawGitHubFetchResultData struct {
 	Discriminator GitHubFetchResultKind
 	Raw           json.RawMessage
@@ -10301,6 +10432,8 @@ func (r RawGitHubFetchResultData) Kind() GitHubFetchResultKind {
 	return r.Discriminator
 }
 
+// Internal: GitHubFetchResultCircuitBreaker is an internal SDK API and is not part of the
+// public surface.
 type GitHubFetchResultCircuitBreaker struct {
 	// Host whose breaker is open.
 	Host string `json:"host"`
@@ -10315,6 +10448,8 @@ func (GitHubFetchResultCircuitBreaker) Kind() GitHubFetchResultKind {
 	return GitHubFetchResultKindCircuitBreaker
 }
 
+// Internal: GitHubFetchResultFailed is an internal SDK API and is not part of the public
+// surface.
 type GitHubFetchResultFailed struct {
 	// Authentication, transport, or cancellation error.
 	Message string `json:"message"`
@@ -10325,6 +10460,8 @@ func (GitHubFetchResultFailed) Kind() GitHubFetchResultKind {
 	return GitHubFetchResultKindFailed
 }
 
+// Internal: GitHubFetchResultProxyResponse is an internal SDK API and is not part of the
+// public surface.
 type GitHubFetchResultProxyResponse struct {
 	// Complete proxy failure message.
 	Message string `json:"message"`
@@ -10337,6 +10474,8 @@ func (GitHubFetchResultProxyResponse) Kind() GitHubFetchResultKind {
 	return GitHubFetchResultKindProxyResponse
 }
 
+// Internal: GitHubFetchResultResponse is an internal SDK API and is not part of the public
+// surface.
 type GitHubFetchResultResponse struct {
 	// Complete response bytes encoded as base64.
 	BodyBase64 string `json:"bodyBase64"`
@@ -10740,11 +10879,15 @@ type GitHubReleaseSnapshotRequest struct {
 // RPC errors.
 // Experimental: GitHubReleaseSnapshotResult is part of an experimental API and may change
 // or be removed.
+// Internal: GitHubReleaseSnapshotResult is an internal SDK API and is not part of the
+// public surface.
 type GitHubReleaseSnapshotResult interface {
 	githubReleaseSnapshotResult()
 	Outcome() GitHubReleaseSnapshotResultOutcome
 }
 
+// Internal: RawGitHubReleaseSnapshotResultData is an internal SDK API and is not part of
+// the public surface.
 type RawGitHubReleaseSnapshotResultData struct {
 	Discriminator GitHubReleaseSnapshotResultOutcome
 	Raw           json.RawMessage
@@ -10756,6 +10899,8 @@ func (r RawGitHubReleaseSnapshotResultData) Outcome() GitHubReleaseSnapshotResul
 }
 
 // The release lookup failed.
+// Internal: GitHubReleaseSnapshotResultFailed is an internal SDK API and is not part of the
+// public surface.
 type GitHubReleaseSnapshotResultFailed struct {
 	// The original user-facing lookup failure.
 	Error string `json:"error"`
@@ -10773,6 +10918,8 @@ func (GitHubReleaseSnapshotResultFailed) Outcome() GitHubReleaseSnapshotResultOu
 }
 
 // The release lookup succeeded.
+// Internal: GitHubReleaseSnapshotResultSuccess is an internal SDK API and is not part of
+// the public surface.
 type GitHubReleaseSnapshotResultSuccess struct {
 	// The newest release in the selected update channel, when one exists.
 	// Internal: AutomaticUpdateCandidate is part of the SDK's internal API surface and is not
@@ -11382,6 +11529,9 @@ type GlobalStateLoadResult struct {
 	// When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the
 	// once-per-day cap for non-staff users across restarts.
 	AutoFeedbackLastPromptedAt *string `json:"autoFeedbackLastPromptedAt,omitempty"`
+	// When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces
+	// the nudge's roughly monthly cap (weekly for staff) across restarts.
+	FeedbackNudgeLastShownAt *string `json:"feedbackNudgeLastShownAt,omitempty"`
 	// When the host first ran on this machine.
 	FirstLaunchAt *string `json:"firstLaunchAt,omitempty"`
 	// Plugins installed on this machine.
@@ -12056,6 +12206,28 @@ type HostAgentRegistrySpawnRequest struct {
 	RequestID string `json:"requestId"`
 }
 
+// Application callbacks from the original SDK-owned runtime controller.
+// Experimental: HostApplicationCallbacksRegisterRequest is part of an experimental API and
+// may change or be removed.
+// Internal: HostApplicationCallbacksRegisterRequest is an internal SDK API and is not part
+// of the public surface.
+type HostApplicationCallbacksRegisterRequest struct {
+	// Ask the original application for its CLI documentation help.
+	CLIDocumentationHelp *bool `json:"cliDocumentationHelp,omitempty"`
+	// Notify the original application when extension negotiation or configuration settles.
+	ExtensionHostStateChanged *bool `json:"extensionHostStateChanged,omitempty"`
+	// Forward host-driven MCP OAuth store, progress, and authorization requests to this
+	// application.
+	MCPOauth *bool `json:"mcpOauth,omitempty"`
+	// Allow memory snapshot requests to the original application.
+	MemorySnapshots *bool `json:"memorySnapshots,omitempty"`
+	// Ask the application to release session-local resources during canonical shutdown.
+	SessionDisposal *bool `json:"sessionDisposal,omitempty"`
+	// Ask the original application to finish its cleanup and final telemetry before runtime
+	// shutdown.
+	Shutdown *bool `json:"shutdown,omitempty"`
+}
+
 // A decrypted credential presented by a supervised hosting participant.
 // Experimental: HostAuthenticateRequest is part of an experimental API and may change or be
 // removed.
@@ -12153,6 +12325,11 @@ type HostCallbackCaller struct {
 	IsExtension bool `json:"isExtension"`
 }
 
+// Experimental: HostCallbacksRegisterApplicationResult is part of an experimental API and
+// may change or be removed.
+type HostCallbacksRegisterApplicationResult struct {
+}
+
 // Callbacks supplied by the original SDK-owned runtime controller.
 // Experimental: HostCallbacksRegisterRequest is part of an experimental API and may change
 // or be removed.
@@ -12213,6 +12390,16 @@ type HostConfiguration struct {
 	ResumeFactory bool `json:"resumeFactory"`
 	// Whether session materialization is delegated to the owning application.
 	SessionFactory bool `json:"sessionFactory"`
+}
+
+// Experimental: HostConfigureSessionDefaultsResult is part of an experimental API and may
+// change or be removed.
+type HostConfigureSessionDefaultsResult struct {
+}
+
+// Experimental: HostConfigureTelemetryResult is part of an experimental API and may change
+// or be removed.
+type HostConfigureTelemetryResult struct {
 }
 
 // The resident session the application has materialized on its own connection.
@@ -12423,11 +12610,39 @@ type HostGitHubEnvironmentOptions struct {
 	ComputeID string `json:"computeId"`
 	// Human-readable environment display name.
 	Name string `json:"name"`
-	// Require sealed, connection-bound authentication (default true), independent of listener
-	// address. False permits unsealed direct credentials and unbound sealed relay credentials;
-	// use only when the caller fully controls and trusts the direct transport. Relay token
-	// encryption remains mandatory.
+	// Require sealed, connection-bound authentication for relay clients (default true). False
+	// permits unbound sealed relay credentials for compatibility; these credentials are
+	// replayable. Direct listeners always require sealed, connection-bound authentication.
+	// Relay token encryption remains mandatory.
 	RequireConnectionBinding *bool `json:"requireConnectionBinding,omitempty"`
+}
+
+// Startup inputs for a hosted JSON-RPC service, including IDE background hosts and
+// automation workers.
+// Experimental: HostJSONRPCBootstrapOptions is part of an experimental API and may change
+// or be removed.
+// Internal: HostJSONRPCBootstrapOptions is an internal SDK API and is not part of the
+// public surface.
+type HostJSONRPCBootstrapOptions struct {
+	// Create a foreground session and publish local discovery until this transport stops.
+	// Internal: ManagedSession is part of the SDK's internal API surface and is not intended
+	// for external use.
+	ManagedSession *HostManagedSessionOptions `json:"managedSession,omitempty"`
+	// Reserve unused local storage and use this default ID for standard-stream session creation.
+	NewSessionID *string `json:"newSessionId,omitempty"`
+	// Provider configuration used to preload a session.
+	ProviderContextID *string `json:"providerContextId,omitempty"`
+	// Enable remote task hosting and steering.
+	Remote *bool `json:"remote,omitempty"`
+	// Host preference for session export.
+	RemoteExport *bool `json:"remoteExport,omitempty"`
+	// Whether this host allows remote sessions.
+	RemoteSessions *bool `json:"remoteSessions,omitempty"`
+	// Resolve and preload a local session or a hostable remote task before accepting
+	// connections.
+	Resume *string `json:"resume,omitempty"`
+	// Explicit session synchronization preference.
+	SyncSession *bool `json:"syncSession,omitempty"`
 }
 
 // Reads a running host's catalog or the runtime's saved default catalog.
@@ -12475,12 +12690,128 @@ type HostLocalServerOptions struct {
 	Token *string `json:"token,omitempty"`
 }
 
+// Foreground-session inputs for a locally discoverable background host.
+// Experimental: HostManagedSessionOptions is part of an experimental API and may change or
+// be removed.
+// Internal: HostManagedSessionOptions is an internal SDK API and is not part of the public
+// surface.
+type HostManagedSessionOptions struct {
+	// Custom agent selected before discovery publication.
+	Agent *string `json:"agent,omitempty"`
+	// Approve tools and allow unrestricted paths and URLs.
+	AllowAll *bool `json:"allowAll,omitempty"`
+	// Allow unrestricted paths.
+	AllowAllPaths *bool `json:"allowAllPaths,omitempty"`
+	// Approve tool requests without an interactive prompt.
+	AllowAllTools *bool `json:"allowAllTools,omitempty"`
+	// Allow unrestricted URLs.
+	AllowAllURLs *bool `json:"allowAllUrls,omitempty"`
+	// Optional application state root used for local discovery.
+	CopilotHome *string `json:"copilotHome,omitempty"`
+	// Operating-system home directory used for local discovery.
+	HomeDirectory string `json:"homeDirectory"`
+	// Initial execution limits.
+	Limits *SessionLimitsConfig `json:"limits,omitempty"`
+	// Initial model selection.
+	Model *string `json:"model,omitempty"`
+	// Initial friendly session name.
+	Name *string `json:"name,omitempty"`
+	// Application launch identity used by ownership-checked exit cleanup.
+	StartedAt string `json:"startedAt"`
+	// Application version recorded in discovery.
+	Version string `json:"version"`
+	// Working directory for the foreground session.
+	WorkingDirectory string `json:"workingDirectory"`
+}
+
 // The resident session the application has materialized on its own connection.
 // Experimental: HostMaterializeSessionResult is part of an experimental API and may change
 // or be removed.
 type HostMaterializeSessionResult struct {
 	// Runtime session UUID materialized on the application's SDK connection.
 	SessionID string `json:"sessionId"`
+}
+
+// Authorization URL from a specific host-driven MCP OAuth flow.
+// Experimental: HostMCPOauthAuthorizationURLRequest is part of an experimental API and may
+// change or be removed.
+// Internal: HostMCPOauthAuthorizationURLRequest is an internal SDK API and is not part of
+// the public surface.
+type HostMCPOauthAuthorizationURLRequest struct {
+	// URL the application presents to the user.
+	AuthorizationURL string `json:"authorizationUrl"`
+	// Identifier of the active host-driven flow.
+	FlowID string `json:"flowId"`
+	// Canonical native session identifier.
+	SessionID string `json:"sessionId"`
+}
+
+// Progress from a specific host-driven MCP OAuth flow.
+// Experimental: HostMCPOauthFlowStatusRequest is part of an experimental API and may change
+// or be removed.
+// Internal: HostMCPOauthFlowStatusRequest is an internal SDK API and is not part of the
+// public surface.
+type HostMCPOauthFlowStatusRequest struct {
+	// Identifier of the active host-driven flow.
+	FlowID string `json:"flowId"`
+	// Optional explanation for the status.
+	Message *string `json:"message"`
+	// Optional serialized flow details.
+	PayloadJSON *string `json:"payloadJson"`
+	// Canonical native session identifier.
+	SessionID string `json:"sessionId"`
+	// Runtime OAuth flow status.
+	Status string `json:"status"`
+}
+
+// An MCP OAuth store operation on the application's registered store.
+// Experimental: HostMCPOauthStoreRequest is part of an experimental API and may change or
+// be removed.
+// Internal: HostMCPOauthStoreRequest is an internal SDK API and is not part of the public
+// surface.
+type HostMCPOauthStoreRequest struct {
+	// Arguments for that store method.
+	Args any `json:"args"`
+	// Store method already selected by the runtime's OAuth store implementation.
+	Method string `json:"method"`
+	// Canonical native session identifier.
+	SessionID string `json:"sessionId"`
+	// Application store identifier from the host-driven flow.
+	StoreID string `json:"storeId"`
+}
+
+// The application store's response to a read or write.
+// Experimental: HostMCPOauthStoreResult is part of an experimental API and may change or be
+// removed.
+// Internal: HostMCPOauthStoreResult is an internal SDK API and is not part of the public
+// surface.
+type HostMCPOauthStoreResult struct {
+	// Store failure text.
+	Error *string `json:"error,omitempty"`
+	// Whether the store operation succeeded.
+	Ok bool `json:"ok"`
+	// Successful store result, including null for an absent grant.
+	Value any `json:"value,omitempty"`
+}
+
+// A runtime request for an application memory snapshot.
+// Experimental: HostMemorySnapshotRequest is part of an experimental API and may change or
+// be removed.
+// Internal: HostMemorySnapshotRequest is an internal SDK API and is not part of the public
+// surface.
+type HostMemorySnapshotRequest struct {
+	// Include the application's detailed memory information.
+	CaptureFullMemory bool `json:"captureFullMemory"`
+}
+
+// Memory information returned by the original application.
+// Experimental: HostMemorySnapshotResult is part of an experimental API and may change or
+// be removed.
+// Internal: HostMemorySnapshotResult is an internal SDK API and is not part of the public
+// surface.
+type HostMemorySnapshotResult struct {
+	// Application memory snapshot, or null when no snapshot is available.
+	Snapshot *string `json:"snapshot"`
 }
 
 // One non-prompting host-policy decision requested before the runtime invokes the Assisted
@@ -12512,6 +12843,30 @@ type HostPolicyPreCheckResult struct {
 	Decision HostPolicyPreCheckDecision `json:"decision"`
 	// Policy revision used for the decision.
 	PolicyRevision int64 `json:"policyRevision"`
+}
+
+// Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.
+// Experimental: HostPrepareMCPGitHubAuthRequest is part of an experimental API and may
+// change or be removed.
+// Internal: HostPrepareMCPGitHubAuthRequest is an internal SDK API and is not part of the
+// public surface.
+type HostPrepareMCPGitHubAuthRequest struct {
+	// Unprepared explicit MCP server configuration, serialized as JSON.
+	AdditionalConfigJSON string `json:"additionalConfigJson"`
+	// Explicit server-name and approved-origin pairs from the application.
+	Specifications []string `json:"specifications"`
+}
+
+// Remaining MCP configuration after the canonical runtime records GitHub-account approvals.
+// Experimental: HostPrepareMCPGitHubAuthResult is part of an experimental API and may
+// change or be removed.
+// Internal: HostPrepareMCPGitHubAuthResult is an internal SDK API and is not part of the
+// public surface.
+// Internal: HostPrepareMCPGitHubAuthResult is an internal SDK API and is not part of the
+// public surface.
+type HostPrepareMCPGitHubAuthResult struct {
+	// Explicit MCP configuration after approved servers move into native grant storage.
+	AdditionalConfigJSON string `json:"additionalConfigJson"`
 }
 
 // Publishes a resident session attached to the listener's owning connection.
@@ -12585,6 +12940,48 @@ type HostRegisterSessionResult struct {
 type HostReleaseSessionResult struct {
 }
 
+// Release a session retention lease from its original controller connection.
+// Experimental: HostReleaseSessionRetentionRequest is part of an experimental API and may
+// change or be removed.
+// Internal: HostReleaseSessionRetentionRequest is an internal SDK API and is not part of
+// the public surface.
+type HostReleaseSessionRetentionRequest struct {
+	// Runtime lease identifier from host.retainSession.
+	RetentionID int64 `json:"retentionId"`
+	// Session associated with the lease.
+	SessionID string `json:"sessionId"`
+}
+
+// Whether the caller released its session retention lease.
+// Experimental: HostReleaseSessionRetentionResult is part of an experimental API and may
+// change or be removed.
+// Internal: HostReleaseSessionRetentionResult is an internal SDK API and is not part of the
+// public surface.
+type HostReleaseSessionRetentionResult struct {
+	// False for an unknown, foreign, or already released lease.
+	Released bool `json:"released"`
+}
+
+// A session retained by the original runtime controller.
+// Experimental: HostRetainSessionRequest is part of an experimental API and may change or
+// be removed.
+// Internal: HostRetainSessionRequest is an internal SDK API and is not part of the public
+// surface.
+type HostRetainSessionRequest struct {
+	// Existing local session to retain independently of foreground selection.
+	SessionID string `json:"sessionId"`
+}
+
+// A connection-owned session retention lease.
+// Experimental: HostRetainSessionResult is part of an experimental API and may change or be
+// removed.
+// Internal: HostRetainSessionResult is an internal SDK API and is not part of the public
+// surface.
+type HostRetainSessionResult struct {
+	// Runtime lease identifier, released automatically when its connection closes.
+	RetentionID int64 `json:"retentionId"`
+}
+
 // Trusted admission context, not inference authentication or session configuration.
 // Experimental: HostSessionAuthentication is part of an experimental API and may change or
 // be removed.
@@ -12632,6 +13029,133 @@ type HostSessionAuthenticationNone struct {
 func (HostSessionAuthenticationNone) hostSessionAuthentication() {}
 func (HostSessionAuthenticationNone) Mode() HostSessionAuthenticationMode {
 	return HostSessionAuthenticationModeNone
+}
+
+// A rendered application shutdown error.
+// Experimental: HostSessionCleanupError is part of an experimental API and may change or be
+// removed.
+// Internal: HostSessionCleanupError is an internal SDK API and is not part of the public
+// surface.
+type HostSessionCleanupError interface {
+	hostSessionCleanupError()
+	Kind() HostSessionCleanupErrorKind
+}
+
+// Internal: RawHostSessionCleanupErrorData is an internal SDK API and is not part of the
+// public surface.
+type RawHostSessionCleanupErrorData struct {
+	Discriminator HostSessionCleanupErrorKind
+	Raw           json.RawMessage
+}
+
+func (RawHostSessionCleanupErrorData) hostSessionCleanupError() {}
+func (r RawHostSessionCleanupErrorData) Kind() HostSessionCleanupErrorKind {
+	return r.Discriminator
+}
+
+// The application rendered the original failure.
+// Internal: HostSessionCleanupErrorRendered is an internal SDK API and is not part of the
+// public surface.
+type HostSessionCleanupErrorRendered struct {
+	// Original failure text, sanitized by the runtime before publication.
+	Message string `json:"message"`
+}
+
+func (HostSessionCleanupErrorRendered) hostSessionCleanupError() {}
+func (HostSessionCleanupErrorRendered) Kind() HostSessionCleanupErrorKind {
+	return HostSessionCleanupErrorKindRendered
+}
+
+// Rendering the original application error failed.
+// Internal: HostSessionCleanupErrorRenderingFailure is an internal SDK API and is not part
+// of the public surface.
+type HostSessionCleanupErrorRenderingFailure struct {
+	// Native boundary error from the failed rendering operation.
+	// Internal: Secondary is part of the SDK's internal API surface and is not intended for
+	// external use.
+	Secondary HostSessionCleanupRenderingFailure `json:"secondary"`
+}
+
+func (HostSessionCleanupErrorRenderingFailure) hostSessionCleanupError() {}
+func (HostSessionCleanupErrorRenderingFailure) Kind() HostSessionCleanupErrorKind {
+	return HostSessionCleanupErrorKindRenderingFailure
+}
+
+// A cleanup failure whose attribution the runtime verifies before publication.
+// Experimental: HostSessionCleanupFailure is part of an experimental API and may change or
+// be removed.
+// Internal: HostSessionCleanupFailure is an internal SDK API and is not part of the public
+// surface.
+type HostSessionCleanupFailure struct {
+	// Rendered application error.
+	// Internal: Failure is part of the SDK's internal API surface and is not intended for
+	// external use.
+	Failure HostSessionCleanupError `json:"failure"`
+	// Original native resource generation.
+	Generation string `json:"generation"`
+	// Native resource of the application facade.
+	NativeSessionID string `json:"nativeSessionId"`
+	// Original application binding token.
+	RegistrationToken string `json:"registrationToken"`
+}
+
+// An error from the native callback boundary while rendering a cleanup failure.
+// Experimental: HostSessionCleanupRenderingFailure is part of an experimental API and may
+// change or be removed.
+// Internal: HostSessionCleanupRenderingFailure is an internal SDK API and is not part of
+// the public surface.
+type HostSessionCleanupRenderingFailure struct {
+	// The boundary error's cause, when present.
+	Cause *HostSessionCleanupRenderingFailure `json:"cause"`
+	// Native callback error discriminator.
+	// Internal: Kind is part of the SDK's internal API surface and is not intended for external
+	// use.
+	Kind HostSessionCleanupRenderingFailureKind `json:"kind"`
+	// Boundary error message.
+	Message string `json:"message"`
+	// Native callback status.
+	Status string `json:"status"`
+}
+
+// A callback failed at the Node native boundary.
+// Experimental: HostSessionCleanupRenderingFailureKind is part of an experimental API and
+// may change or be removed.
+// Internal: HostSessionCleanupRenderingFailureKind is an internal SDK API and is not part
+// of the public surface.
+type HostSessionCleanupRenderingFailureKind = HostSessionCleanupRenderingFailureKindValue
+
+// An application cleanup request within the runtime-owned session close operation.
+// Experimental: HostSessionCleanupRequest is part of an experimental API and may change or
+// be removed.
+// Internal: HostSessionCleanupRequest is an internal SDK API and is not part of the public
+// surface.
+type HostSessionCleanupRequest struct {
+	// Whether session-end hooks may finish independently of the caller.
+	DetachSessionEndHooks bool `json:"detachSessionEndHooks"`
+	// Canonical public session identifier.
+	SessionID string `json:"sessionId"`
+}
+
+// Result of application cleanup before native shutdown.
+// Experimental: HostSessionCleanupResult is part of an experimental API and may change or
+// be removed.
+// Internal: HostSessionCleanupResult is an internal SDK API and is not part of the public
+// surface.
+type HostSessionCleanupResult struct {
+	// Application shutdown failure bound to its original native session generation.
+	// Internal: FacadeShutdownFailure is part of the SDK's internal API surface and is not
+	// intended for external use.
+	FacadeShutdownFailure *HostSessionCleanupFailure `json:"facadeShutdownFailure,omitempty"`
+}
+
+// A request to release application references after canonical session shutdown.
+// Experimental: HostSessionClosedRequest is part of an experimental API and may change or
+// be removed.
+// Internal: HostSessionClosedRequest is an internal SDK API and is not part of the public
+// surface.
+type HostSessionClosedRequest struct {
+	// Canonical public session identifier.
+	SessionID string `json:"sessionId"`
 }
 
 // Application callback routed over its existing SDK connection.
@@ -12719,6 +13243,21 @@ type HostSessionSummary struct {
 	Title string `json:"title"`
 }
 
+// The foreground selection already made by the original runtime controller.
+// Experimental: HostSetForegroundSessionRequest is part of an experimental API and may
+// change or be removed.
+// Internal: HostSetForegroundSessionRequest is an internal SDK API and is not part of the
+// public surface.
+type HostSetForegroundSessionRequest struct {
+	// Existing local session, or null to clear the foreground selection.
+	SessionID *string `json:"sessionId"`
+}
+
+// Experimental: HostSetForegroundSessionResult is part of an experimental API and may
+// change or be removed.
+type HostSetForegroundSessionResult struct {
+}
+
 // Changes remote session creation admission without disconnecting clients.
 // Experimental: HostSetSessionCreationPolicyRequest is part of an experimental API and may
 // change or be removed.
@@ -12787,6 +13326,38 @@ type HostStartResult struct {
 	URL *string `json:"url,omitempty"`
 }
 
+// Application facts for the runtime-owned process telemetry pipeline.
+// Experimental: HostTelemetryConfiguration is part of an experimental API and may change or
+// be removed.
+// Internal: HostTelemetryConfiguration is an internal SDK API and is not part of the public
+// surface.
+type HostTelemetryConfiguration struct {
+	// Runtime telemetry service configuration serialized by the host.
+	HostConfigJSON string `json:"hostConfigJson"`
+	// Resolved application telemetry policy and attribution.
+	// Internal: Options is part of the SDK's internal API surface and is not intended for
+	// external use.
+	Options HostTelemetryOptions `json:"options"`
+}
+
+// Resolved attribution and policy for an application-owned runtime.
+// Experimental: HostTelemetryOptions is part of an experimental API and may change or be
+// removed.
+// Internal: HostTelemetryOptions is an internal SDK API and is not part of the public
+// surface.
+type HostTelemetryOptions struct {
+	// First-party client type: cli-interactive, cli-prompt, cli-acp, or cli-server.
+	ClientType string `json:"clientType"`
+	// Whether this application has staff configuration.
+	ConfigStaff bool `json:"configStaff"`
+	// Whether a custom model provider disables first-party uploads.
+	HasCustomProvider bool `json:"hasCustomProvider"`
+	// Whether this application runs in server mode.
+	ServerMode bool `json:"serverMode"`
+	// Whether streamer mode disables sensitive diagnostics.
+	StreamerMode bool `json:"streamerMode"`
+}
+
 // Selects a transport owned by this SDK connection.
 // Experimental: HostTransportRequest is part of an experimental API and may change or be
 // removed.
@@ -12818,6 +13389,10 @@ type HostTransportsStopResult struct {
 type HostTransportStartRequest struct {
 	// Required ACP launcher inputs. Omit for JSON-RPC.
 	Acp *HostAcpTransportOptions `json:"acp,omitempty"`
+	// Optional JSON-RPC host bootstrap. Requires the owning native SDK connection.
+	// Internal: Bootstrap is part of the SDK's internal API surface and is not intended for
+	// external use.
+	Bootstrap *HostJSONRPCBootstrapOptions `json:"bootstrap,omitempty"`
 	// SDK JSON-RPC connection token. Required for non-loopback JSON-RPC listeners; unsupported
 	// for ACP.
 	ConnectionToken *string `json:"connectionToken,omitempty"`
@@ -18417,11 +18992,14 @@ type MCPOauthFlowStatusResult struct {
 // Credential owner for a host-driven OAuth flow.
 // Experimental: MCPOauthFlowStore is part of an experimental API and may change or be
 // removed.
+// Internal: MCPOauthFlowStore is an internal SDK API and is not part of the public surface.
 type MCPOauthFlowStore interface {
 	mcpOauthFlowStore()
 	Kind() MCPOauthFlowStoreKind
 }
 
+// Internal: RawMCPOauthFlowStoreData is an internal SDK API and is not part of the public
+// surface.
 type RawMCPOauthFlowStoreData struct {
 	Discriminator MCPOauthFlowStoreKind
 	Raw           json.RawMessage
@@ -18433,6 +19011,8 @@ func (r RawMCPOauthFlowStoreData) Kind() MCPOauthFlowStoreKind {
 }
 
 // Call the original requester's OAuth store host effects.
+// Internal: MCPOauthFlowStoreCallback is an internal SDK API and is not part of the public
+// surface.
 type MCPOauthFlowStoreCallback struct {
 	// Host-owned callback store identity.
 	StoreID string `json:"storeId"`
@@ -18444,6 +19024,8 @@ func (MCPOauthFlowStoreCallback) Kind() MCPOauthFlowStoreKind {
 }
 
 // Retain an isolated in-memory store until disposal or requester detachment.
+// Internal: MCPOauthFlowStoreMemory is an internal SDK API and is not part of the public
+// surface.
 type MCPOauthFlowStoreMemory struct {
 	// Identity chosen by the host, scoped to this session requester.
 	StoreID string `json:"storeId"`
@@ -18455,6 +19037,8 @@ func (MCPOauthFlowStoreMemory) Kind() MCPOauthFlowStoreKind {
 }
 
 // Use the host's configured profile directory.
+// Internal: MCPOauthFlowStorePersistent is an internal SDK API and is not part of the
+// public surface.
 type MCPOauthFlowStorePersistent struct {
 	// Profile directory containing the OAuth credential store.
 	ConfigDir string `json:"configDir"`
@@ -18470,6 +19054,8 @@ func (MCPOauthFlowStorePersistent) Kind() MCPOauthFlowStoreKind {
 }
 
 // Use the current session authorizer's store.
+// Internal: MCPOauthFlowStoreSession is an internal SDK API and is not part of the public
+// surface.
 type MCPOauthFlowStoreSession struct {
 }
 
@@ -18877,11 +19463,15 @@ type MCPOauthTestConnectionRequest struct {
 // Outcome of the tokenless handshake, with the original challenge when available.
 // Experimental: MCPOauthTestConnectionResult is part of an experimental API and may change
 // or be removed.
+// Internal: MCPOauthTestConnectionResult is an internal SDK API and is not part of the
+// public surface.
 type MCPOauthTestConnectionResult interface {
 	mcpOauthTestConnectionResult()
 	Status() MCPOauthTestConnectionResultStatus
 }
 
+// Internal: RawMCPOauthTestConnectionResultData is an internal SDK API and is not part of
+// the public surface.
 type RawMCPOauthTestConnectionResultData struct {
 	Discriminator MCPOauthTestConnectionResultStatus
 	Raw           json.RawMessage
@@ -18893,6 +19483,8 @@ func (r RawMCPOauthTestConnectionResultData) Status() MCPOauthTestConnectionResu
 }
 
 // The server accepted an unauthenticated initialize request.
+// Internal: MCPOauthTestConnectionResultConnected is an internal SDK API and is not part of
+// the public surface.
 type MCPOauthTestConnectionResultConnected struct {
 }
 
@@ -18902,6 +19494,8 @@ func (MCPOauthTestConnectionResultConnected) Status() MCPOauthTestConnectionResu
 }
 
 // The handshake failed for a reason other than authentication.
+// Internal: MCPOauthTestConnectionResultFailed is an internal SDK API and is not part of
+// the public surface.
 type MCPOauthTestConnectionResultFailed struct {
 	// Transport or session policy failure detail.
 	Error string `json:"error"`
@@ -18913,6 +19507,8 @@ func (MCPOauthTestConnectionResultFailed) Status() MCPOauthTestConnectionResultS
 }
 
 // The server refused the initialize request with an authentication challenge.
+// Internal: MCPOauthTestConnectionResultNeedsAuth is an internal SDK API and is not part of
+// the public surface.
 type MCPOauthTestConnectionResultNeedsAuth struct {
 	// The transport's authentication error message.
 	Error string `json:"error"`
@@ -21275,6 +21871,63 @@ type ModelContextTierOption struct {
 	Value string `json:"value"`
 }
 
+// Default resolution only needs the catalog billing multiplier.
+// Experimental: ModelDefaultResolutionBilling is part of an experimental API and may change
+// or be removed.
+type ModelDefaultResolutionBilling struct {
+	// Cost multiplier used by the default ordering.
+	Multiplier *float64 `json:"multiplier,omitempty"`
+}
+
+// Catalog facts used by default resolution, with the original catalog field names.
+// Other catalog fields do not affect resolution and are ignored on input.
+// Experimental: ModelDefaultResolutionCatalogEntry is part of an experimental API and may
+// change or be removed.
+type ModelDefaultResolutionCatalogEntry struct {
+	// Billing facts used to select an eligible default.
+	Billing *ModelDefaultResolutionBilling `json:"billing,omitempty"`
+	// Presence allows warn-only issues on a custom model.
+	CustomModel *ModelDefaultResolutionCustomModel `json:"custom_model,omitempty"`
+	// Model identifier.
+	ID string `json:"id"`
+	// Issues used for availability, family aliases, and limitation warnings.
+	Issues []ModelDefaultResolutionIssue `json:"issues,omitzero"`
+	// False excludes a provider model from default fallback.
+	ModelPickerEnabled *bool `json:"model_picker_enabled,omitempty"`
+	// Provider identity used to validate saved provider/model pairs.
+	ModelProviderID *string `json:"modelProviderId,omitempty"`
+	// Display name used in limitation warnings.
+	Name string `json:"name"`
+	// Catalog policy state.
+	Policy *ModelDefaultResolutionPolicy `json:"policy,omitempty"`
+	// Preview models cannot satisfy a saved family alias.
+	Preview *bool `json:"preview,omitempty"`
+}
+
+// A custom-model presence marker; descriptor values do not affect resolution.
+// Experimental: ModelDefaultResolutionCustomModel is part of an experimental API and may
+// change or be removed.
+type ModelDefaultResolutionCustomModel struct {
+}
+
+// A captured catalog advisory. Unknown fields do not affect model resolution.
+// Experimental: ModelDefaultResolutionIssue is part of an experimental API and may change
+// or be removed.
+type ModelDefaultResolutionIssue struct {
+	// Advisory code. Missing or non-string input reads as an empty string.
+	Code *string `json:"code,omitempty"`
+	// Advisory text. Missing or non-string input reads as an empty string.
+	Message *string `json:"message,omitempty"`
+}
+
+// Policy state from the caller's catalog.
+// Experimental: ModelDefaultResolutionPolicy is part of an experimental API and may change
+// or be removed.
+type ModelDefaultResolutionPolicy struct {
+	// Model policy state, when supplied.
+	State *string `json:"state,omitempty"`
+}
+
 // Options for the client's session-authenticated description catalog.
 // Experimental: ModelDescribeClientCatalogRequest is part of an experimental API and may
 // change or be removed.
@@ -21802,6 +22455,43 @@ type ModelRefinePromptRequest struct {
 	AttachID *int64 `json:"attachId,omitempty"`
 	// Draft text to refine. The runtime does not add it to conversation history.
 	Text string `json:"text"`
+}
+
+// Host inputs for resolving the default model without retaining an agent's selection.
+// Experimental: ModelResolveDefaultRequest is part of an experimental API and may change or
+// be removed.
+type ModelResolveDefaultRequest struct {
+	// Original local attachment, supplied only by the trusted CLI bridge.
+	AttachID *int64 `json:"attachId,omitempty"`
+	// Whether the session currently permits Auto as a fallback.
+	AutoAvailable bool `json:"autoAvailable"`
+	// Explicit command-line selection, when present.
+	CLIModel *string `json:"cliModel,omitempty"`
+	// The host's current GPT-default experiment evaluation.
+	GptDefaultEnabled bool `json:"gptDefaultEnabled"`
+	// Staff status captured by the host. Missing status means false.
+	IsStaff *bool `json:"isStaff,omitempty"`
+	// The caller's exact catalog snapshot, in its original order.
+	// An unavailable catalog must be an empty array, not a cached session catalog.
+	Models []ModelDefaultResolutionCatalogEntry `json:"models"`
+	// Settings paths and host environment, read afresh for this request.
+	SettingsContext ModelPickerSettingsContext `json:"settingsContext"`
+}
+
+// Default selection facts. Resolution does not change the session or persisted settings.
+// Experimental: ModelResolveDefaultResult is part of an experimental API and may change or
+// be removed.
+type ModelResolveDefaultResult struct {
+	// Resolved model, omitted when no supported default exists.
+	ModelID *string `json:"modelId,omitempty"`
+	// Provider identity attached to the resolved saved selection.
+	ProviderID *string `json:"providerId,omitempty"`
+	// Reasoning effort to restore. Null explicitly clears an agent override.
+	ReasoningEffort *string `json:"reasoningEffort"`
+	// Resolver source annotation, distinct from a later model-switch source.
+	Source string `json:"source"`
+	// Nonfatal selection warning. The runtime also logs resolver diagnostics.
+	Warning *string `json:"warning,omitempty"`
 }
 
 // Policy from cached and registered models without a network request.
@@ -27199,6 +27889,26 @@ type RemoteEnableResult struct {
 	Warning *string `json:"warning,omitempty"`
 }
 
+// Reads a registered task link. A trusted in-process CLI host can select its live local
+// attachment.
+// Experimental: RemoteGetFrontendURLRequest is part of an experimental API and may change
+// or be removed.
+type RemoteGetFrontendURLRequest struct {
+	// Original local attachment identity. Only the trusted in-process CLI host can use this
+	// field.
+	AttachID *int64 `json:"attachId,omitempty"`
+}
+
+// The runtime-registered task link for this session. The URL is null when no Mission
+// Control attachment exists.
+// Experimental: RemoteGetFrontendURLResult is part of an experimental API and may change or
+// be removed.
+type RemoteGetFrontendURLResult struct {
+	// Registered task URL, including its configured frontend origin, or null without an
+	// attachment.
+	FrontendURL *string `json:"frontendUrl"`
+}
+
 // Authenticate resources using the connection owner's renewable credential.
 // Experimental: RemoteHostAuthenticateResourcesRequest is part of an experimental API and
 // may change or be removed.
@@ -28234,6 +28944,7 @@ type RuntimeCommandCatalogRequest struct {
 
 // Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime
 // defaults.
+//
 // Authentication remains with the live auth owner or the SDK's authentication configuration.
 // Experimental: RuntimeHostConfiguration is part of an experimental API and may change or
 // be removed.
@@ -28244,10 +28955,20 @@ type RuntimeHostConfiguration struct {
 	AdditionalPlugins []any `json:"additionalPlugins,omitzero"`
 	// Whether sessions accept instructions from all configured MCP servers.
 	AllowAllMCPServerInstructions *bool `json:"allowAllMcpServerInstructions,omitempty"`
+	// Let the original application configure process telemetry after startup policy resolves.
+	// The runtime queues telemetry until host.configureTelemetry supplies those facts.
+	// Internal: ApplicationTelemetry is part of the SDK's internal API surface and is not
+	// intended for external use.
+	ApplicationTelemetry *bool `json:"applicationTelemetry,omitempty"`
 	// Host-owned built-in plugin descriptors.
 	BuiltinPlugins []any `json:"builtinPlugins,omitzero"`
 	// Directory that contains host-provided built-in skills.
 	BuiltinSkillsDirectory *string `json:"builtinSkillsDirectory,omitempty"`
+	// Bundled extension SDK path used when the selected session or host override is absent or
+	// invalid.
+	// Internal: BundledExtensionSDKPath is part of the SDK's internal API surface and is not
+	// intended for external use.
+	BundledExtensionSDKPath *string `json:"bundledExtensionSdkPath,omitempty"`
 	// Claim existing local storage before reading a resumed session, including resident resumes.
 	ClaimSessionOnResume *bool `json:"claimSessionOnResume,omitempty"`
 	// State and configuration directory. Applied before authentication and settings
@@ -28271,6 +28992,15 @@ type RuntimeHostConfiguration struct {
 	ExpAudience *RuntimeHostExpAudience `json:"expAudience,omitempty"`
 	// Resolved host experimental feature flags.
 	ExperimentalFeatureFlags any `json:"experimentalFeatureFlags,omitempty"`
+	// Default extension SDK override. An explicit session path takes precedence, even when
+	// invalid.
+	// Internal: ExtensionSDKPath is part of the SDK's internal API surface and is not intended
+	// for external use.
+	ExtensionSDKPath *string `json:"extensionSdkPath,omitempty"`
+	// Host defaults for the session's live feature service, separate from resolved assignments.
+	// Internal: FeatureFlagConfiguration is part of the SDK's internal API surface and is not
+	// intended for external use.
+	FeatureFlagConfiguration *SessionFeatureFlagConfiguration `json:"featureFlagConfiguration,omitempty"`
 	// Resolved host feature flags. Session construction retains caller-specific flags
 	// separately.
 	FeatureFlags any `json:"featureFlags,omitempty"`
@@ -28315,6 +29045,11 @@ type RuntimeHostExpAudience struct {
 	StreamerMode bool `json:"streamerMode"`
 }
 
+// Experimental: RuntimeHostExtensionHostStateChangedResult is part of an experimental API
+// and may change or be removed.
+type RuntimeHostExtensionHostStateChangedResult struct {
+}
+
 // The controller's decision on a foreground-session request.
 // Experimental: RuntimeHostForegroundSessionChangeResult is part of an experimental API and
 // may change or be removed.
@@ -28323,6 +29058,78 @@ type RuntimeHostForegroundSessionChangeResult struct {
 	Error *string `json:"error,omitempty"`
 	// Whether the controller selected the requested SDK session or cleared its selection.
 	Success bool `json:"success"`
+}
+
+// Empty acknowledgement for a completed host lifecycle operation.
+// Experimental: RuntimeHostMCPOauthAuthorizationURLResult is part of an experimental API
+// and may change or be removed.
+type RuntimeHostMCPOauthAuthorizationURLResult struct {
+}
+
+// Empty acknowledgement for a completed host lifecycle operation.
+// Experimental: RuntimeHostMCPOauthFlowStatusResult is part of an experimental API and may
+// change or be removed.
+type RuntimeHostMCPOauthFlowStatusResult struct {
+}
+
+// The application store's response to a read or write.
+// Experimental: RuntimeHostMCPOauthStoreReadResult is part of an experimental API and may
+// change or be removed.
+// Internal: RuntimeHostMCPOauthStoreReadResult is an internal SDK API and is not part of
+// the public surface.
+type RuntimeHostMCPOauthStoreReadResult struct {
+	// Store failure text.
+	Error *string `json:"error,omitempty"`
+	// Whether the store operation succeeded.
+	Ok bool `json:"ok"`
+	// Successful store result, including null for an absent grant.
+	Value any `json:"value,omitempty"`
+}
+
+// The application store's response to a read or write.
+// Experimental: RuntimeHostMCPOauthStoreWriteResult is part of an experimental API and may
+// change or be removed.
+// Internal: RuntimeHostMCPOauthStoreWriteResult is an internal SDK API and is not part of
+// the public surface.
+type RuntimeHostMCPOauthStoreWriteResult struct {
+	// Store failure text.
+	Error *string `json:"error,omitempty"`
+	// Whether the store operation succeeded.
+	Ok bool `json:"ok"`
+	// Successful store result, including null for an absent grant.
+	Value any `json:"value,omitempty"`
+}
+
+// Memory information returned by the original application.
+// Experimental: RuntimeHostMemorySnapshotResult is part of an experimental API and may
+// change or be removed.
+// Internal: RuntimeHostMemorySnapshotResult is an internal SDK API and is not part of the
+// public surface.
+type RuntimeHostMemorySnapshotResult struct {
+	// Application memory snapshot, or null when no snapshot is available.
+	Snapshot *string `json:"snapshot"`
+}
+
+// Experimental: RuntimeHostPrepareShutdownResult is part of an experimental API and may
+// change or be removed.
+type RuntimeHostPrepareShutdownResult struct {
+}
+
+// Result of application cleanup before native shutdown.
+// Experimental: RuntimeHostSessionCleanupResult is part of an experimental API and may
+// change or be removed.
+// Internal: RuntimeHostSessionCleanupResult is an internal SDK API and is not part of the
+// public surface.
+type RuntimeHostSessionCleanupResult struct {
+	// Application shutdown failure bound to its original native session generation.
+	// Internal: FacadeShutdownFailure is part of the SDK's internal API surface and is not
+	// intended for external use.
+	FacadeShutdownFailure *HostSessionCleanupFailure `json:"facadeShutdownFailure,omitempty"`
+}
+
+// Experimental: RuntimeHostSessionClosedResult is part of an experimental API and may
+// change or be removed.
+type RuntimeHostSessionClosedResult struct {
 }
 
 // An authorization URL for the host browser.
@@ -29001,11 +29808,15 @@ type SandboxNormalizeInputResult struct {
 // Closed set of operations that can use a retained sandbox owner.
 // Experimental: SandboxOwnedOperation is part of an experimental API and may change or be
 // removed.
+// Internal: SandboxOwnedOperation is an internal SDK API and is not part of the public
+// surface.
 type SandboxOwnedOperation interface {
 	sandboxOwnedOperation()
 	Method() SandboxOwnedOperationMethod
 }
 
+// Internal: RawSandboxOwnedOperationData is an internal SDK API and is not part of the
+// public surface.
 type RawSandboxOwnedOperationData struct {
 	Discriminator SandboxOwnedOperationMethod
 	Raw           json.RawMessage
@@ -29017,6 +29828,8 @@ func (r RawSandboxOwnedOperationData) Method() SandboxOwnedOperationMethod {
 }
 
 // Answer the owner's pending sandbox-bypass request.
+// Internal: SandboxOwnedOperationDisableForSession is an internal SDK API and is not part
+// of the public surface.
 type SandboxOwnedOperationDisableForSession struct {
 	// Request to disable sandboxing for the current session while resolving an active
 	// sandbox-bypass permission prompt.
@@ -29030,6 +29843,8 @@ func (SandboxOwnedOperationDisableForSession) Method() SandboxOwnedOperationMeth
 }
 
 // Read credential suggestions through the original attachment.
+// Internal: SandboxOwnedOperationGetCredentialSuggestions is an internal SDK API and is not
+// part of the public surface.
 type SandboxOwnedOperationGetCredentialSuggestions struct {
 }
 
@@ -29039,6 +29854,8 @@ func (SandboxOwnedOperationGetCredentialSuggestions) Method() SandboxOwnedOperat
 }
 
 // Read enforcement status through the original attachment.
+// Internal: SandboxOwnedOperationGetEnforcementStatus is an internal SDK API and is not
+// part of the public surface.
 type SandboxOwnedOperationGetEnforcementStatus struct {
 }
 
@@ -29048,6 +29865,8 @@ func (SandboxOwnedOperationGetEnforcementStatus) Method() SandboxOwnedOperationM
 }
 
 // Read sandbox state through the original attachment.
+// Internal: SandboxOwnedOperationGetState is an internal SDK API and is not part of the
+// public surface.
 type SandboxOwnedOperationGetState struct {
 }
 
@@ -29057,6 +29876,8 @@ func (SandboxOwnedOperationGetState) Method() SandboxOwnedOperationMethod {
 }
 
 // Answer the owner's pending sandbox path request.
+// Internal: SandboxOwnedOperationGrantPathForRequest is an internal SDK API and is not part
+// of the public surface.
 type SandboxOwnedOperationGrantPathForRequest struct {
 	// Request to accept the sandbox path grant offered on an active sandbox escalation
 	// permission prompt.
@@ -29431,11 +30252,15 @@ type SandboxSettingsUpdateResult struct {
 // Original authenticated transport for an owner-side sandbox operation.
 // Experimental: SandboxTransportOwner is part of an experimental API and may change or be
 // removed.
+// Internal: SandboxTransportOwner is an internal SDK API and is not part of the public
+// surface.
 type SandboxTransportOwner interface {
 	sandboxTransportOwner()
 	Kind() SandboxTransportOwnerKind
 }
 
+// Internal: RawSandboxTransportOwnerData is an internal SDK API and is not part of the
+// public surface.
 type RawSandboxTransportOwnerData struct {
 	Discriminator SandboxTransportOwnerKind
 	Raw           json.RawMessage
@@ -29447,6 +30272,8 @@ func (r RawSandboxTransportOwnerData) Kind() SandboxTransportOwnerKind {
 }
 
 // One AHP connection and its runtime-bound session channel.
+// Internal: SandboxTransportOwnerAhp is an internal SDK API and is not part of the public
+// surface.
 type SandboxTransportOwnerAhp struct {
 	// Identity of the original relay connection.
 	RelayID int64 `json:"relayId"`
@@ -29460,6 +30287,8 @@ func (SandboxTransportOwnerAhp) Kind() SandboxTransportOwnerKind {
 }
 
 // One local RPC attachment, not the current route for a session ID.
+// Internal: SandboxTransportOwnerLocalRPC is an internal SDK API and is not part of the
+// public surface.
 type SandboxTransportOwnerLocalRPC struct {
 	// Identity of the original authenticated attachment.
 	AttachID int64 `json:"attachId"`
@@ -30246,6 +31075,30 @@ type SessionAuthLogoutUserRequest struct {
 	AuthInfo AuthInfo `json:"authInfo"`
 }
 
+// One resolved credential owner's selection and credential-free identity.
+// Experimental: SessionAuthState is part of an experimental API and may change or be
+// removed.
+type SessionAuthState struct {
+	// Public identity from the same resolved account. Contains no credential.
+	AuthInfo AuthIdentity `json:"authInfo"`
+	// Opaque credential-source identity, independent of Copilot user metadata.
+	SelectionID string `json:"selectionId"`
+}
+
+// Options for resolving the session credential owner's current identity without applying
+// credentials.
+// Experimental: SessionAuthStateRequest is part of an experimental API and may change or be
+// removed.
+type SessionAuthStateRequest struct {
+	// Bounds the lookup in milliseconds. Omission or null means no deadline.
+	TimeoutMs *int64 `json:"timeoutMs,omitempty"`
+}
+
+// The resolved credential-owner state, or null when no account is available.
+// Experimental: SessionAuthStateResult is part of an experimental API and may change or be
+// removed.
+type SessionAuthStateResult = *SessionAuthState
+
 // Authentication status and account metadata for the session.
 // Experimental: SessionAuthStatus is part of an experimental API and may change or be
 // removed.
@@ -30646,6 +31499,11 @@ type SessionExtensionsConfigureHostRequest struct {
 	WorkingDirectory string `json:"workingDirectory"`
 }
 
+// Experimental: SessionExtensionsConfigureResult is part of an experimental API and may
+// change or be removed.
+type SessionExtensionsConfigureResult struct {
+}
+
 // Experimental: SessionExtensionsDisableResult is part of an experimental API and may
 // change or be removed.
 type SessionExtensionsDisableResult struct {
@@ -30654,6 +31512,20 @@ type SessionExtensionsDisableResult struct {
 // Experimental: SessionExtensionsEnableResult is part of an experimental API and may change
 // or be removed.
 type SessionExtensionsEnableResult struct {
+}
+
+// Canonical extension policy and readiness for an existing local session.
+// Experimental: SessionExtensionsGetHostStateResult is part of an experimental API and may
+// change or be removed.
+// Internal: SessionExtensionsGetHostStateResult is an internal SDK API and is not part of
+// the public surface.
+type SessionExtensionsGetHostStateResult struct {
+	// Configuration directory from the canonical session settings, when set.
+	ConfigDir *string `json:"configDir,omitempty"`
+	// Extension configuration, session negotiation, or initial extension startup remains active.
+	InitialStartupPending bool `json:"initialStartupPending"`
+	// An SDK create or resume explicitly disabled extensions for this session.
+	UserOptedOut bool `json:"userOptedOut"`
 }
 
 // Distinguishes an absent extension service from an installed service with an empty
@@ -30693,6 +31565,16 @@ type SessionExtensionsSetManagementToolsEnabledRequest struct {
 // Experimental: SessionExtensionsSetManagementToolsEnabledResult is part of an experimental
 // API and may change or be removed.
 type SessionExtensionsSetManagementToolsEnabledResult bool
+
+// Experimental: SessionExtensionsSetManagementToolsResult is part of an experimental API
+// and may change or be removed.
+type SessionExtensionsSetManagementToolsResult struct {
+}
+
+// Experimental: SessionExtensionsShutdownResult is part of an experimental API and may
+// change or be removed.
+type SessionExtensionsShutdownResult struct {
+}
 
 // Experimental: SessionFeatureFlagConfiguration is part of an experimental API and may
 // change or be removed.
@@ -31277,6 +32159,15 @@ type SessionGitHubAuthLogoutResult bool
 // Experimental: SessionGitHubAuthLogoutUserResult is part of an experimental API and may
 // change or be removed.
 type SessionGitHubAuthLogoutUserResult bool
+
+// Options for resolving the session credential owner's current identity without applying
+// credentials.
+// Experimental: SessionGitHubAuthResolveCurrentStateRequest is part of an experimental API
+// and may change or be removed.
+type SessionGitHubAuthResolveCurrentStateRequest struct {
+	// Bounds the lookup in milliseconds. Omission or null means no deadline.
+	TimeoutMs *int64 `json:"timeoutMs,omitempty"`
+}
 
 // Experimental: SessionGitHubAuthSwitchToAuthResult is part of an experimental API and may
 // change or be removed.
@@ -32392,11 +33283,15 @@ type SessionMCPOauthTestConnectionRequest struct {
 // Outcome of the tokenless handshake, with the original challenge when available.
 // Experimental: SessionMCPOauthTestConnectionResult is part of an experimental API and may
 // change or be removed.
+// Internal: SessionMCPOauthTestConnectionResult is an internal SDK API and is not part of
+// the public surface.
 type SessionMCPOauthTestConnectionResult interface {
 	sessionMCPOauthTestConnectionResult()
 	Status() SessionMCPOauthTestConnectionResultStatus
 }
 
+// Internal: RawSessionMCPOauthTestConnectionResultData is an internal SDK API and is not
+// part of the public surface.
 type RawSessionMCPOauthTestConnectionResultData struct {
 	Discriminator SessionMCPOauthTestConnectionResultStatus
 	Raw           json.RawMessage
@@ -32408,6 +33303,8 @@ func (r RawSessionMCPOauthTestConnectionResultData) Status() SessionMCPOauthTest
 }
 
 // The server accepted an unauthenticated initialize request.
+// Internal: SessionMCPOauthTestConnectionResultConnected is an internal SDK API and is not
+// part of the public surface.
 type SessionMCPOauthTestConnectionResultConnected struct {
 }
 
@@ -32417,6 +33314,8 @@ func (SessionMCPOauthTestConnectionResultConnected) Status() SessionMCPOauthTest
 }
 
 // The handshake failed for a reason other than authentication.
+// Internal: SessionMCPOauthTestConnectionResultFailed is an internal SDK API and is not
+// part of the public surface.
 type SessionMCPOauthTestConnectionResultFailed struct {
 	// Transport or session policy failure detail.
 	Error string `json:"error"`
@@ -32428,6 +33327,8 @@ func (SessionMCPOauthTestConnectionResultFailed) Status() SessionMCPOauthTestCon
 }
 
 // The server refused the initialize request with an authentication challenge.
+// Internal: SessionMCPOauthTestConnectionResultNeedsAuth is an internal SDK API and is not
+// part of the public surface.
 type SessionMCPOauthTestConnectionResultNeedsAuth struct {
 	// The transport's authentication error message.
 	Error string `json:"error"`
@@ -32828,6 +33729,43 @@ type SessionModelRefinePromptResult struct {
 	Value *string `json:"value,omitempty"`
 }
 
+// Host inputs for resolving the default model without retaining an agent's selection.
+// Experimental: SessionModelResolveDefaultRequest is part of an experimental API and may
+// change or be removed.
+type SessionModelResolveDefaultRequest struct {
+	// Original local attachment, supplied only by the trusted CLI bridge.
+	AttachID *int64 `json:"attachId,omitempty"`
+	// Whether the session currently permits Auto as a fallback.
+	AutoAvailable bool `json:"autoAvailable"`
+	// Explicit command-line selection, when present.
+	CLIModel *string `json:"cliModel,omitempty"`
+	// The host's current GPT-default experiment evaluation.
+	GptDefaultEnabled bool `json:"gptDefaultEnabled"`
+	// Staff status captured by the host. Missing status means false.
+	IsStaff *bool `json:"isStaff,omitempty"`
+	// The caller's exact catalog snapshot, in its original order.
+	// An unavailable catalog must be an empty array, not a cached session catalog.
+	Models []ModelDefaultResolutionCatalogEntry `json:"models"`
+	// Settings paths and host environment, read afresh for this request.
+	SettingsContext ModelPickerSettingsContext `json:"settingsContext"`
+}
+
+// Default selection facts. Resolution does not change the session or persisted settings.
+// Experimental: SessionModelResolveDefaultResult is part of an experimental API and may
+// change or be removed.
+type SessionModelResolveDefaultResult struct {
+	// Resolved model, omitted when no supported default exists.
+	ModelID *string `json:"modelId,omitempty"`
+	// Provider identity attached to the resolved saved selection.
+	ProviderID *string `json:"providerId,omitempty"`
+	// Reasoning effort to restore. Null explicitly clears an agent override.
+	ReasoningEffort *string `json:"reasoningEffort"`
+	// Resolver source annotation, distinct from a later model-switch source.
+	Source string `json:"source"`
+	// Nonfatal selection warning. The runtime also logs resolver diagnostics.
+	Warning *string `json:"warning,omitempty"`
+}
+
 // Input for utility-model session name generation.
 // Experimental: SessionNameGenerateRequest is part of an experimental API and may change or
 // be removed.
@@ -33028,6 +33966,14 @@ type SessionOpenHookOptions struct {
 	// roots do not move on cwd changes. Null and omission are equivalent; [] clears only the
 	// explicit SDK contribution.
 	Directories []string `json:"directories,omitzero"`
+	// Live gate for host-discovered hooks: user hook files in the Copilot home hooks directory,
+	// hooks in the user settings file, and plugin hooks (installed plugins and plugin
+	// directories), including their startup prompts and hooks inside user or plugin custom
+	// agents the runtime discovers. Defaults to true. False stops these hooks without changing
+	// managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks,
+	// explicit hook directories, hooks inside agents from explicit agent directories, or
+	// repository hooks (controlled by enableRepositoryHooks).
+	EnableHostHooks *bool `json:"enableHostHooks,omitempty"`
 	// Live gate for repository-origin file hooks, including the primary repository, trusted
 	// repository-configured roots, and accepted startup additional directories (including CLI
 	// --add-dir). False suppresses these hooks; explicit hookDirectories and SDK callbacks are
@@ -35252,9 +36198,13 @@ type SessionsReadPersistedEventsRequest struct {
 	// starts with the newest events. Events in each page remain chronological. This selects the
 	// initial read only; a continuation always uses the direction bound into its cursor.
 	Direction *EventsReadDirection `json:"direction,omitempty"`
-	// Maximum number of events to return in this batch (1–1000, default 200). Pages may contain
-	// fewer events to keep the serialized event array within a soft 1 MiB budget including
-	// resolved binary assets; one oversized event is returned alone to guarantee progress.
+	// Maximum number of independently returnable events in this batch (1–1000, default 200). A
+	// recorded built-in ask_user response, its direct durable session.binary_asset children,
+	// and intervening ancestry-transparent receipts stay in one chronological reconstruction
+	// unit, so this count and the soft 1 MiB serialized event-array budget may be exceeded when
+	// that unit is the page's first item. Other pages may contain fewer events to preserve the
+	// unit or stay within the byte budget; one other oversized event is returned alone to
+	// guarantee progress.
 	Max *int64 `json:"max,omitempty"`
 	// Session ID whose persisted event journal should be read.
 	SessionID string `json:"sessionId"`
@@ -35544,6 +36494,11 @@ type SessionUpdateHookOptions struct {
 	// roots do not move on cwd changes. Null and omission are equivalent; [] clears only the
 	// explicit SDK contribution.
 	Directories []string `json:"directories,omitzero"`
+	// Whether to run host-discovered user and plugin hooks. False stops them at the next hook
+	// event; true reloads them from disk without replaying sessionStart hooks or startup
+	// prompts. Does not control managed-policy hooks, hooks of plugins that managed policy
+	// requires, SDK callback hooks, explicit hook directories, or repository hooks.
+	EnableHostHooks *bool `json:"enableHostHooks,omitempty"`
 	// Whether to enable repository-origin file hooks from `.github/hooks/` and trusted
 	// repository-configured roots. Does not control explicit hookDirectories or SDK callback
 	// hooks.
@@ -42424,6 +43379,8 @@ const (
 )
 
 // Operation discriminator for AccountLoginProcessRequest.
+// Internal: AccountLoginProcessRequestOperation is an internal SDK API and is not part of
+// the public surface.
 type AccountLoginProcessRequestOperation string
 
 const (
@@ -42440,6 +43397,8 @@ const (
 )
 
 // Kind discriminator for AccountLoginProcessResult.
+// Internal: AccountLoginProcessResultKind is an internal SDK API and is not part of the
+// public surface.
 type AccountLoginProcessResultKind string
 
 const (
@@ -42727,6 +43686,8 @@ const (
 // The request-local callback's admission boundary.
 // Experimental: AhpSessionAdmissionPhase is part of an experimental API and may change or
 // be removed.
+// Internal: AhpSessionAdmissionPhase is an internal SDK API and is not part of the public
+// surface.
 type AhpSessionAdmissionPhase string
 
 const (
@@ -42987,6 +43948,8 @@ const (
 // Embedded package identity.
 // Experimental: CafeMetricsEmbeddedPackageIdentity is part of an experimental API and may
 // change or be removed.
+// Internal: CafeMetricsEmbeddedPackageIdentity is an internal SDK API and is not part of
+// the public surface.
 type CafeMetricsEmbeddedPackageIdentity string
 
 const (
@@ -42999,6 +43962,8 @@ const (
 // Initial requested CLI launch intent, not the eventual selection.
 // Experimental: CafeMetricsLaunchScenario is part of an experimental API and may change or
 // be removed.
+// Internal: CafeMetricsLaunchScenario is an internal SDK API and is not part of the public
+// surface.
 type CafeMetricsLaunchScenario string
 
 const (
@@ -43019,6 +43984,8 @@ const (
 // Kind discriminator for CafeMetricsResolveAdmissionRequest.
 // Experimental: CafeMetricsResolveAdmissionRequestKind is part of an experimental API and
 // may change or be removed.
+// Internal: CafeMetricsResolveAdmissionRequestKind is an internal SDK API and is not part
+// of the public surface.
 type CafeMetricsResolveAdmissionRequestKind string
 
 const (
@@ -43029,6 +43996,8 @@ const (
 // Kind discriminator for CafeMetricsResolveAdmissionResult.
 // Experimental: CafeMetricsResolveAdmissionResultKind is part of an experimental API and
 // may change or be removed.
+// Internal: CafeMetricsResolveAdmissionResultKind is an internal SDK API and is not part of
+// the public surface.
 type CafeMetricsResolveAdmissionResultKind string
 
 const (
@@ -43041,6 +44010,8 @@ const (
 // Terminal resume outcome.
 // Experimental: CafeMetricsResumeOutcome is part of an experimental API and may change or
 // be removed.
+// Internal: CafeMetricsResumeOutcome is an internal SDK API and is not part of the public
+// surface.
 type CafeMetricsResumeOutcome string
 
 const (
@@ -43057,6 +44028,8 @@ const (
 // Bounded resume reason, without error text.
 // Experimental: CafeMetricsResumeReason is part of an experimental API and may change or be
 // removed.
+// Internal: CafeMetricsResumeReason is an internal SDK API and is not part of the public
+// surface.
 type CafeMetricsResumeReason string
 
 const (
@@ -43083,6 +44056,8 @@ const (
 // Last resume phase.
 // Experimental: CafeMetricsResumeStage is part of an experimental API and may change or be
 // removed.
+// Internal: CafeMetricsResumeStage is an internal SDK API and is not part of the public
+// surface.
 type CafeMetricsResumeStage string
 
 const (
@@ -43099,6 +44074,8 @@ const (
 // Reason startup was refused.
 // Experimental: CafeMetricsStartRefusal is part of an experimental API and may change or be
 // removed.
+// Internal: CafeMetricsStartRefusal is an internal SDK API and is not part of the public
+// surface.
 type CafeMetricsStartRefusal string
 
 const (
@@ -44687,6 +45664,8 @@ const (
 // The population a feature flag is declared for, before overrides.
 // Experimental: FeatureFlagAvailability is part of an experimental API and may change or be
 // removed.
+// Internal: FeatureFlagAvailability is an internal SDK API and is not part of the public
+// surface.
 type FeatureFlagAvailability string
 
 const (
@@ -44713,6 +45692,8 @@ const (
 // Current phase of the archive upload.
 // Experimental: FeedbackUploadPhase is part of an experimental API and may change or be
 // removed.
+// Internal: FeedbackUploadPhase is an internal SDK API and is not part of the public
+// surface.
 type FeedbackUploadPhase string
 
 const (
@@ -44739,6 +45720,8 @@ const (
 // Final acceptance-only upload outcome.
 // Experimental: FeedbackUploadStatus is part of an experimental API and may change or be
 // removed.
+// Internal: FeedbackUploadStatus is an internal SDK API and is not part of the public
+// surface.
 type FeedbackUploadStatus string
 
 const (
@@ -44959,6 +45942,8 @@ const (
 // are kept apart because each one asks the caller for something different.
 // Experimental: GitHubBranchPullRequestLookupStatus is part of an experimental API and may
 // change or be removed.
+// Internal: GitHubBranchPullRequestLookupStatus is an internal SDK API and is not part of
+// the public surface.
 type GitHubBranchPullRequestLookupStatus string
 
 const (
@@ -44975,6 +45960,8 @@ const (
 // A runtime-owned GitHub or Copilot operation.
 // Experimental: GitHubFetchOperation is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubFetchOperation is an internal SDK API and is not part of the public
+// surface.
 type GitHubFetchOperation string
 
 const (
@@ -45001,6 +45988,8 @@ const (
 // Kind discriminator for GitHubFetchResult.
 // Experimental: GitHubFetchResultKind is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubFetchResultKind is an internal SDK API and is not part of the public
+// surface.
 type GitHubFetchResultKind string
 
 const (
@@ -45014,6 +46003,8 @@ const (
 // these three so a caller renders a check without enumerating every API conclusion.
 // Experimental: GitHubPullRequestCheckStatus is part of an experimental API and may change
 // or be removed.
+// Internal: GitHubPullRequestCheckStatus is an internal SDK API and is not part of the
+// public surface.
 type GitHubPullRequestCheckStatus string
 
 const (
@@ -45029,6 +46020,8 @@ const (
 // or a cancellation by this alone, without parsing `message`.
 // Experimental: GitHubReleaseDownloadKind is part of an experimental API and may change or
 // be removed.
+// Internal: GitHubReleaseDownloadKind is an internal SDK API and is not part of the public
+// surface.
 type GitHubReleaseDownloadKind string
 
 const (
@@ -45049,6 +46042,8 @@ const (
 // this alone, without parsing `message`.
 // Experimental: GitHubReleaseLookupKind is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubReleaseLookupKind is an internal SDK API and is not part of the public
+// surface.
 type GitHubReleaseLookupKind string
 
 const (
@@ -45068,6 +46063,8 @@ const (
 // Whether the caller runs a development build or a release package.
 // Experimental: GitHubReleasePackageIdentity is part of an experimental API and may change
 // or be removed.
+// Internal: GitHubReleasePackageIdentity is an internal SDK API and is not part of the
+// public surface.
 type GitHubReleasePackageIdentity string
 
 const (
@@ -45081,6 +46078,7 @@ const (
 // exactly these and rejects anything else.
 // Experimental: GitHubReleaseQuery is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubReleaseQuery is an internal SDK API and is not part of the public surface.
 type GitHubReleaseQuery string
 
 const (
@@ -45100,6 +46098,8 @@ const (
 // Outcome discriminator for GitHubReleaseSnapshotResult.
 // Experimental: GitHubReleaseSnapshotResultOutcome is part of an experimental API and may
 // change or be removed.
+// Internal: GitHubReleaseSnapshotResultOutcome is an internal SDK API and is not part of
+// the public surface.
 type GitHubReleaseSnapshotResultOutcome string
 
 const (
@@ -45110,6 +46110,8 @@ const (
 // The release channel used for update selection.
 // Experimental: GitHubReleaseUpdateChannel is part of an experimental API and may change or
 // be removed.
+// Internal: GitHubReleaseUpdateChannel is an internal SDK API and is not part of the public
+// surface.
 type GitHubReleaseUpdateChannel string
 
 const (
@@ -45123,9 +46125,13 @@ const (
 // The export purpose that selects existing account policy and error messages.
 // Experimental: GitHubSecretGistUseCase is part of an experimental API and may change or be
 // removed.
+// Internal: GitHubSecretGistUseCase is an internal SDK API and is not part of the public
+// surface.
 type GitHubSecretGistUseCase string
 
 const (
+	// Export debug logs under the existing debug account policy.
+	GitHubSecretGistUseCaseDebug GitHubSecretGistUseCase = "debug"
 	// Export a research report under the existing research account policy.
 	GitHubSecretGistUseCaseResearch GitHubSecretGistUseCase = "research"
 	// Export a session transcript under the existing session account policy.
@@ -45437,6 +46443,27 @@ const (
 	HostSessionAuthenticationModeCustom HostSessionAuthenticationMode = "custom"
 	HostSessionAuthenticationModeGitHub HostSessionAuthenticationMode = "github"
 	HostSessionAuthenticationModeNone   HostSessionAuthenticationMode = "none"
+)
+
+// Kind discriminator for HostSessionCleanupError.
+// Experimental: HostSessionCleanupErrorKind is part of an experimental API and may change
+// or be removed.
+// Internal: HostSessionCleanupErrorKind is an internal SDK API and is not part of the
+// public surface.
+type HostSessionCleanupErrorKind string
+
+const (
+	HostSessionCleanupErrorKindRendered         HostSessionCleanupErrorKind = "rendered"
+	HostSessionCleanupErrorKindRenderingFailure HostSessionCleanupErrorKind = "renderingFailure"
+)
+
+// A callback failed at the Node native boundary.
+// Internal: HostSessionCleanupRenderingFailureKindValue is an internal SDK API and is not
+// part of the public surface.
+type HostSessionCleanupRenderingFailureKindValue string
+
+const (
+	HostSessionCleanupRenderingFailureKindValueNapi HostSessionCleanupRenderingFailureKindValue = "napi"
 )
 
 // Byte transport for a runtime-owned protocol server.
@@ -45842,6 +46869,8 @@ const (
 // elsewhere.
 // Experimental: ManagedSettingsBypassDisableSource is part of an experimental API and may
 // change or be removed.
+// Internal: ManagedSettingsBypassDisableSource is an internal SDK API and is not part of
+// the public surface.
 type ManagedSettingsBypassDisableSource string
 
 const (
@@ -45859,6 +46888,8 @@ const (
 // has no verdict.
 // Experimental: ManagedSettingsBypassPolicyResolution is part of an experimental API and
 // may change or be removed.
+// Internal: ManagedSettingsBypassPolicyResolution is an internal SDK API and is not part of
+// the public surface.
 type ManagedSettingsBypassPolicyResolution string
 
 const (
@@ -45901,6 +46932,8 @@ const (
 // Severity of a diagnostic emitted while ingesting managed settings.
 // Experimental: ManagedSettingsLogLevel is part of an experimental API and may change or be
 // removed.
+// Internal: ManagedSettingsLogLevel is an internal SDK API and is not part of the public
+// surface.
 type ManagedSettingsLogLevel string
 
 const (
@@ -45917,6 +46950,8 @@ const (
 // Which channel registered the policy helper that produced a helper layer.
 // Experimental: ManagedSettingsPolicyHelperAuthority is part of an experimental API and may
 // change or be removed.
+// Internal: ManagedSettingsPolicyHelperAuthority is an internal SDK API and is not part of
+// the public surface.
 type ManagedSettingsPolicyHelperAuthority string
 
 const (
@@ -45931,6 +46966,8 @@ const (
 // The operation that requires a policy-helper response.
 // Experimental: ManagedSettingsPolicyHelperReason is part of an experimental API and may
 // change or be removed.
+// Internal: ManagedSettingsPolicyHelperReason is an internal SDK API and is not part of the
+// public surface.
 type ManagedSettingsPolicyHelperReason string
 
 const (
@@ -45966,6 +47003,8 @@ const (
 // How an ingestion may use the on-disk server-policy cache.
 // Experimental: ManagedSettingsServerPolicyCacheMode is part of an experimental API and may
 // change or be removed.
+// Internal: ManagedSettingsServerPolicyCacheMode is an internal SDK API and is not part of
+// the public surface.
 type ManagedSettingsServerPolicyCacheMode string
 
 const (
@@ -45982,6 +47021,8 @@ const (
 // How the server layer of an ingestion was resolved.
 // Experimental: ManagedSettingsServerPolicyResolution is part of an experimental API and
 // may change or be removed.
+// Internal: ManagedSettingsServerPolicyResolution is an internal SDK API and is not part of
+// the public surface.
 type ManagedSettingsServerPolicyResolution string
 
 const (
@@ -46138,6 +47179,7 @@ const (
 // Persisted MCP configuration projection. The default document view returns persisted JSON.
 // Experimental: MCPConfigReadView is part of an experimental API and may change or be
 // removed.
+// Internal: MCPConfigReadView is an internal SDK API and is not part of the public surface.
 type MCPConfigReadView string
 
 const (
@@ -46383,6 +47425,8 @@ const (
 )
 
 // Kind discriminator for MCPOauthFlowStore.
+// Internal: MCPOauthFlowStoreKind is an internal SDK API and is not part of the public
+// surface.
 type MCPOauthFlowStoreKind string
 
 const (
@@ -46442,6 +47486,8 @@ const (
 )
 
 // Status discriminator for MCPOauthTestConnectionResult.
+// Internal: MCPOauthTestConnectionResultStatus is an internal SDK API and is not part of
+// the public surface.
 type MCPOauthTestConnectionResultStatus string
 
 const (
@@ -46453,6 +47499,8 @@ const (
 // Remote protocol selected for the tokenless handshake.
 // Experimental: MCPOauthTestConnectionTransport is part of an experimental API and may
 // change or be removed.
+// Internal: MCPOauthTestConnectionTransport is an internal SDK API and is not part of the
+// public surface.
 type MCPOauthTestConnectionTransport string
 
 const (
@@ -46815,6 +47863,8 @@ const (
 // In-process MCP transport type.
 // Experimental: MCPServerConfigMemoryType is part of an experimental API and may change or
 // be removed.
+// Internal: MCPServerConfigMemoryType is an internal SDK API and is not part of the public
+// surface.
 type MCPServerConfigMemoryType string
 
 const (
@@ -48335,6 +49385,8 @@ const (
 // Which repository settings file to edit.
 // Experimental: RepoSettingsEditScope is part of an experimental API and may change or be
 // removed.
+// Internal: RepoSettingsEditScope is an internal SDK API and is not part of the public
+// surface.
 type RepoSettingsEditScope string
 
 const (
@@ -48403,6 +49455,8 @@ const (
 // Method discriminator for SandboxOwnedOperation.
 // Experimental: SandboxOwnedOperationMethod is part of an experimental API and may change
 // or be removed.
+// Internal: SandboxOwnedOperationMethod is an internal SDK API and is not part of the
+// public surface.
 type SandboxOwnedOperationMethod string
 
 const (
@@ -48446,6 +49500,8 @@ const (
 // Kind discriminator for SandboxTransportOwner.
 // Experimental: SandboxTransportOwnerKind is part of an experimental API and may change or
 // be removed.
+// Internal: SandboxTransportOwnerKind is an internal SDK API and is not part of the public
+// surface.
 type SandboxTransportOwnerKind string
 
 const (
@@ -48599,6 +49655,8 @@ const (
 
 // Experimental: SessionFeatureFlagsMode is part of an experimental API and may change or be
 // removed.
+// Internal: SessionFeatureFlagsMode is an internal SDK API and is not part of the public
+// surface.
 type SessionFeatureFlagsMode string
 
 const (
@@ -48710,6 +49768,8 @@ const (
 )
 
 // Hook lifetime for a local session.
+// Experimental: SessionLifecycleMode is part of an experimental API and may change or be
+// removed.
 type SessionLifecycleMode string
 
 const (
@@ -48809,6 +49869,8 @@ const (
 )
 
 // Status discriminator for SessionMCPOauthTestConnectionResult.
+// Internal: SessionMCPOauthTestConnectionResultStatus is an internal SDK API and is not
+// part of the public surface.
 type SessionMCPOauthTestConnectionResultStatus string
 
 const (
@@ -48885,6 +49947,8 @@ const (
 // An original-host persistence barrier stage.
 // Experimental: SessionPersistenceBarrierPhase is part of an experimental API and may
 // change or be removed.
+// Internal: SessionPersistenceBarrierPhase is an internal SDK API and is not part of the
+// public surface.
 type SessionPersistenceBarrierPhase string
 
 const (
@@ -49105,6 +50169,8 @@ const (
 // One atomic settings mutation.
 // Experimental: SettingsEditOperation is part of an experimental API and may change or be
 // removed.
+// Internal: SettingsEditOperation is an internal SDK API and is not part of the public
+// surface.
 type SettingsEditOperation string
 
 const (
@@ -49121,6 +50187,7 @@ const (
 // Whether one atomic settings edit changed a file.
 // Experimental: SettingsEditStatus is part of an experimental API and may change or be
 // removed.
+// Internal: SettingsEditStatus is an internal SDK API and is not part of the public surface.
 type SettingsEditStatus string
 
 const (
@@ -50032,6 +51099,8 @@ const (
 // What the one-time obsolete-settings cleanup did to the document.
 // Experimental: UserSettingsMigrateObsoleteOnDiskStatus is part of an experimental API and
 // may change or be removed.
+// Internal: UserSettingsMigrateObsoleteOnDiskStatus is an internal SDK API and is not part
+// of the public surface.
 type UserSettingsMigrateObsoleteOnDiskStatus string
 
 const (
@@ -50072,6 +51141,8 @@ const (
 // Availability of the utility-model result.
 // Experimental: UtilityPromptResultKind is part of an experimental API and may change or be
 // removed.
+// Internal: UtilityPromptResultKind is an internal SDK API and is not part of the public
+// surface.
 type UtilityPromptResultKind string
 
 const (
@@ -54953,16 +56024,21 @@ func (a *ServerSessionsAPI) PruneOld(ctx context.Context, params *SessionsPruneO
 // idle minutes, with at most eight retained per process and idle-only eviction under
 // pressure; completion and cancelled-worker exit release their handles. No transcript copy
 // is created, but retained handles may keep replaced files' disk blocks alive until
-// release. Pages have a soft 1 MiB serialized event-array budget including resolved binary
-// assets; one oversized event is returned alone to guarantee progress. Working memory also
-// includes a record/lookahead and asset resolution; resolving the first binary reference
-// may scan the full pinned generation to build a bounded offset index. If the snapshot
-// expires, is evicted, is cancelled before a continuation is established, or becomes
-// unreadable after an observable unsupported in-place shortening, the continuation returns
-// cursorStatus 'expired' with an empty terminal page and never falls back to a different
-// generation. A missing or initially unreadable journal is an RPC error. Persisted history
-// excludes ephemeral events and may omit payloads that are reconstructed only for an active
-// session; use the active session event stream for post-resume live events.
+// release. A recorded built-in ask_user response, its direct durable session.binary_asset
+// children, and any intervening ancestry-transparent receipts are returned as one
+// chronological reconstruction unit; the children are otherwise private. When that unit is
+// the page's first item it may exceed the requested event count or soft 1 MiB serialized
+// event-array budget so the response is never exposed without its image records, but a
+// later unit is deferred after the budget is exhausted. One other oversized event is
+// returned alone to guarantee progress. Working memory also includes a record/lookahead and
+// asset resolution; resolving the first binary reference may scan the full pinned
+// generation to build a bounded offset index. If the snapshot expires, is evicted, is
+// cancelled before a continuation is established, or becomes unreadable after an observable
+// unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an
+// empty terminal page and never falls back to a different generation. A missing or
+// initially unreadable journal is an RPC error. Persisted history excludes ephemeral events
+// and may omit payloads that are reconstructed only for an active session; use the active
+// session event stream for post-resume live events.
 //
 // RPC method: sessions.readPersistedEvents.
 //
@@ -58858,11 +59934,11 @@ func (a *InternalServerGlobalStateAPI) LoadForConfigDir(ctx context.Context, par
 // named key is replaced and the rest of the document is preserved, which lets two writers
 // record different flags without overwriting each other; passing no value removes the key
 // instead. Only the keys a host records itself are writable: `appTipShown`,
-// `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `firstLaunchAt`, `recentModelIds`,
-// `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is
-// refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the
-// staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which
-// apply repository and managed-policy checks.
+// `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `feedbackNudgeLastShownAt`,
+// `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and
+// `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the
+// stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin
+// enablement must use the plugin APIs, which apply repository and managed-policy checks.
 //
 // RPC method: globalState.writeKey.
 //
@@ -58925,6 +60001,58 @@ func (a *InternalServerHostAPI) CancelAuthentication(ctx context.Context, params
 		return nil, err
 	}
 	var result HostCancelAuthenticationResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ConfigureSessionDefaults applies supplied session-default fields to this SDK-owned
+// runtime host. Only its original native SDK owner can update defaults. Omitted fields and
+// existing sessions stay unchanged. configDirectory is startup-only and is rejected here.
+// Hosts can resolve policy through the runtime before configuring defaults and starting
+// transports.
+//
+// RPC method: host.configureSessionDefaults.
+//
+// Parameters: Session defaults for an SDK-owned in-process runtime. Omitted values retain
+// runtime defaults.
+//
+// Authentication remains with the live auth owner or the SDK's authentication configuration.
+// Pass nil for params to use the default request options.
+// Internal: ConfigureSessionDefaults is part of the SDK's internal handshake/plumbing;
+// external callers should not use it.
+func (a *InternalServerHostAPI) ConfigureSessionDefaults(ctx context.Context, params *RuntimeHostConfiguration) (*HostConfigureSessionDefaultsResult, error) {
+	if params == nil {
+		params = &RuntimeHostConfiguration{}
+	}
+	raw, err := a.client.Request(ctx, "host.configureSessionDefaults", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostConfigureSessionDefaultsResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ConfigureTelemetry supplies resolved application facts to a runtime started with
+// applicationTelemetry enabled. Only the original SDK controller can configure this process
+// pipeline. Configuration is accepted once, before telemetry initialization completes;
+// credentials remain with the live runtime auth owner.
+//
+// RPC method: host.configureTelemetry.
+//
+// Parameters: Application facts for the runtime-owned process telemetry pipeline.
+// Internal: ConfigureTelemetry is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerHostAPI) ConfigureTelemetry(ctx context.Context, params *HostTelemetryConfiguration) (*HostConfigureTelemetryResult, error) {
+	raw, err := a.client.Request(ctx, "host.configureTelemetry", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostConfigureTelemetryResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
@@ -59068,6 +60196,39 @@ func (a *InternalServerHostAPI) GetOrCreateComputeId(ctx context.Context, params
 	return &result, nil
 }
 
+// PrepareMcpGithubAuth validates explicit GitHub-account MCP server approvals and retains
+// the native grants on this canonical host. Only the original runtime controller may call
+// this method, before sessions use the policy. Returns the remaining explicit MCP
+// configuration without exporting approval handles.
+//
+// RPC method: host.prepareMcpGithubAuth.
+//
+// Parameters: Explicit GitHub-account approvals for MCP servers supplied by the runtime
+// owner.
+//
+// Returns: Remaining MCP configuration after the canonical runtime records GitHub-account
+// approvals.
+// Internal: PrepareMcpGithubAuth is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerHostAPI) PrepareMcpGithubAuth(ctx context.Context, params *HostPrepareMCPGitHubAuthRequest) (*HostPrepareMCPGitHubAuthResult, error) {
+	if params != nil {
+		request := *params
+		if request.Specifications == nil {
+			request.Specifications = []string{}
+		}
+		params = &request
+	}
+	raw, err := a.client.Request(ctx, "host.prepareMcpGithubAuth", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostPrepareMCPGitHubAuthResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // Ready reports a supervised hosting participant's bound AHP endpoint after its SDK
 // handshake.
 //
@@ -59114,6 +60275,116 @@ func (a *InternalServerHostAPI) ReleaseSession(ctx context.Context, params *Host
 		return nil, err
 	}
 	return &result, nil
+}
+
+// ReleaseSessionRetention releases a retention lease only on its original SDK controller
+// connection. Returns false for a foreign, unknown, or already released lease. Does not
+// close the session.
+//
+// RPC method: host.releaseSessionRetention.
+//
+// Parameters: Release a session retention lease from its original controller connection.
+//
+// Returns: Whether the caller released its session retention lease.
+// Internal: ReleaseSessionRetention is part of the SDK's internal handshake/plumbing;
+// external callers should not use it.
+func (a *InternalServerHostAPI) ReleaseSessionRetention(ctx context.Context, params *HostReleaseSessionRetentionRequest) (*HostReleaseSessionRetentionResult, error) {
+	raw, err := a.client.Request(ctx, "host.releaseSessionRetention", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostReleaseSessionRetentionResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// RetainSession retains an existing local session for the original SDK controller
+// independently of foreground selection. The runtime binds the lease to its session
+// generation and controller connection. Controller disconnection releases the lease.
+//
+// RPC method: host.retainSession.
+//
+// Parameters: A session retained by the original runtime controller.
+//
+// Returns: A connection-owned session retention lease.
+// Pass nil for params to use the default request options.
+// Internal: RetainSession is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerHostAPI) RetainSession(ctx context.Context, params *HostRetainSessionRequest) (*HostRetainSessionResult, error) {
+	if params == nil {
+		params = &HostRetainSessionRequest{}
+	}
+	raw, err := a.client.Request(ctx, "host.retainSession", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostRetainSessionResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// SetForegroundSession publishes the original SDK controller's existing local foreground
+// selection without requesting a UI switch. Null clears selection. Only the original
+// runtime controller can publish, and the selected local session must belong to this host.
+//
+// RPC method: host.setForegroundSession.
+//
+// Parameters: The foreground selection already made by the original runtime controller.
+// Pass nil for params to use the default request options.
+// Internal: SetForegroundSession is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerHostAPI) SetForegroundSession(ctx context.Context, params *HostSetForegroundSessionRequest) (*HostSetForegroundSessionResult, error) {
+	if params == nil {
+		params = &HostSetForegroundSessionRequest{}
+	}
+	raw, err := a.client.Request(ctx, "host.setForegroundSession", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostSetForegroundSessionResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// Experimental: InternalServerHostCallbacksAPI contains experimental APIs that may change
+// or be removed.
+type InternalServerHostCallbacksAPI internalServerAPI
+
+// RegisterApplication updates application callback capabilities only on the original SDK
+// runtime controller. Omitted flags preserve their current values; false disables the
+// selected callback. This registration does not change foreground or spawn callbacks. The
+// runtime retains session and process ownership.
+//
+// RPC method: host.callbacks.registerApplication.
+//
+// Parameters: Application callbacks from the original SDK-owned runtime controller.
+// Pass nil for params to use the default request options.
+// Internal: RegisterApplication is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerHostCallbacksAPI) RegisterApplication(ctx context.Context, params *HostApplicationCallbacksRegisterRequest) (*HostCallbacksRegisterApplicationResult, error) {
+	if params == nil {
+		params = &HostApplicationCallbacksRegisterRequest{}
+	}
+	raw, err := a.client.Request(ctx, "host.callbacks.registerApplication", params)
+	if err != nil {
+		return nil, err
+	}
+	var result HostCallbacksRegisterApplicationResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// Experimental: Callbacks returns experimental APIs that may change or be removed.
+func (s *InternalServerHostAPI) Callbacks() *InternalServerHostCallbacksAPI {
+	return (*InternalServerHostCallbacksAPI)(s)
 }
 
 // Experimental: InternalServerInstructionsAPI contains experimental APIs that may change or
@@ -70006,6 +71277,36 @@ func (a *RemoteAPI) Enable(ctx context.Context, params *RemoteEnableRequest) (*R
 	return &result, nil
 }
 
+// GetFrontendUrl gets this session's runtime-registered Mission Control task URL, or null
+// without an attachment. SDK clients can display task links without reconstructing
+// service-specific URLs.
+//
+// RPC method: session.remote.getFrontendUrl.
+//
+// Parameters: Reads a registered task link. A trusted in-process CLI host can select its
+// live local attachment.
+//
+// Returns: The runtime-registered task link for this session. The URL is null when no
+// Mission Control attachment exists.
+// Pass nil for params to use the default request options.
+func (a *RemoteAPI) GetFrontendUrl(ctx context.Context, params *RemoteGetFrontendURLRequest) (*RemoteGetFrontendURLResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	if params != nil {
+		if params.AttachID != nil {
+			req["attachId"] = *params.AttachID
+		}
+	}
+	raw, err := a.client.Request(ctx, "session.remote.getFrontendUrl", req)
+	if err != nil {
+		return nil, err
+	}
+	var result RemoteGetFrontendURLResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // NotifySteerableChanged persists a remote-steerability change emitted by the host as a
 // session event.
 //
@@ -73359,6 +74660,66 @@ func (a *InternalEventLogAPI) ResolveBinaryReferences(ctx context.Context, param
 // removed.
 type InternalExtensionsAPI internalSessionAPI
 
+// Configure installs the canonical extension service for a local session through the host's
+// registered extension launch provider. Preserves startup barriers, trust source
+// restrictions, disabled overrides, launch gates, and unchanged activations. Available only
+// to the original SDK-owned runtime controller or the trusted in-process CLI host. Network
+// clients and extensions cannot configure the host service.
+//
+// RPC method: session.extensions.configure.
+//
+// Parameters: Host-owned extension installation inputs. The runtime retains the service,
+// process policy, and connection lifecycle.
+// Internal: Configure is part of the SDK's internal handshake/plumbing; external callers
+// should not use it.
+func (a *InternalExtensionsAPI) Configure(ctx context.Context, params *ExtensionsConfigureRequest) (*SessionExtensionsConfigureResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	if params != nil {
+		if params.BlockedEnv == nil {
+			req["blockedEnv"] = []string{}
+		} else {
+			req["blockedEnv"] = params.BlockedEnv
+		}
+		if params.DisabledIDs == nil {
+			req["disabledIds"] = []string{}
+		} else {
+			req["disabledIds"] = params.DisabledIDs
+		}
+		req["disabledIdsFromSettings"] = params.DisabledIDsFromSettings
+		if params.ExposeManagementTools != nil {
+			req["exposeManagementTools"] = *params.ExposeManagementTools
+		}
+		req["homeDirectory"] = params.HomeDirectory
+		if params.IncludeSources != nil {
+			req["includeSources"] = params.IncludeSources
+		}
+		if params.InitialStartupToken != nil {
+			req["initialStartupToken"] = *params.InitialStartupToken
+		}
+		req["launchProcesses"] = params.LaunchProcesses
+		req["managementToolsEnabled"] = params.ManagementToolsEnabled
+		req["projectRoot"] = params.ProjectRoot
+		req["retainProcessesIfUnchanged"] = params.RetainProcessesIfUnchanged
+		req["sdkPath"] = params.SDKPath
+		if params.SessionStatePath != nil {
+			req["sessionStatePath"] = *params.SessionStatePath
+		}
+		if params.SettingsPath != nil {
+			req["settingsPath"] = *params.SettingsPath
+		}
+		req["workingDirectory"] = params.WorkingDirectory
+	}
+	raw, err := a.client.Request(ctx, "session.extensions.configure", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionExtensionsConfigureResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // ConfigureHost configures the original host's extension service with runtime-owned
 // settings, policy, plugin discovery, and lifecycle fences. Only the original session host
 // may supply launch resources.
@@ -73410,6 +74771,28 @@ func (a *InternalExtensionsAPI) ConfigureHost(ctx context.Context, params *Sessi
 	return &result, nil
 }
 
+// GetHostState reads canonical extension opt-out and startup state for an existing local
+// session. Only the original runtime controller or its trusted in-process session host may
+// query this state. A failed or canceled resume preserves the preceding explicit opt-out.
+//
+// RPC method: session.extensions.getHostState.
+//
+// Returns: Canonical extension policy and readiness for an existing local session.
+// Internal: GetHostState is part of the SDK's internal handshake/plumbing; external callers
+// should not use it.
+func (a *InternalExtensionsAPI) GetHostState(ctx context.Context) (*SessionExtensionsGetHostStateResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.extensions.getHostState", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionExtensionsGetHostStateResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // InspectService inspects whether the selected session has an attached extension service
 // and returns its current inventory without starting or replacing it.
 //
@@ -73426,6 +74809,32 @@ func (a *InternalExtensionsAPI) InspectService(ctx context.Context) (*SessionExt
 		return nil, err
 	}
 	var result SessionExtensionsInspectServiceResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// SetManagementTools changes the live management gate on the canonical extension service
+// without restarting its processes. Available only to the original SDK-owned runtime
+// controller or the trusted in-process CLI host. A session without an installed service
+// remains unchanged.
+//
+// RPC method: session.extensions.setManagementTools.
+//
+// Parameters: The live extension management gate for the current session service.
+// Internal: SetManagementTools is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalExtensionsAPI) SetManagementTools(ctx context.Context, params *ExtensionsSetManagementToolsRequest) (*SessionExtensionsSetManagementToolsResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	if params != nil {
+		req["enabled"] = params.Enabled
+	}
+	raw, err := a.client.Request(ctx, "session.extensions.setManagementTools", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionExtensionsSetManagementToolsResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
@@ -73457,12 +74866,32 @@ func (a *InternalExtensionsAPI) SetManagementToolsEnabled(ctx context.Context, p
 	return &result, nil
 }
 
+// Shutdown stops the canonical extension service and waits for its process and contribution
+// cleanup. Available only to the original SDK-owned runtime controller or the trusted
+// in-process CLI host. Does not close the session or its host.
+//
+// RPC method: session.extensions.shutdown.
+// Internal: Shutdown is part of the SDK's internal handshake/plumbing; external callers
+// should not use it.
+func (a *InternalExtensionsAPI) Shutdown(ctx context.Context) (*SessionExtensionsShutdownResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.extensions.shutdown", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionExtensionsShutdownResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // Experimental: InternalGitHubAPI contains experimental APIs that may change or be removed.
 type InternalGitHubAPI internalSessionAPI
 
 // CreateSecretGist creates a secret GitHub gist with the bound session's renewable
-// credential owner and existing account restrictions. Preserves session and research export
-// errors without returning credentials.
+// credential owner and existing account restrictions. Preserves session, research, and
+// debug export errors without returning credentials.
 //
 // RPC method: session.github.createSecretGist.
 //
@@ -73668,6 +75097,39 @@ func (a *InternalGitHubAuthAPI) ResolveCurrentAuthInfo(ctx context.Context) (*Au
 		return nil, err
 	}
 	var result *AuthIdentity
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// ResolveCurrentState resolves the session's existing credential manager and frozen
+// environment without applying credentials or changing the foreground binding. Returns its
+// exact credential-source selection identity and credential-free metadata together, or null
+// after sign-out. Joins existing account resolution on a cache miss. An optional timeout
+// bounds this lookup, not shared account work.
+//
+// RPC method: session.gitHubAuth.resolveCurrentState.
+//
+// Parameters: Options for resolving the session credential owner's current identity without
+// applying credentials.
+//
+// Returns: The resolved credential-owner state, or null when no account is available.
+// Pass nil for params to use the default request options.
+// Internal: ResolveCurrentState is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalGitHubAuthAPI) ResolveCurrentState(ctx context.Context, params *SessionGitHubAuthResolveCurrentStateRequest) (*SessionAuthState, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	if params != nil {
+		if params.TimeoutMs != nil {
+			req["timeoutMs"] = *params.TimeoutMs
+		}
+	}
+	raw, err := a.client.Request(ctx, "session.gitHubAuth.resolveCurrentState", req)
+	if err != nil {
+		return nil, err
+	}
+	var result *SessionAuthState
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
@@ -74614,6 +76076,52 @@ func (a *InternalModelAPI) RefinePrompt(ctx context.Context, params *SessionMode
 		return nil, err
 	}
 	var result SessionModelRefinePromptResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ResolveDefault resolves a default model from fresh host settings, the host environment,
+// and the caller's exact catalog snapshot, without retaining the current model or reasoning
+// override. Does not fetch models, read the session catalog cache, or mutate selection.
+// Requires a trusted host because the request supplies a settings context.
+//
+// RPC method: session.model.resolveDefault.
+//
+// Parameters: Host inputs for resolving the default model without retaining an agent's
+// selection.
+//
+// Returns: Default selection facts. Resolution does not change the session or persisted
+// settings.
+// Internal: ResolveDefault is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalModelAPI) ResolveDefault(ctx context.Context, params *SessionModelResolveDefaultRequest) (*SessionModelResolveDefaultResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	if params != nil {
+		if params.AttachID != nil {
+			req["attachId"] = *params.AttachID
+		}
+		req["autoAvailable"] = params.AutoAvailable
+		if params.CLIModel != nil {
+			req["cliModel"] = *params.CLIModel
+		}
+		req["gptDefaultEnabled"] = params.GptDefaultEnabled
+		if params.IsStaff != nil {
+			req["isStaff"] = *params.IsStaff
+		}
+		if params.Models == nil {
+			req["models"] = []ModelDefaultResolutionCatalogEntry{}
+		} else {
+			req["models"] = params.Models
+		}
+		req["settingsContext"] = params.SettingsContext
+	}
+	raw, err := a.client.Request(ctx, "session.model.resolveDefault", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionModelResolveDefaultResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
@@ -78581,5 +80089,258 @@ func RegisterSessionHandoffHandler(client *jsonrpc2.Client, handler SessionHando
 			return nil, clientGlobalHandlerError(err)
 		}
 		return nil, nil
+	})
+}
+
+// Experimental: InternalRuntimeHostHandler contains experimental APIs that may change or be
+// removed.
+// Internal: InternalRuntimeHostHandler is an internal SDK API and is not part of the public
+// surface.
+type InternalRuntimeHostHandler interface {
+	// ExtensionHostStateChanged tells the original application to refresh a session's canonical
+	// extension state after negotiation or configuration settles. Delivery does not gate
+	// session creation, resume, or extension startup.
+	//
+	// RPC method: runtimeHost.extensionHostStateChanged.
+	//
+	// Parameters: A session retained by the original runtime controller.
+	ExtensionHostStateChanged(request *HostRetainSessionRequest) error
+	// McpOauthAuthorizationUrl asks the original application to present the authorization URL
+	// for an identified MCP OAuth flow.
+	//
+	// RPC method: runtimeHost.mcpOauthAuthorizationUrl.
+	//
+	// Parameters: Authorization URL from a specific host-driven MCP OAuth flow.
+	//
+	// Returns: Empty acknowledgement for a completed host lifecycle operation.
+	McpOauthAuthorizationUrl(request *HostMCPOauthAuthorizationURLRequest) (*RuntimeHostMCPOauthAuthorizationURLResult, error)
+	// McpOauthFlowStatus delivers progress for an identified MCP OAuth flow to the original
+	// application.
+	//
+	// RPC method: runtimeHost.mcpOauthFlowStatus.
+	//
+	// Parameters: Progress from a specific host-driven MCP OAuth flow.
+	//
+	// Returns: Empty acknowledgement for a completed host lifecycle operation.
+	McpOauthFlowStatus(request *HostMCPOauthFlowStatusRequest) (*RuntimeHostMCPOauthFlowStatusResult, error)
+	// McpOauthStoreRead reads a host-driven MCP OAuth grant from the original application's
+	// registered custom store.
+	//
+	// RPC method: runtimeHost.mcpOauthStoreRead.
+	//
+	// Parameters: An MCP OAuth store operation on the application's registered store.
+	//
+	// Returns: The application store's response to a read or write.
+	McpOauthStoreRead(request *HostMCPOauthStoreRequest) (*RuntimeHostMCPOauthStoreReadResult, error)
+	// McpOauthStoreWrite writes a host-driven MCP OAuth grant to the original application's
+	// registered custom store.
+	//
+	// RPC method: runtimeHost.mcpOauthStoreWrite.
+	//
+	// Parameters: An MCP OAuth store operation on the application's registered store.
+	//
+	// Returns: The application store's response to a read or write.
+	McpOauthStoreWrite(request *HostMCPOauthStoreRequest) (*RuntimeHostMCPOauthStoreWriteResult, error)
+	// MemorySnapshot requests a process memory snapshot from the original application. Returns
+	// a serialized snapshot or null when unavailable. The runtime owns the telemetry operation
+	// and applies its content policy.
+	//
+	// RPC method: runtimeHost.memorySnapshot.
+	//
+	// Parameters: A runtime request for an application memory snapshot.
+	//
+	// Returns: Memory information returned by the original application.
+	MemorySnapshot(request *HostMemorySnapshotRequest) (*RuntimeHostMemorySnapshotResult, error)
+	// PrepareShutdown asks the original application to prepare for process shutdown. The
+	// application keeps telemetry admission open until its resource cleanup and final producers
+	// finish. Its reply releases runtime shutdown.
+	//
+	// RPC method: runtimeHost.prepareShutdown.
+	//
+	// Parameters: Empty acknowledgement for a completed host lifecycle operation.
+	PrepareShutdown(request *HostEmptyResult) (*RuntimeHostPrepareShutdownResult, error)
+	// SessionCleanup releases application resources before canonical session shutdown. The
+	// controller flushes application tracking and finishes session-local UI work without
+	// closing the runtime session again. The runtime owns the enclosing close operation and
+	// awaits this callback.
+	//
+	// RPC method: runtimeHost.sessionCleanup.
+	//
+	// Parameters: An application cleanup request within the runtime-owned session close
+	// operation.
+	//
+	// Returns: Result of application cleanup before native shutdown.
+	SessionCleanup(request *HostSessionCleanupRequest) (*RuntimeHostSessionCleanupResult, error)
+	// SessionClosed releases application references after canonical session shutdown. This
+	// callback does not delete persisted session data. The runtime awaits its completion before
+	// finalizing the close operation.
+	//
+	// RPC method: runtimeHost.sessionClosed.
+	//
+	// Parameters: A request to release application references after canonical session shutdown.
+	SessionClosed(request *HostSessionClosedRequest) (*RuntimeHostSessionClosedResult, error)
+}
+
+// RegisterInternalRuntimeHostHandler registers handlers for server-to-client client-global
+// API calls.
+// Internal: RegisterInternalRuntimeHostHandler is an internal SDK API and is not part of
+// the public surface.
+func RegisterInternalRuntimeHostHandler(client *jsonrpc2.Client, handler InternalRuntimeHostHandler) {
+	client.SetRequestHandler("runtimeHost.extensionHostStateChanged", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostRetainSessionRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, nil
+		}
+		if err := handler.ExtensionHostStateChanged(&request); err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		return nil, nil
+	})
+	client.SetRequestHandler("runtimeHost.mcpOauthAuthorizationUrl", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostMCPOauthAuthorizationURLRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.McpOauthAuthorizationUrl(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.mcpOauthFlowStatus", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostMCPOauthFlowStatusRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.McpOauthFlowStatus(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.mcpOauthStoreRead", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostMCPOauthStoreRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.McpOauthStoreRead(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.mcpOauthStoreWrite", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostMCPOauthStoreRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.McpOauthStoreWrite(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.memorySnapshot", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostMemorySnapshotRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.MemorySnapshot(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.prepareShutdown", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostEmptyResult
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.PrepareShutdown(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.sessionCleanup", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostSessionCleanupRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.SessionCleanup(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
+	})
+	client.SetRequestHandler("runtimeHost.sessionClosed", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		var request HostSessionClosedRequest
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, &jsonrpc2.Error{Code: -32602, Message: fmt.Sprintf("Invalid params: %v", err)}
+		}
+		if handler == nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: "No runtimeHost client-global handler registered"}
+		}
+		result, err := handler.SessionClosed(&request)
+		if err != nil {
+			return nil, clientGlobalHandlerError(err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return nil, &jsonrpc2.Error{Code: -32603, Message: fmt.Sprintf("Failed to marshal response: %v", err)}
+		}
+		return raw, nil
 	})
 }

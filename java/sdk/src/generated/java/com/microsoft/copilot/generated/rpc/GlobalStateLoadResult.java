@@ -59,7 +59,9 @@ record GlobalStateLoadResult(
     /** Folders the user has marked as trusted. */
     @JsonProperty("trustedFolders") List<String> trustedFolders,
     /** When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the once-per-day cap for non-staff users across restarts. */
-    @JsonProperty("autoFeedbackLastPromptedAt") String autoFeedbackLastPromptedAt
+    @JsonProperty("autoFeedbackLastPromptedAt") String autoFeedbackLastPromptedAt,
+    /** When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces the nudge's roughly monthly cap (weekly for staff) across restarts. */
+    @JsonProperty("feedbackNudgeLastShownAt") String feedbackNudgeLastShownAt
 ) {
 
     /**
@@ -100,6 +102,7 @@ record GlobalStateLoadResult(
         private String staffUpdateChannelMigrationAt;
         private List<String> trustedFolders;
         private String autoFeedbackLastPromptedAt;
+        private String feedbackNudgeLastShownAt;
 
         /**
          * Sets the {@code installedPlugins} property.
@@ -311,13 +314,24 @@ record GlobalStateLoadResult(
         }
 
         /**
+         * Sets the {@code feedbackNudgeLastShownAt} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder feedbackNudgeLastShownAt(String value) {
+            this.feedbackNudgeLastShownAt = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
          * @since 2.0.0
          */
         public GlobalStateLoadResult build() {
-            return new GlobalStateLoadResult(installedPlugins, recentModelIds, firstLaunchAt, askedSetupTerminals, suppressInitFolders, sandboxOnboardingShown, sandboxCredentialProxyCaDeclined, appTipShown, reasoningSummariesCleanupDone, lastLoggedInUser, loggedInUsers, staff, staffGitHub, staffMicrosoft, staffModelResetAt, staffLogLevelMigrationAt, staffUpdateChannelMigrationAt, trustedFolders, autoFeedbackLastPromptedAt);
+            return new GlobalStateLoadResult(installedPlugins, recentModelIds, firstLaunchAt, askedSetupTerminals, suppressInitFolders, sandboxOnboardingShown, sandboxCredentialProxyCaDeclined, appTipShown, reasoningSummariesCleanupDone, lastLoggedInUser, loggedInUsers, staff, staffGitHub, staffMicrosoft, staffModelResetAt, staffLogLevelMigrationAt, staffUpdateChannelMigrationAt, trustedFolders, autoFeedbackLastPromptedAt, feedbackNudgeLastShownAt);
         }
     }
 }

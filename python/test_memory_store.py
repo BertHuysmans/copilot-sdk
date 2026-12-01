@@ -151,6 +151,21 @@ class _WriteOnlyProcess:
         return None
 
 
+def _track_dispatch(rpc_client: JsonRpcClient) -> asyncio.Event:
+    """Return an event set once the request dispatch, including any response write, ends."""
+    dispatched = asyncio.Event()
+    dispatch = rpc_client._dispatch_request
+
+    async def tracked(*args: Any, **kwargs: Any) -> None:
+        try:
+            await dispatch(*args, **kwargs)
+        finally:
+            dispatched.set()
+
+    rpc_client._dispatch_request = tracked
+    return dispatched
+
+
 @pytest.mark.parametrize("trigger", ["cancel_request", "connection_close"])
 @pytest.mark.asyncio
 async def test_memory_store_callback_is_cancelled_by_runtime(trigger: str) -> None:
@@ -176,23 +191,21 @@ async def test_memory_store_callback_is_cancelled_by_runtime(trigger: str) -> No
     session = CopilotSession("session-1", rpc_client)
     session._register_memory_store(store)
     client._sessions["session-1"] = session
+    dispatched = _track_dispatch(rpc_client)
 
     rpc_client._handle_request(
         {"jsonrpc": "2.0", "id": 7, "method": "memoryStore.store", "params": _PARAMS}
     )
-    await asyncio.wait_for(entered.wait(), timeout=5)
+    await entered.wait()
     if trigger == "connection_close":
         rpc_client._fail_pending_requests()
-        await asyncio.wait_for(cancelled.wait(), timeout=5)
-        await asyncio.sleep(0.05)
+        await cancelled.wait()
+        await dispatched.wait()
         assert process.stdin.getvalue() == b""
         return
     rpc_client._handle_cancel_request({"id": 7})
-    await asyncio.wait_for(cancelled.wait(), timeout=5)
-    for _ in range(100):
-        if process.stdin.getvalue():
-            break
-        await asyncio.sleep(0.01)
+    await cancelled.wait()
+    await dispatched.wait()
 
     _header, payload = process.stdin.getvalue().split(b"\r\n\r\n", 1)
     assert json.loads(payload) == {
@@ -221,15 +234,13 @@ async def test_memory_store_callback_is_skipped_when_cancelled_before_dispatch()
     session = CopilotSession("session-1", rpc_client)
     session._register_memory_store(store)
     client._sessions["session-1"] = session
+    dispatched = _track_dispatch(rpc_client)
 
     rpc_client._handle_request(
         {"jsonrpc": "2.0", "id": 7, "method": "memoryStore.store", "params": _PARAMS}
     )
     rpc_client._handle_cancel_request({"id": 7})
-    for _ in range(100):
-        if process.stdin.getvalue():
-            break
-        await asyncio.sleep(0.01)
+    await dispatched.wait()
 
     assert not called
     _header, payload = process.stdin.getvalue().split(b"\r\n\r\n", 1)
@@ -258,14 +269,12 @@ async def test_memory_store_callback_self_cancellation_is_a_failure(cancel_style
     session = CopilotSession("session-1", rpc_client)
     session._register_memory_store(store)
     client._sessions["session-1"] = session
+    dispatched = _track_dispatch(rpc_client)
 
     rpc_client._handle_request(
         {"jsonrpc": "2.0", "id": 7, "method": "memoryStore.store", "params": _PARAMS}
     )
-    for _ in range(100):
-        if process.stdin.getvalue():
-            break
-        await asyncio.sleep(0.01)
+    await dispatched.wait()
 
     _header, payload = process.stdin.getvalue().split(b"\r\n\r\n", 1)
     assert json.loads(payload)["error"] == {
@@ -292,14 +301,12 @@ async def test_memory_store_callback_raising_base_exception_is_a_failure() -> No
     session = CopilotSession("session-1", rpc_client)
     session._register_memory_store(store)
     client._sessions["session-1"] = session
+    dispatched = _track_dispatch(rpc_client)
 
     rpc_client._handle_request(
         {"jsonrpc": "2.0", "id": 7, "method": "memoryStore.store", "params": _PARAMS}
     )
-    for _ in range(100):
-        if process.stdin.getvalue():
-            break
-        await asyncio.sleep(0.01)
+    await dispatched.wait()
 
     assert process.stdin.getvalue(), "memoryStore.store was never answered"
     _header, payload = process.stdin.getvalue().split(b"\r\n\r\n", 1)

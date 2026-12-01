@@ -354,9 +354,18 @@ When resuming a session, you can optionally reconfigure many settings. This is u
 
 With `model: "auto"`, the optional `github.capi.autoTier` setting selects an Auto routing preference: `efficiency`, `balance`, `intelligence`, or `fast`. In Python, use `github={"capi": {"auto_tier": "balance"}}`. This setting applies to V2 Auto routing; V1 Auto requests are unchanged.
 
-The session's `model.list` RPC also returns optional `auto` metadata from the provider's `/meta` endpoint. Use the enabled descriptors with `type: "auto"` to discover additional supported tier identifiers, their display names, descriptions, and ordering. The existing selection methods and JSON fields accept these identifiers. A discovery failure does not fall back to `/models`, and a successful response without `auto` metadata provides no selectable Auto tiers.
+The session's `model.list` RPC also returns optional `auto` metadata from the provider's `/meta` endpoint. Its `tiers` lists the routing preferences in the provider's order, with their identifiers, display names, and descriptions. Offer the descriptors whose `status.enabled` is `true` and that either have `type: "auto"` or name a Copilot Fusion tier in `fusionTier`: the runtime sets `fusionTier` only on descriptors it can run and rejects other execution types. A picker should also leave out descriptors whose `status.pickerVisible` is `false`; they can still be requested explicitly. The existing selection methods and JSON fields accept these identifiers. A discovery failure does not fall back to `/models`, and a successful response without `auto` metadata provides no selectable Auto tiers.
 
-To populate a model picker before any session exists, use the server-level `models.list` RPC (`client.rpc.models.list()` in Node.js). It returns the same `auto` metadata from the same `/meta` response, with the same no-fallback behavior.
+To populate a model picker before any session exists, start the client and use the server-level `models.list` RPC. It returns the same `auto` metadata from the same `/meta` response, with the same no-fallback behavior. The convenience model-list methods return only the model array, so their `auto` entry carries no tiers:
+
+| SDK | Model array only | With `auto` metadata |
+|-----|------------------|----------------------|
+| Node.js | `client.listModels()` | `(await client.rpc.models.list({})).auto` |
+| Python | `client.list_models()` | `(await client.rpc.models.list(ModelsListRequest())).auto` |
+| Go | `client.ListModels(ctx)` | `client.RPC.Models.List(ctx, nil)`, then `.Auto` |
+| .NET | `client.ListModelsAsync()` | `(await client.Rpc.Models.ListAsync()).Auto` |
+| Rust | `client.list_models()` | `client.rpc().models().list().await?.auto` |
+| Java | `client.listModels()` | `client.getRpc().models.list().get().auto()` |
 
 Treat tier identifiers as extensible values, not a closed enumeration. Existing named values remain available; for additional identifiers, use strings in Node.js and Python, `AutoTier("premium-v2")` in Go, `new AutoTier("premium-v2")` in .NET, `AutoTier::Custom` in Rust, or `AutoTier.fromValue` in Java. The provider's `defaultTier` describes its default routing without creating a committed SDK preference.
 
@@ -458,6 +467,19 @@ The selected model is reported as `auto`, and `model.getCurrent`, `session.model
 | Java | `new CapiSessionOptions().setFusionTier(FusionTier.HIGH)` | `new SetModelOptions().setModel("fusion").setFusionTier(FusionTier.HIGH)` | `session.setFusionTier(FusionTier.HIGH)` |
 
 To return to the provider's default routing, use `setAutoTier` with `null`, as described in the previous section.
+
+To find the Fusion tiers the provider advertises as enabled for the signed-in account, read `fusionTier` from the enabled descriptors in the `auto` metadata described in [Auto tier persistence](#auto-tier-persistence). More than one descriptor can serve the same tier. An advertised tier does not guarantee that selecting it by name succeeds: `fusionTier` resolves to the runtime's own identifier for that tier, which the provider can list as disabled while another enabled descriptor serves the same tier. To run a particular descriptor, pass its `id` as `autoTier`. Session and policy checks still apply either way:
+
+<!-- docs-validate: strict -->
+```typescript
+await client.start();
+const { auto } = await client.rpc.models.list({});
+const fusionTiers = new Set(
+  (auto?.tiers ?? []).flatMap((tier) =>
+    tier.status.enabled && tier.fusionTier ? [tier.fusionTier] : [],
+  ),
+);
+```
 
 > [!NOTE]
 > The routing identifiers that the Fusion tiers replace are deprecated: `autoTier` values `balance`, `hydrafusion`, and `hydrafusion-max`, and `model: "hydrafusion"` or `model: "hydrafusion-max"`. They remain accepted and behave as before. Use `model: "fusion"` with `fusionTier` instead.

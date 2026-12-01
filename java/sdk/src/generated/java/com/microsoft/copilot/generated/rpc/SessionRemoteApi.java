@@ -127,6 +127,35 @@ public final class SessionRemoteApi {
     }
 
     /**
+     * Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.
+     * <p>
+     * Invokes the method with no params, applying the runtime defaults.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    public CompletableFuture<SessionRemoteGetFrontendUrlResult> getFrontendUrl() {
+        return getFrontendUrl(null);
+    }
+
+    /**
+     * Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.
+     * <p>
+     * Note: the {@code sessionId} field in the params record is overridden
+     * by the session-scoped wrapper; any value provided is ignored.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    public CompletableFuture<SessionRemoteGetFrontendUrlResult> getFrontendUrl(SessionRemoteGetFrontendUrlParams params) {
+        com.fasterxml.jackson.databind.node.ObjectNode _p = params == null ? MAPPER.createObjectNode() : MAPPER.valueToTree(params);
+        _p.put("sessionId", this.sessionId);
+        return caller.invoke("session.remote.getFrontendUrl", _p, SessionRemoteGetFrontendUrlResult.class);
+    }
+
+    /**
      * Enables remote session export or steering.
      * <p>
      * Note: the {@code sessionId} field in the params record is overridden

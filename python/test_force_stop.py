@@ -221,7 +221,9 @@ class HeldHeaderRead:
     def readline(self):
         if self._frame_read:
             self.holding.set()
-            self.release.wait(5)
+            # The test releases the read only after closing the transport; a timed release
+            # would let a slow run read the still-open socket and test another interleaving.
+            self.release.wait()
             if self._sock is not None:
                 self._sock.recv(1)
         return self._stream.readline()
@@ -254,28 +256,32 @@ async def test_force_stop_reports_close_without_parse_warning(connected_peer, ca
     rpc = client._client
     reports = count_close_reports(client)
     held = None
-    if reader.startswith("between-frames"):
-        # The reply to the ping is the last frame the reader takes before force_stop
-        # closes the socket underneath its next header read.
-        sock = process._socket if reader == "between-frames-closed-socket" else None
-        held = HeldHeaderRead(process.stdout, sock)
-        process.stdout = held
-        await client.ping()
-        assert await asyncio.to_thread(held.holding.wait, 5)
-    else:
-        await client.ping()
-        await asyncio.sleep(0.1)
-    terminate = process.terminate
+    try:
+        if reader.startswith("between-frames"):
+            # The reply to the ping is the last frame the reader takes before force_stop
+            # closes the socket underneath its next header read.
+            sock = process._socket if reader == "between-frames-closed-socket" else None
+            held = HeldHeaderRead(process.stdout, sock)
+            process.stdout = held
+            await client.ping()
+            await asyncio.to_thread(held.holding.wait)
+        else:
+            await client.ping()
+            await asyncio.sleep(0.1)
+        terminate = process.terminate
 
-    def terminate_then_finish_read():
-        terminate()
+        def terminate_then_finish_read():
+            terminate()
+            if held is not None:
+                held.release.set()
+            rpc._read_thread.join()
+
+        process.terminate = terminate_then_finish_read
+
+        await client.force_stop()
+    finally:
         if held is not None:
             held.release.set()
-        rpc._read_thread.join(5)
-
-    process.terminate = terminate_then_finish_read
-
-    await client.force_stop()
 
     assert not rpc._read_thread.is_alive()
     assert reports == [True]
@@ -290,7 +296,7 @@ async def test_malformed_frame_while_connected_still_logs_parse_warning(connecte
 
     peer.writers[0].write(b"Content-Length: 6\r\n\r\n{oops}")
     await peer.writers[0].drain()
-    await asyncio.to_thread(rpc._read_thread.join, 5)
+    await asyncio.to_thread(rpc._read_thread.join)
 
     assert not rpc._read_thread.is_alive()
     assert reports == [True]

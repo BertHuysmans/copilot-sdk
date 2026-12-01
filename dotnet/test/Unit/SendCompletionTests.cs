@@ -176,8 +176,8 @@ public sealed partial class ClientSessionLifetimeTests
             if (evt is AssistantMessageEvent)
             {
                 handlerEntered.TrySetResult();
-                // A slow handler holds every later event in the session's dispatch queue.
-                release.Wait(TimeSpan.FromSeconds(10));
+                // A slow handler holds every later event in the session's dispatch queue until the test releases it.
+                release.Wait();
             }
         });
         try

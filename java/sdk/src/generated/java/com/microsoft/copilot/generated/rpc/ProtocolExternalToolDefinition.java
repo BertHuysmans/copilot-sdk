@@ -77,25 +77,6 @@ tool's `name` remains its unique invocation name either way. */
     public ProtocolExternalToolDefinition {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param name the {@code name} property
-     * @param description the {@code description} property
-     * @param title the {@code title} property
-     * @param parameters the {@code parameters} property
-     * @param overridesBuiltInTool the {@code overridesBuiltInTool} property
-     * @param skipPermission the {@code skipPermission} property
-     * @param hasHandler the {@code hasHandler} property
-     * @param defer the {@code defer} property
-     * @param isTerminal the {@code isTerminal} property
-     * @param idempotent the {@code idempotent} property
-     * @param metadata the {@code metadata} property
-     * @param namespace the {@code namespace} property
-     */
-    public ProtocolExternalToolDefinition(String name, String description, String title, Map<String, Object> parameters, Boolean overridesBuiltInTool, Boolean skipPermission, Boolean hasHandler, ProtocolExternalToolDefer defer, Boolean isTerminal, Boolean idempotent, Map<String, Object> metadata, ProtocolExternalToolNamespace namespace) {
-        this(name, description, title, parameters, overridesBuiltInTool, null, skipPermission, hasHandler, defer, null, isTerminal, idempotent, metadata, namespace);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

@@ -313,7 +313,7 @@ class ConfigCloneTest {
                         .setEmbeddingCacheStorage("persistent").setEnableCrossSessionStore(true))
                 .setInstructions(new CreateSessionInstructionOptions().setOrganizationText("Org instructions")
                         .setOnDemandDiscovery(false))
-                .setHooks(new SessionHookOptions().setEnableRepositoryHooks(true))
+                .setHooks(new SessionHookOptions().setEnableRepositoryHooks(true).setEnableHostHooks(false))
                 .setGit(new SessionGitOptions().setEnableHostGitOperations(false))
                 .setSkills(new SessionSkillOptions().setEnabled(false));
 
@@ -324,6 +324,7 @@ class ConfigCloneTest {
         assertFalse(cloned.getInstructions().getOnDemandDiscovery().orElse(true));
         assertEquals("persistent", cloned.getState().getEmbeddingCacheStorage());
         assertTrue(cloned.getHooks().getEnableRepositoryHooks().orElse(false));
+        assertFalse(cloned.getHooks().getEnableHostHooks().orElse(true));
         assertFalse(cloned.getGit().getEnableHostGitOperations().orElse(true));
         assertTrue(cloned.getState().getEnableCrossSessionStore().orElse(false));
         assertFalse(cloned.getSkills().getEnabled().orElse(true));
@@ -358,7 +359,7 @@ class ConfigCloneTest {
                         .setEmbeddingCacheStorage("persistent").setEnableCrossSessionStore(false))
                 .setInstructions(new SessionInstructionOptions().setOrganizationText("Resume org instructions")
                         .setOnDemandDiscovery(true))
-                .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false))
+                .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false).setEnableHostHooks(false))
                 .setGit(new SessionGitOptions().setEnableHostGitOperations(true))
                 .setSkills(new SessionSkillOptions().setEnabled(true));
 
@@ -369,6 +370,7 @@ class ConfigCloneTest {
         assertTrue(cloned.getInstructions().getOnDemandDiscovery().orElse(false));
         assertEquals("persistent", cloned.getState().getEmbeddingCacheStorage());
         assertFalse(cloned.getHooks().getEnableRepositoryHooks().orElse(true));
+        assertFalse(cloned.getHooks().getEnableHostHooks().orElse(true));
         assertTrue(cloned.getGit().getEnableHostGitOperations().orElse(false));
         assertFalse(cloned.getState().getEnableCrossSessionStore().orElse(true));
         assertTrue(cloned.getSkills().getEnabled().orElse(false));

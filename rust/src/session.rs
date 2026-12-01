@@ -486,12 +486,12 @@ impl StructuredOutputState {
 /// Without this, an outer cancellation between "install waiter" and
 /// "drain channel" would retain the cancelled request's state until a later
 /// terminal event.
-struct WaiterGuard {
-    slot: IdleWaiters,
+struct WaiterGuard<'a> {
+    slot: &'a IdleWaiters,
     waiter_id: IdleWaiterId,
 }
 
-impl Drop for WaiterGuard {
+impl Drop for WaiterGuard<'_> {
     fn drop(&mut self) {
         self.slot.lock().remove(&self.waiter_id);
     }
@@ -681,7 +681,6 @@ impl PendingSessionRegistration {
         initialization: Option<SessionInitialization>,
         failure: Error,
     ) -> Error {
-        let kind = failure.kind().clone();
         if self
             .replaced
             .as_ref()
@@ -702,7 +701,10 @@ impl PendingSessionRegistration {
                 Ok(initialization) => initialization,
                 Err(error) => {
                     self.cleanup_after_loop(event_loop).await;
-                    return Error::new(kind, AutoModeRecoveryCleanupErrors(vec![failure, error]));
+                    return Error::new(
+                        failure.kind().clone(),
+                        AutoModeRecoveryCleanupErrors(vec![failure, error]),
+                    );
                 }
             },
         };
@@ -716,6 +718,7 @@ impl PendingSessionRegistration {
         // The ID-only detach must finish before this connection can reuse the ID.
         // Keep a failed/ambiguous cleanup fenced, and let cleanup outlive its caller.
         initialization.set_cleanup_fenced(true);
+        let kind = failure.kind().clone();
         let delete_cloud_session = self.delete_cloud_session_on_rejection;
         match tokio::spawn(async move {
             let detached = match tokio::time::timeout(
@@ -943,7 +946,7 @@ impl Drop for PendingSessionRegistration {
                             (
                                 id.clone(),
                                 *token,
-                                self.state.clone().expect("resolved registration has state"),
+                                self.state.take().expect("resolved registration has state"),
                                 initialization,
                             )
                         })
@@ -1523,6 +1526,9 @@ impl Session {
         if let Some(client_turn_id) = opts.client_turn_id {
             params["clientTurnId"] = serde_json::to_value(client_turn_id)?;
         }
+        if opts.agent_authored == Some(true) {
+            params["agentAuthored"] = Value::Bool(true);
+        }
         if let Some(limit) = opts.max_tool_turns {
             params["maxToolTurns"] = Value::from(limit);
         }
@@ -1632,7 +1638,7 @@ impl Session {
         // dropped future). Without this, an outer cancellation would leak
         // state and block subsequent plain sends.
         let _waiter_guard = WaiterGuard {
-            slot: self.idle_waiter.clone(),
+            slot: &self.idle_waiter,
             waiter_id,
         };
 
@@ -2492,7 +2498,7 @@ struct CliPreparationPolicy {
 macro_rules! apply_cli_preparation_options {
     ($config:ident, $options:ident) => {
         apply_cli_preparation_options!(@fields $config, $options, tools, available_tools, excluded_tools);
-        apply_cli_preparation_options!(@fields $config, $options, hooks, enable_repository_hooks);
+        apply_cli_preparation_options!(@fields $config, $options, hooks, enable_repository_hooks, enable_host_hooks);
         apply_cli_preparation_options!(@fields $config, $options, github, fetch_managed_settings);
         apply_cli_preparation_options!(@fields $config, $options, instructions, on_demand_discovery, skip_custom_instructions);
         apply_cli_preparation_options!(@fields $config, $options, skills, enabled, included_builtin_skills);
@@ -2590,17 +2596,17 @@ impl Client {
     ) -> Result<PreparedSession, Error> {
         let shared: CliPreparationOptions = serde_json::from_value(options.clone())?;
         apply_cli_preparation_options!(config, shared);
-        if let Some(id) = &shared.session_id {
+        if let Some(id) = shared.session_id {
             if let Some(configured) = &config.session_id
                 && configured != id
             {
                 return Err(SessionErrorKind::SessionIdMismatch {
                     requested: configured.clone(),
-                    returned: id.clone(),
+                    returned: id,
                 }
                 .into());
             }
-            config.session_id = Some(id.clone());
+            config.session_id = Some(id);
         }
         let capacity = resolve_event_buffer_capacity(config.events.buffer_capacity)?;
         Ok(PreparedSession::new(
@@ -2636,19 +2642,18 @@ impl Client {
             }
             .into());
         }
-        let session_id = config.session_id.clone();
         let capacity = resolve_event_buffer_capacity(config.events.buffer_capacity)?;
         Ok(PreparedSession::new(
             self.clone(),
             PreparedKind::CliResume {
-                config: Box::new(config),
                 options: serde_json::json!({
                     "kind": "resume",
-                    "sessionId": session_id,
+                    "sessionId": config.session_id,
                     "options": options,
                     "resume": emit_resume,
                     "suppressResumeWorkspaceMetadataWriteback": suppress_workspace_metadata_writeback,
                 }),
+                config: Box::new(config),
             },
             capacity,
         ))
@@ -2815,7 +2820,6 @@ impl Client {
         } else {
             Some(
                 caller_session_id
-                    .clone()
                     .unwrap_or_else(|| SessionId::new(uuid::Uuid::new_v4().to_string())),
             )
         };
@@ -2845,7 +2849,7 @@ impl Client {
         let opt_coauthor_enabled = config.git.coauthor_enabled;
         let opt_manage_schedule_enabled = config.tools.manage_schedule_enabled;
         let opt_included_builtin_skills = config.skills.included_builtin_skills.take();
-        let (mut wire, mut runtime) = config.into_wire(local_session_id.clone())?;
+        let (mut wire, mut runtime) = config.into_wire(local_session_id)?;
         wire.github.telemetry_forwarding = self.inner.on_github_telemetry.is_some().then_some(true);
 
         let handlers = SessionHandlers::take_from(
@@ -2959,7 +2963,7 @@ impl Client {
 
         // The guard owns the registration through every error and caller
         // cancellation path, including the deferred cloud callback.
-        let mut initialization = if let Some(ref sid) = local_session_id {
+        let mut initialization = if let Some(ref sid) = wire.session_id {
             Some(
                 acquire_session_initialization(
                     self,
@@ -2972,7 +2976,7 @@ impl Client {
             None
         };
         let (inline_callback, mut pending_registration, event_loop, inline_stash) =
-            if let Some(ref sid) = local_session_id {
+            if let Some(ref sid) = wire.session_id {
                 let registration = self.register_session(sid);
                 let token = registration.token;
                 let guard = PendingSessionRegistration::new(
@@ -3037,7 +3041,7 @@ impl Client {
             }
         };
 
-        if let Some(ref requested) = local_session_id
+        if let Some(ref requested) = wire.session_id
             && create_result.session_id != *requested
         {
             event_loop.cleanup(pending_registration).await;
@@ -3184,10 +3188,12 @@ impl Client {
             let canonical = resolved.session_id.ok_or_else(|| {
                 Error::from(SessionErrorKind::NotFound(config.session_id.clone()))
             })?;
-            if !canonical
+            let prefix = config.session_id.as_str().as_bytes();
+            if canonical
                 .as_str()
-                .to_ascii_lowercase()
-                .starts_with(&config.session_id.as_str().to_ascii_lowercase())
+                .as_bytes()
+                .get(..prefix.len())
+                .is_none_or(|head| !head.eq_ignore_ascii_case(prefix))
             {
                 return Err(SessionErrorKind::SessionIdMismatch {
                     requested: config.session_id,
@@ -3370,15 +3376,13 @@ impl Client {
                 return Err(error.into());
             }
         };
-        let cli_session_id = resume_result
-            .session_id
-            .clone()
-            .unwrap_or_else(|| session_id.clone());
-        if cli_session_id != session_id {
+        if let Some(cli_session_id) = resume_result.session_id
+            && cli_session_id != session_id
+        {
             registration.cleanup(event_loop).await;
             return Err(ErrorKind::Session(SessionErrorKind::SessionIdMismatch {
                 requested: session_id,
-                returned: cli_session_id,
+                returned: cli_session_id.clone(),
             })
             .into());
         }
@@ -4522,16 +4526,19 @@ async fn handle_notification(
             let cancellation = Arc::new(external_tools_shutdown.child_token());
             {
                 let mut pending = pending_external_tools.lock();
-                if external_tools_shutdown.is_cancelled() || pending.contains_key(&request_id) {
+                if external_tools_shutdown.is_cancelled() {
                     return;
                 }
-                pending.insert(request_id.clone(), cancellation.clone());
+                let std::collections::hash_map::Entry::Vacant(entry) =
+                    pending.entry(data.request_id)
+                else {
+                    return;
+                };
+                entry.insert(cancellation.clone());
             }
             let client = client.clone();
             let sid = session_id.clone();
             let pending_external_tools = pending_external_tools.clone();
-            let guard_request_id = request_id.clone();
-            let guard_cancellation = cancellation.clone();
             let span = tracing::error_span!(
                 "external_tool_handler",
                 session_id = %sid,
@@ -4540,10 +4547,12 @@ async fn handle_notification(
             let _ = spawn_startup_tracked(
                 async move {
                     let guard = PendingExternalToolGuard {
-                        request_id: guard_request_id,
-                        token: guard_cancellation,
+                        request_id,
+                        token: cancellation,
                         pending: pending_external_tools,
                     };
+                    let request_id = &guard.request_id;
+                    let cancellation = &guard.token;
                     if cancellation.is_cancelled() {
                         return;
                     }
@@ -4802,7 +4811,7 @@ async fn handle_notification(
                     let handler_task = spawn_startup_tracked(
                         {
                             let sid = sid.clone();
-                            let request_id = request_id.clone();
+                            let request_id = elicitation_data.request_id;
                             let span = tracing::error_span!(
                                 "elicitation_callback",
                                 session_id = %sid,
@@ -4901,7 +4910,7 @@ async fn handle_notification(
                 };
             let runtime_refresh_supported = data.runtime_refresh_supported.unwrap_or(false);
             let request = McpAuthRequest {
-                request_id: request_id.clone(),
+                request_id: data.request_id,
                 server_name: data.server_name,
                 server_url: data.server_url,
                 reason: data.reason,
@@ -5211,11 +5220,7 @@ async fn handle_memory_store_request(
         .await;
         return;
     };
-    let memory = match request
-        .params
-        .clone()
-        .map(serde_json::from_value::<StoredMemory>)
-    {
+    let memory = match request.params.as_ref().map(StoredMemory::deserialize) {
         Some(Ok(memory)) => memory,
         Some(Err(_)) | None => {
             let _ = send_error_response(
@@ -5400,7 +5405,7 @@ async fn handle_request(
                             allow_freeform,
                             image_attachment_constraints: params
                                 .and_then(|p| p.get("imageAttachmentConstraints"))
-                                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                                .and_then(|value| Deserialize::deserialize(value).ok()),
                         },
                     )
                     .await

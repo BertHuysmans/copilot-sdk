@@ -98,7 +98,8 @@ public class AsyncTestSignalTests
         Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(
             () => signal.WaitForAsync(() => throw error, TimeSpan.FromSeconds(1))));
         using var cancellation = new CancellationTokenSource();
-        var pending = signal.WaitForAsync(() => false, TimeSpan.FromSeconds(1), cancellationToken: cancellation.Token);
+        // No deadline, so only the cancellation below can end the wait.
+        var pending = signal.WaitForAsync(() => false, Timeout.InfiniteTimeSpan, cancellationToken: cancellation.Token);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         await Assert.ThrowsAsync<TimeoutException>(

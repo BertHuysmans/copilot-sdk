@@ -82,6 +82,26 @@ public final class PromptCacheBreakEvent extends SessionEvent {
         @JsonProperty("rewriteShape") String rewriteShape,
         /** Subsystems that announced a history rewrite before this call, for example compaction or truncation */
         @JsonProperty("rewriteSource") List<String> rewriteSource,
+        /** Tokens the provider re-processed that the previous request had cached and this request still sent: the frontier capped at this prompt, less the tokens that survived */
+        @JsonProperty("excessTokens") Long excessTokens,
+        /** Every conversation message before this index is unchanged; equals rewriteMessageIndex when the rewrite position is exact */
+        @JsonProperty("rewriteIndexLowerBound") Long rewriteIndexLowerBound,
+        /** Whether rewriteMessageIndex is the exact first rewritten message rather than an upper bound */
+        @JsonProperty("rewriteIndexExact") Boolean rewriteIndexExact,
+        /** Role of the first rewritten message, when its position is exact */
+        @JsonProperty("rewriteRole") String rewriteRole,
+        /** Part kinds of the first rewritten message, for example text, image, or tool_call */
+        @JsonProperty("rewritePartKinds") List<String> rewritePartKinds,
+        /** Part kinds the first rewritten message had in the previous request */
+        @JsonProperty("rewritePreviousPartKinds") List<String> rewritePreviousPartKinds,
+        /** Field groups of the first rewritten message that changed: role, content, tool_calls, reasoning, or other */
+        @JsonProperty("rewriteChangedFields") List<String> rewriteChangedFields,
+        /** Whether the rewrite inserted a message in front of the previous one rather than editing it */
+        @JsonProperty("rewriteIsInsertion") Boolean rewriteIsInsertion,
+        /** Estimated prompt tokens before the earliest possible rewrite position */
+        @JsonProperty("rewriteTokenOffset") Long rewriteTokenOffset,
+        /** Whether the surviving cached tokens reach at least half of rewriteTokenOffset; false means the cache was lost before the rewrite point */
+        @JsonProperty("rewriteExplainsShortfall") Boolean rewriteExplainsShortfall,
         /** Name of the sub-agent whose conversation broke, stamped by the parent bridge */
         @JsonProperty("agentName") String agentName,
         @com.fasterxml.jackson.annotation.JsonIgnore java.util.Set<String> $explicitNulls
@@ -131,6 +151,16 @@ public final class PromptCacheBreakEvent extends SessionEvent {
             private Long rewriteMessageIndex;
             private String rewriteShape;
             private List<String> rewriteSource;
+            private Long excessTokens;
+            private Long rewriteIndexLowerBound;
+            private Boolean rewriteIndexExact;
+            private String rewriteRole;
+            private List<String> rewritePartKinds;
+            private List<String> rewritePreviousPartKinds;
+            private List<String> rewriteChangedFields;
+            private Boolean rewriteIsInsertion;
+            private Long rewriteTokenOffset;
+            private Boolean rewriteExplainsShortfall;
             private String agentName;
 
             /**
@@ -389,6 +419,116 @@ public final class PromptCacheBreakEvent extends SessionEvent {
             }
 
             /**
+             * Sets the {@code excessTokens} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder excessTokens(Long value) {
+                this.excessTokens = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteIndexLowerBound} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteIndexLowerBound(Long value) {
+                this.rewriteIndexLowerBound = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteIndexExact} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteIndexExact(Boolean value) {
+                this.rewriteIndexExact = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteRole} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteRole(String value) {
+                this.rewriteRole = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewritePartKinds} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewritePartKinds(List<String> value) {
+                this.rewritePartKinds = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewritePreviousPartKinds} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewritePreviousPartKinds(List<String> value) {
+                this.rewritePreviousPartKinds = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteChangedFields} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteChangedFields(List<String> value) {
+                this.rewriteChangedFields = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteIsInsertion} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteIsInsertion(Boolean value) {
+                this.rewriteIsInsertion = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteTokenOffset} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteTokenOffset(Long value) {
+                this.rewriteTokenOffset = value;
+                return this;
+            }
+
+            /**
+             * Sets the {@code rewriteExplainsShortfall} property.
+             * @param value the property value
+             * @return this builder
+             * @since 2.0.0
+             */
+            public Builder rewriteExplainsShortfall(Boolean value) {
+                this.rewriteExplainsShortfall = value;
+                return this;
+            }
+
+            /**
              * Sets the {@code agentName} property.
              * @param value the property value
              * @return this builder
@@ -415,7 +555,7 @@ public final class PromptCacheBreakEvent extends SessionEvent {
                 java.util.Set<String> $explicitNulls = new java.util.LinkedHashSet<>();
                 if ($presence2 && beforeRequest == null) $explicitNulls.add("beforeRequest");
                 if ($presence3 && afterRequest == null) $explicitNulls.add("afterRequest");
-                return new PromptCacheBreakEventData(primaryReason, contributingReasons, beforeRequest, afterRequest, survivedTokens, frontierTokens, shortfallTokens, retentionRatio, modelFrom, modelTo, toolsAdded, toolsRemoved, toolsRedefined, toolsAddedRaw, toolsRemovedRaw, toolsRedefinedRaw, toolsRedefinedParts, toolsReordered, systemSegmentsChanged, cacheConfigChangedFields, rewriteMessageIndex, rewriteShape, rewriteSource, agentName, $explicitNulls);
+                return new PromptCacheBreakEventData(primaryReason, contributingReasons, beforeRequest, afterRequest, survivedTokens, frontierTokens, shortfallTokens, retentionRatio, modelFrom, modelTo, toolsAdded, toolsRemoved, toolsRedefined, toolsAddedRaw, toolsRemovedRaw, toolsRedefinedRaw, toolsRedefinedParts, toolsReordered, systemSegmentsChanged, cacheConfigChangedFields, rewriteMessageIndex, rewriteShape, rewriteSource, excessTokens, rewriteIndexLowerBound, rewriteIndexExact, rewriteRole, rewritePartKinds, rewritePreviousPartKinds, rewriteChangedFields, rewriteIsInsertion, rewriteTokenOffset, rewriteExplainsShortfall, agentName, $explicitNulls);
             }
         }
 
@@ -437,7 +577,7 @@ public final class PromptCacheBreakEvent extends SessionEvent {
                 java.util.Set<String> $explicitNulls = new java.util.LinkedHashSet<>();
                 if (tree.has("beforeRequest") && tree.get("beforeRequest").isNull()) $explicitNulls.add("beforeRequest");
                 if (tree.has("afterRequest") && tree.get("afterRequest").isNull()) $explicitNulls.add("afterRequest");
-                return new PromptCacheBreakEventData(readProperty(context, tree, "primaryReason", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "contributingReasons", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "beforeRequest", new com.fasterxml.jackson.core.type.TypeReference<Object>() {}), readProperty(context, tree, "afterRequest", new com.fasterxml.jackson.core.type.TypeReference<Object>() {}), readProperty(context, tree, "survivedTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "frontierTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "shortfallTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "retentionRatio", new com.fasterxml.jackson.core.type.TypeReference<Double>() {}), readProperty(context, tree, "modelFrom", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "modelTo", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "toolsAdded", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRemoved", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefined", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsAddedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRemovedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefinedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefinedParts", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsReordered", new com.fasterxml.jackson.core.type.TypeReference<Boolean>() {}), readProperty(context, tree, "systemSegmentsChanged", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "cacheConfigChangedFields", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "rewriteMessageIndex", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "rewriteShape", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "rewriteSource", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "agentName", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), $explicitNulls);
+                return new PromptCacheBreakEventData(readProperty(context, tree, "primaryReason", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "contributingReasons", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "beforeRequest", new com.fasterxml.jackson.core.type.TypeReference<Object>() {}), readProperty(context, tree, "afterRequest", new com.fasterxml.jackson.core.type.TypeReference<Object>() {}), readProperty(context, tree, "survivedTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "frontierTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "shortfallTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "retentionRatio", new com.fasterxml.jackson.core.type.TypeReference<Double>() {}), readProperty(context, tree, "modelFrom", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "modelTo", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "toolsAdded", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRemoved", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefined", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsAddedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRemovedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefinedRaw", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsRedefinedParts", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "toolsReordered", new com.fasterxml.jackson.core.type.TypeReference<Boolean>() {}), readProperty(context, tree, "systemSegmentsChanged", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "cacheConfigChangedFields", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "rewriteMessageIndex", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "rewriteShape", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "rewriteSource", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "excessTokens", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "rewriteIndexLowerBound", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "rewriteIndexExact", new com.fasterxml.jackson.core.type.TypeReference<Boolean>() {}), readProperty(context, tree, "rewriteRole", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "rewritePartKinds", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "rewritePreviousPartKinds", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "rewriteChangedFields", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}), readProperty(context, tree, "rewriteIsInsertion", new com.fasterxml.jackson.core.type.TypeReference<Boolean>() {}), readProperty(context, tree, "rewriteTokenOffset", new com.fasterxml.jackson.core.type.TypeReference<Long>() {}), readProperty(context, tree, "rewriteExplainsShortfall", new com.fasterxml.jackson.core.type.TypeReference<Boolean>() {}), readProperty(context, tree, "agentName", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), $explicitNulls);
             }
 
             private static <T> T readProperty(com.fasterxml.jackson.databind.DeserializationContext context,

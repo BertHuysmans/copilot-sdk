@@ -6,6 +6,22 @@ import { ResponseError } from "vscode-jsonrpc/node";
 import type { createInternalServerRpc, createServerRpc } from "../src/generated/rpc.js";
 import type { JsonValue, UserSettingsJsonValue } from "../src/index.js";
 
+export async function inspectUserModelPreferences(
+    settings: ReturnType<typeof createInternalServerRpc>["user"]["settings"],
+    request: Parameters<typeof settings.loadWithWarning>[0]
+) {
+    const loaded = await settings.loadWithWarning(request);
+    console.log(
+        "User model preferences:",
+        JSON.stringify({
+            model: loaded.settings.model,
+            effortLevel: loaded.settings.effortLevel,
+            warning: loaded.warning,
+        })
+    );
+    return loaded;
+}
+
 export async function inspectGlobalState(
     state: ReturnType<typeof createInternalServerRpc>["globalState"],
     configDir: string

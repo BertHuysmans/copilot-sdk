@@ -2669,8 +2669,7 @@ class ForceStopSessionTest {
      * reads on the connection, not handler completion on the delivery executor.
      */
     private static void awaitCount(AtomicInteger count, int expected, String message) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (count.get() < expected && System.nanoTime() < deadline) {
+        while (count.get() < expected) {
             Thread.sleep(10);
         }
         assertEquals(expected, count.get(), message);
@@ -2678,7 +2677,7 @@ class ForceStopSessionTest {
 
     private static void awaitDeliveries(ExecutorService deliveries, String message) throws InterruptedException {
         deliveries.shutdown();
-        assertTrue(deliveries.awaitTermination(5, TimeUnit.SECONDS), message);
+        assertTrue(deliveries.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS), message);
     }
 
     /**

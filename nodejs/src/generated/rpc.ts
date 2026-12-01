@@ -4187,7 +4187,9 @@ export type GitHubSecretGistUseCase =
   /** Export a session transcript under the existing session account policy. */
   | "session"
   /** Export a research report under the existing research account policy. */
-  | "research";
+  | "research"
+  /** Export debug logs under the existing debug account policy. */
+  | "debug";
 /**
  * A runtime-owned GitHub or Copilot operation.
  *
@@ -4797,6 +4799,44 @@ export type HostSessionAuthentication =
        */
       mode: "none";
     };
+/**
+ * A rendered application shutdown error.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupError".
+ */
+/** @experimental */
+/** @internal */
+export type HostSessionCleanupError =
+  | {
+      /**
+       * Rendered cleanup error or a native error from failed rendering.
+       */
+      kind: "rendered";
+      /**
+       * Original failure text, sanitized by the runtime before publication.
+       */
+      message: string;
+    }
+  | {
+      /**
+       * Rendered cleanup error or a native error from failed rendering.
+       */
+      kind: "renderingFailure";
+      /**
+       * Native boundary error from the failed rendering operation.
+       */
+      secondary: HostSessionCleanupRenderingFailure;
+    };
+/**
+ * Discriminator for a failed native callback.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupRenderingFailureKind".
+ */
+/** @experimental */
+/** @internal */
+export type HostSessionCleanupRenderingFailureKind = "napi";
 /**
  * Byte transport for a runtime-owned protocol server.
  *
@@ -8706,6 +8746,14 @@ export type SessionLifecycleMode =
   | "interactive"
   /** Run session end hooks after each completed turn. */
   | "per-turn";
+
+/** @experimental */
+/** @internal */
+export type SessionFeatureFlagsMode =
+  /** Creates static local flags without an online assignment source. */
+  | "local"
+  /** Retains the CLI assignment source and its refresh lifecycle. */
+  | "cli";
 /**
  * Origin of the sandbox choice supplied by the host. This value describes preference or session intent; it does not authorize bypassing managed policy.
  *
@@ -8887,6 +8935,14 @@ export type SecretFilterFormat =
 /** @experimental */
 export type SessionAuthInfoResult = AuthIdentity | null;
 /**
+ * The resolved credential-owner state, or null when no account is available.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionAuthStateResult".
+ */
+/** @experimental */
+export type SessionAuthStateResult = SessionAuthState | null;
+/**
  * Session capability enabled for this session
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -8916,14 +8972,6 @@ export type SessionCapability =
   | "mcp-apps"
   /** Host-provided canvas rendering support. */
   | "canvas-renderer";
-
-/** @experimental */
-/** @internal */
-export type SessionFeatureFlagsMode =
-  /** Creates static local flags without an online assignment source. */
-  | "local"
-  /** Retains the CLI assignment source and its refresh lifecycle. */
-  | "cli";
 /**
  * Error classification
  *
@@ -22421,6 +22469,76 @@ export interface ExtensionManagedPolicy {
   eligiblePluginEntries: EligiblePluginExtensionEntry[];
 }
 /**
+ * Host-owned extension installation inputs. The runtime retains the service, process policy, and connection lifecycle.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ExtensionsConfigureRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface ExtensionsConfigureRequest {
+  /**
+   * Existing runtime startup barrier to settle with this installation.
+   */
+  initialStartupToken?: string | null;
+  /**
+   * Configuration home used for extension discovery and logs.
+   */
+  homeDirectory: string;
+  /**
+   * Project root used for extension discovery.
+   */
+  projectRoot: string;
+  /**
+   * Session state directory, when workspace storage is enabled.
+   */
+  sessionStatePath?: string | null;
+  /**
+   * Working directory used for extension discovery and child processes.
+   */
+  workingDirectory: string;
+  /**
+   * SDK module path supplied to extension children.
+   */
+  sdkPath: string;
+  /**
+   * Environment names excluded from inherited child environments.
+   */
+  blockedEnv: string[];
+  /**
+   * Source-qualified extension identifiers disabled by the host.
+   */
+  disabledIds: string[];
+  /**
+   * Whether disabled identifiers follow the persisted settings on subsequent reloads.
+   */
+  disabledIdsFromSettings: boolean;
+  /**
+   * Discovery sources allowed by workspace trust. Omit to permit every policy-eligible source.
+   */
+  includeSources?: string[] | null;
+  /**
+   * Whether installation starts extension processes.
+   */
+  launchProcesses: boolean;
+  /**
+   * Whether unchanged activations survive this installation.
+   */
+  retainProcessesIfUnchanged: boolean;
+  /**
+   * Whether extension management tools can change extension state.
+   */
+  managementToolsEnabled: boolean;
+  /**
+   * Whether this host offers the extension management tools to the model.
+   */
+  exposeManagementTools?: boolean;
+  /**
+   * Settings file used to persist extension preferences.
+   */
+  settingsPath?: string | null;
+}
+/**
  * Source-qualified extension identifier to disable for the session.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -22447,6 +22565,28 @@ export interface ExtensionsEnableRequest {
   id: string;
 }
 /**
+ * Canonical extension policy and readiness for an existing local session.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ExtensionsHostState".
+ */
+/** @experimental */
+/** @internal */
+export interface ExtensionsHostState {
+  /**
+   * Configuration directory from the canonical session settings, when set.
+   */
+  configDir?: string | null;
+  /**
+   * An SDK create or resume explicitly disabled extensions for this session.
+   */
+  userOptedOut: boolean;
+  /**
+   * Extension configuration, session negotiation, or initial extension startup remains active.
+   */
+  initialStartupPending: boolean;
+}
+/**
  * Session-owned extension source overrides. These do not enable extensions or activate plugins.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -22466,6 +22606,24 @@ export interface ExtensionSources {
    * Permit extensions from otherwise-active plugins, including bundles. Defaults to true; other plugin contributions are unaffected.
    */
   plugins?: boolean;
+  /**
+   * Permit session-owned extensions, including agent-authored extensions. Defaults to true; management and file authoring are unaffected.
+   */
+  session?: boolean;
+}
+/**
+ * The live extension management gate for the current session service.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ExtensionsSetManagementToolsRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface ExtensionsSetManagementToolsRequest {
+  /**
+   * Whether extension management tools can change extension state.
+   */
+  enabled: boolean;
 }
 /**
  * Expanded external tool result payload
@@ -26087,6 +26245,10 @@ export interface GlobalStateLoadResult {
    * When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the once-per-day cap for non-staff users across restarts.
    */
   autoFeedbackLastPromptedAt?: string;
+  /**
+   * When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces the nudge's roughly monthly cap (weekly for staff) across restarts.
+   */
+  feedbackNudgeLastShownAt?: string;
 }
 /**
  * Installed plugin record from global state, with marketplace, version, install time, enabled state, cache path, and source.
@@ -27028,6 +27190,40 @@ export interface HostCallbackCaller {
   isExtension: boolean;
 }
 /**
+ * Application callbacks from the original SDK-owned runtime controller.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostApplicationCallbacksRegisterRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostApplicationCallbacksRegisterRequest {
+  /**
+   * Forward host-driven MCP OAuth store, progress, and authorization requests to this application.
+   */
+  mcpOauth?: boolean;
+  /**
+   * Ask the application to release session-local resources during canonical shutdown.
+   */
+  sessionDisposal?: boolean;
+  /**
+   * Allow memory snapshot requests to the original application.
+   */
+  memorySnapshots?: boolean;
+  /**
+   * Ask the original application to finish its cleanup and final telemetry before runtime shutdown.
+   */
+  shutdown?: boolean;
+  /**
+   * Notify the original application when extension negotiation or configuration settles.
+   */
+  extensionHostStateChanged?: boolean;
+  /**
+   * Ask the original application for its CLI documentation help.
+   */
+  cliDocumentationHelp?: boolean;
+}
+/**
  * A decrypted credential presented by a supervised hosting participant.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -27200,7 +27396,7 @@ export interface HostGitHubEnvironmentOptions {
    */
   computeId: string;
   /**
-   * Require sealed, connection-bound authentication (default true), independent of listener address. False permits unsealed direct credentials and unbound sealed relay credentials; use only when the caller fully controls and trusts the direct transport. Relay token encryption remains mandatory.
+   * Require sealed, connection-bound authentication for relay clients (default true). False permits unbound sealed relay credentials for compatibility; these credentials are replayable. Direct listeners always require sealed, connection-bound authentication. Relay token encryption remains mandatory.
    */
   requireConnectionBinding?: boolean;
 }
@@ -27415,6 +27611,110 @@ export interface HostForegroundSessionResult {
   error?: string;
 }
 /**
+ * Startup inputs for a hosted JSON-RPC service, including IDE background hosts and automation workers.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostJsonRpcBootstrapOptions".
+ */
+/** @experimental */
+/** @internal */
+export interface HostJsonRpcBootstrapOptions {
+  /**
+   * Reserve unused local storage and use this default ID for standard-stream session creation.
+   */
+  newSessionId?: string;
+  /**
+   * Resolve and preload a local session or a hostable remote task before accepting connections.
+   */
+  resume?: string;
+  /**
+   * Provider configuration used to preload a session.
+   */
+  providerContextId?: string;
+  /**
+   * Enable remote task hosting and steering.
+   */
+  remote?: boolean;
+  /**
+   * Host preference for session export.
+   */
+  remoteExport?: boolean;
+  /**
+   * Explicit session synchronization preference.
+   */
+  syncSession?: boolean;
+  /**
+   * Whether this host allows remote sessions.
+   */
+  remoteSessions?: boolean;
+  /**
+   * Create a foreground session and publish local discovery until this transport stops.
+   */
+  managedSession?: HostManagedSessionOptions;
+}
+/**
+ * Foreground-session inputs for a locally discoverable background host.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostManagedSessionOptions".
+ */
+/** @experimental */
+/** @internal */
+export interface HostManagedSessionOptions {
+  /**
+   * Application launch identity used by ownership-checked exit cleanup.
+   */
+  startedAt: string;
+  /**
+   * Initial model selection.
+   */
+  model?: string;
+  /**
+   * Initial execution limits.
+   */
+  limits?: SessionLimitsConfig;
+  /**
+   * Custom agent selected before discovery publication.
+   */
+  agent?: string;
+  /**
+   * Initial friendly session name.
+   */
+  name?: string;
+  /**
+   * Working directory for the foreground session.
+   */
+  workingDirectory: string;
+  /**
+   * Approve tools and allow unrestricted paths and URLs.
+   */
+  allowAll?: boolean;
+  /**
+   * Approve tool requests without an interactive prompt.
+   */
+  allowAllTools?: boolean;
+  /**
+   * Allow unrestricted paths.
+   */
+  allowAllPaths?: boolean;
+  /**
+   * Allow unrestricted URLs.
+   */
+  allowAllUrls?: boolean;
+  /**
+   * Operating-system home directory used for local discovery.
+   */
+  homeDirectory: string;
+  /**
+   * Optional application state root used for local discovery.
+   */
+  copilotHome?: string;
+  /**
+   * Application version recorded in discovery.
+   */
+  version: string;
+}
+/**
  * Reads a running host's catalog or the runtime's saved default catalog.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -27498,6 +27798,134 @@ export interface HostLocalServerOptions {
    * Require token authentication (default true). Cannot be false with a token.
    */
   requireConnectionToken?: boolean;
+}
+/**
+ * Authorization URL from a specific host-driven MCP OAuth flow.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMcpOauthAuthorizationUrlRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMcpOauthAuthorizationUrlRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Identifier of the active host-driven flow.
+   */
+  flowId: string;
+  /**
+   * URL the application presents to the user.
+   */
+  authorizationUrl: string;
+}
+/**
+ * Progress from a specific host-driven MCP OAuth flow.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMcpOauthFlowStatusRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMcpOauthFlowStatusRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Identifier of the active host-driven flow.
+   */
+  flowId: string;
+  /**
+   * Runtime OAuth flow status.
+   */
+  status: string;
+  /**
+   * Optional explanation for the status.
+   */
+  message: string | null;
+  /**
+   * Optional serialized flow details.
+   */
+  payloadJson: string | null;
+}
+/**
+ * An MCP OAuth store operation on the application's registered store.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMcpOauthStoreRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMcpOauthStoreRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Application store identifier from the host-driven flow.
+   */
+  storeId: string;
+  /**
+   * Store method already selected by the runtime's OAuth store implementation.
+   */
+  method: string;
+  /**
+   * Arguments for that store method.
+   */
+  args: JsonValue;
+}
+/**
+ * The application store's response to a read or write.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMcpOauthStoreResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMcpOauthStoreResult {
+  /**
+   * Whether the store operation succeeded.
+   */
+  ok: boolean;
+  /**
+   * Successful store result, including null for an absent grant.
+   */
+  value?: JsonValue;
+  /**
+   * Store failure text.
+   */
+  error?: string;
+}
+/**
+ * A runtime request for an application memory snapshot.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMemorySnapshotRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMemorySnapshotRequest {
+  /**
+   * Include the application's detailed memory information.
+   */
+  captureFullMemory: boolean;
+}
+/**
+ * Memory information returned by the original application.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostMemorySnapshotResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostMemorySnapshotResult {
+  /**
+   * Application memory snapshot, or null when no snapshot is available.
+   */
+  snapshot: string | null;
 }
 /**
  * One non-prompting host-policy decision requested before the runtime invokes the Assisted Permissions judge.
@@ -27638,6 +28066,164 @@ export interface HostRegisterSessionRequest {
   modifiedAtUnixMs?: number;
 }
 /**
+ * Release a session retention lease from its original controller connection.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostReleaseSessionRetentionRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostReleaseSessionRetentionRequest {
+  /**
+   * Session associated with the lease.
+   */
+  sessionId: string;
+  /**
+   * Runtime lease identifier from host.retainSession.
+   */
+  retentionId: number;
+}
+/**
+ * Whether the caller released its session retention lease.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostReleaseSessionRetentionResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostReleaseSessionRetentionResult {
+  /**
+   * False for an unknown, foreign, or already released lease.
+   */
+  released: boolean;
+}
+/**
+ * A session retained by the original runtime controller.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostRetainSessionRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostRetainSessionRequest {
+  /**
+   * Existing local session to retain independently of foreground selection.
+   */
+  sessionId: string;
+}
+/**
+ * A connection-owned session retention lease.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostRetainSessionResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostRetainSessionResult {
+  /**
+   * Runtime lease identifier, released automatically when its connection closes.
+   */
+  retentionId: number;
+}
+/**
+ * An error from the native callback boundary while rendering a cleanup failure.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupRenderingFailure".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSessionCleanupRenderingFailure {
+  /**
+   * Native callback error discriminator.
+   */
+  kind: HostSessionCleanupRenderingFailureKind;
+  /**
+   * Native callback status.
+   */
+  status: string;
+  /**
+   * Boundary error message.
+   */
+  message: string;
+  /**
+   * The boundary error's cause, when present.
+   */
+  cause: HostSessionCleanupRenderingFailure | null;
+}
+/**
+ * A cleanup failure whose attribution the runtime verifies before publication.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupFailure".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSessionCleanupFailure {
+  /**
+   * Native resource of the application facade.
+   */
+  nativeSessionId: string;
+  /**
+   * Original application binding token.
+   */
+  registrationToken: string;
+  /**
+   * Original native resource generation.
+   */
+  generation: string;
+  /**
+   * Rendered application error.
+   */
+  failure: HostSessionCleanupError;
+}
+/**
+ * An application cleanup request within the runtime-owned session close operation.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSessionCleanupRequest {
+  /**
+   * Canonical public session identifier.
+   */
+  sessionId: string;
+  /**
+   * Whether session-end hooks may finish independently of the caller.
+   */
+  detachSessionEndHooks: boolean;
+}
+/**
+ * Result of application cleanup before native shutdown.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionCleanupResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSessionCleanupResult {
+  /**
+   * Application shutdown failure bound to its original native session generation.
+   */
+  facadeShutdownFailure?: HostSessionCleanupFailure;
+}
+/**
+ * A request to release application references after canonical session shutdown.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSessionClosedRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSessionClosedRequest {
+  /**
+   * Canonical public session identifier.
+   */
+  sessionId: string;
+}
+/**
  * Application callback routed over its existing SDK connection.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -27744,6 +28330,20 @@ export interface HostSessionReleaseRequest {
   handoffId: string;
 }
 /**
+ * The foreground selection already made by the original runtime controller.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostSetForegroundSessionRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostSetForegroundSessionRequest {
+  /**
+   * Existing local session, or null to clear the foreground selection.
+   */
+  sessionId: string | null;
+}
+/**
  * Changes remote session creation admission without disconnecting clients.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -27835,6 +28435,54 @@ export interface HostStartResult {
   pid?: number;
 }
 /**
+ * Application facts for the runtime-owned process telemetry pipeline.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostTelemetryConfiguration".
+ */
+/** @experimental */
+/** @internal */
+export interface HostTelemetryConfiguration {
+  /**
+   * Resolved application telemetry policy and attribution.
+   */
+  options: HostTelemetryOptions;
+  /**
+   * Runtime telemetry service configuration serialized by the host.
+   */
+  hostConfigJson: string;
+}
+/**
+ * Resolved attribution and policy for an application-owned runtime.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostTelemetryOptions".
+ */
+/** @experimental */
+/** @internal */
+export interface HostTelemetryOptions {
+  /**
+   * First-party client type: cli-interactive, cli-prompt, cli-acp, or cli-server.
+   */
+  clientType: string;
+  /**
+   * Whether this application runs in server mode.
+   */
+  serverMode: boolean;
+  /**
+   * Whether a custom model provider disables first-party uploads.
+   */
+  hasCustomProvider: boolean;
+  /**
+   * Whether this application has staff configuration.
+   */
+  configStaff: boolean;
+  /**
+   * Whether streamer mode disables sensitive diagnostics.
+   */
+  streamerMode: boolean;
+}
+/**
  * Selects a transport owned by this SDK connection.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -27880,6 +28528,14 @@ export interface HostTransportStartRequest {
    * Required ACP launcher inputs. Omit for JSON-RPC.
    */
   acp?: HostAcpTransportOptions;
+  /**
+   * Optional JSON-RPC host bootstrap. Requires the owning native SDK connection.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  bootstrap?: HostJsonRpcBootstrapOptions;
 }
 /**
  * A transport that is ready to accept requests on the existing runtime engine.
@@ -36925,6 +37581,103 @@ export interface ModelContextTierOption {
   name: string;
 }
 /**
+ * Default resolution only needs the catalog billing multiplier.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelDefaultResolutionBilling".
+ */
+/** @experimental */
+export interface ModelDefaultResolutionBilling {
+  /**
+   * Cost multiplier used by the default ordering.
+   */
+  multiplier?: number;
+}
+/**
+ * Catalog facts used by default resolution, with the original catalog field names.
+ * Other catalog fields do not affect resolution and are ignored on input.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelDefaultResolutionCatalogEntry".
+ */
+/** @experimental */
+export interface ModelDefaultResolutionCatalogEntry {
+  /**
+   * Model identifier.
+   */
+  id: string;
+  /**
+   * Display name used in limitation warnings.
+   */
+  name: string;
+  /**
+   * Provider identity used to validate saved provider/model pairs.
+   */
+  modelProviderId?: string;
+  /**
+   * Preview models cannot satisfy a saved family alias.
+   */
+  preview?: boolean;
+  /**
+   * Billing facts used to select an eligible default.
+   */
+  billing?: ModelDefaultResolutionBilling;
+  /**
+   * Catalog policy state.
+   */
+  policy?: ModelDefaultResolutionPolicy;
+  /**
+   * Issues used for availability, family aliases, and limitation warnings.
+   */
+  issues?: ModelDefaultResolutionIssue[];
+  /**
+   * False excludes a provider model from default fallback.
+   */
+  model_picker_enabled?: boolean;
+  /**
+   * Presence allows warn-only issues on a custom model.
+   */
+  custom_model?: ModelDefaultResolutionCustomModel;
+}
+/**
+ * Policy state from the caller's catalog.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelDefaultResolutionPolicy".
+ */
+/** @experimental */
+export interface ModelDefaultResolutionPolicy {
+  /**
+   * Model policy state, when supplied.
+   */
+  state?: string;
+}
+/**
+ * A captured catalog advisory. Unknown fields do not affect model resolution.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelDefaultResolutionIssue".
+ */
+/** @experimental */
+export interface ModelDefaultResolutionIssue {
+  /**
+   * Advisory code. Missing or non-string input reads as an empty string.
+   */
+  code?: string;
+  /**
+   * Advisory text. Missing or non-string input reads as an empty string.
+   */
+  message?: string;
+}
+/**
+ * A custom-model presence marker; descriptor values do not affect resolution.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelDefaultResolutionCustomModel".
+ */
+/** @experimental */
+export interface ModelDefaultResolutionCustomModel {}
+/**
  * Options for the client's session-authenticated description catalog.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -37554,6 +38307,73 @@ export interface ModelRefinePromptRequest {
    * Original authenticated local attachment, when the in-process CLI refines an attached draft.
    */
   attachId?: number;
+}
+/**
+ * Host inputs for resolving the default model without retaining an agent's selection.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelResolveDefaultRequest".
+ */
+/** @experimental */
+export interface ModelResolveDefaultRequest {
+  /**
+   * Original local attachment, supplied only by the trusted CLI bridge.
+   */
+  attachId?: number;
+  /**
+   * Settings paths and host environment, read afresh for this request.
+   */
+  settingsContext: ModelPickerSettingsContext;
+  /**
+   * Explicit command-line selection, when present.
+   */
+  cliModel?: string;
+  /**
+   * The caller's exact catalog snapshot, in its original order.
+   * An unavailable catalog must be an empty array, not a cached session catalog.
+   */
+  models: ModelDefaultResolutionCatalogEntry[];
+  /**
+   * Staff status captured by the host. Missing status means false.
+   */
+  isStaff?: boolean;
+  /**
+   * Whether the session currently permits Auto as a fallback.
+   */
+  autoAvailable: boolean;
+  /**
+   * The host's current GPT-default experiment evaluation.
+   */
+  gptDefaultEnabled: boolean;
+}
+/**
+ * Default selection facts. Resolution does not change the session or persisted settings.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelResolveDefaultResult".
+ */
+/** @experimental */
+export interface ModelResolveDefaultResult {
+  /**
+   * Resolved model, omitted when no supported default exists.
+   */
+  modelId?: string;
+  /**
+   * Provider identity attached to the resolved saved selection.
+   */
+  providerId?: string;
+  /**
+   * Reasoning effort to restore. Null explicitly clears an agent override.
+   */
+  reasoningEffort: string | null;
+  /**
+   * Resolver source annotation, distinct from a later model-switch source.
+   */
+  source: string;
+  /**
+   * Nonfatal selection warning. The runtime also logs resolver diagnostics.
+   */
+  warning?: string;
 }
 /**
  * Policy from cached and registered models without a network request.
@@ -43657,6 +44477,32 @@ export interface RemoteEnableResult {
   warning?: string;
 }
 /**
+ * Reads a registered task link. A trusted in-process CLI host can select its live local attachment.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RemoteGetFrontendUrlRequest".
+ */
+/** @experimental */
+export interface RemoteGetFrontendUrlRequest {
+  /**
+   * Original local attachment identity. Only the trusted in-process CLI host can use this field.
+   */
+  attachId?: number;
+}
+/**
+ * The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RemoteGetFrontendUrlResult".
+ */
+/** @experimental */
+export interface RemoteGetFrontendUrlResult {
+  /**
+   * Registered task URL, including its configured frontend origin, or null without an attachment.
+   */
+  frontendUrl: string | null;
+}
+/**
  * Authenticate resources using the connection owner's renewable credential.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -44402,6 +45248,7 @@ export interface RuntimeCommandCatalogRequest {
 }
 /**
  * Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.
+ *
  * Authentication remains with the live auth owner or the SDK's authentication configuration.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -44422,9 +45269,34 @@ export interface RuntimeHostConfiguration {
    */
   integrationId?: string;
   /**
+   * Let the original application configure process telemetry after startup policy resolves.
+   * The runtime queues telemetry until host.configureTelemetry supplies those facts.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  applicationTelemetry?: boolean;
+  /**
    * Capabilities that the host provides to its sessions.
    */
   sessionCapabilities?: string[];
+  /**
+   * Default extension SDK override. An explicit session path takes precedence, even when invalid.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  extensionSdkPath?: string;
+  /**
+   * Bundled extension SDK path used when the selected session or host override is absent or invalid.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  bundledExtensionSdkPath?: string;
   /**
    * Whether the host supports MCP App requests.
    */
@@ -44465,6 +45337,14 @@ export interface RuntimeHostConfiguration {
    * Resolved host non-experimental feature flags.
    */
   nonExperimentalFeatureFlags?: JsonValue;
+  /**
+   * Host defaults for the session's live feature service, separate from resolved assignments.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  featureFlagConfiguration?: SessionFeatureFlagConfiguration;
   /**
    * Explicit host preference for context-management tools.
    */
@@ -44529,6 +45409,31 @@ export interface RuntimeHostConfiguration {
    * Include subagent events in the configured event logs.
    */
   eventsLogIncludesSubagents?: boolean;
+}
+
+/** @experimental */
+/** @internal */
+export interface SessionFeatureFlagConfiguration {
+  /**
+   * Host defaults applied during construction, before live flag reads.
+   */
+  initOptions: JsonValue;
+  /**
+   * Assignment source owned by the session lifecycle.
+   */
+  mode: SessionFeatureFlagsMode;
+  /**
+   * Whether experiment requests suppress account segmentation.
+   */
+  streamerMode?: boolean;
+  /**
+   * Installation first-launch time for experiment segmentation.
+   */
+  firstLaunchAtMillis?: number;
+  /**
+   * Whether the defaults came from the live settings document.
+   */
+  settingsAreLive?: boolean;
 }
 /**
  * Host experiment audience inputs. These values do not contain credentials.
@@ -46640,6 +47545,36 @@ export interface SessionAuthLogoutUserRequest {
   authInfo: AuthInfo;
 }
 /**
+ * One resolved credential owner's selection and credential-free identity.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionAuthState".
+ */
+/** @experimental */
+export interface SessionAuthState {
+  /**
+   * Opaque credential-source identity, independent of Copilot user metadata.
+   */
+  selectionId: string;
+  /**
+   * Public identity from the same resolved account. Contains no credential.
+   */
+  authInfo: AuthIdentity;
+}
+/**
+ * Options for resolving the session credential owner's current identity without applying credentials.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionAuthStateRequest".
+ */
+/** @experimental */
+export interface SessionAuthStateRequest {
+  /**
+   * Bounds the lookup in milliseconds. Omission or null means no deadline.
+   */
+  timeoutMs?: number | null;
+}
+/**
  * Authentication status and account metadata for the session.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -46928,31 +47863,6 @@ export interface SessionExtensionsSetManagementToolsEnabledRequest {
    * Whether the host permits extension management tools.
    */
   enabled: boolean;
-}
-
-/** @experimental */
-/** @internal */
-export interface SessionFeatureFlagConfiguration {
-  /**
-   * Host defaults applied during construction, before live flag reads.
-   */
-  initOptions: JsonValue;
-  /**
-   * Assignment source owned by the session lifecycle.
-   */
-  mode: SessionFeatureFlagsMode;
-  /**
-   * Whether experiment requests suppress account segmentation.
-   */
-  streamerMode?: boolean;
-  /**
-   * Installation first-launch time for experiment segmentation.
-   */
-  firstLaunchAtMillis?: number;
-  /**
-   * Whether the defaults came from the live settings document.
-   */
-  settingsAreLive?: boolean;
 }
 /**
  * File path, content to append, and optional mode for the client-provided session filesystem. Implementations create parent directories as needed.
@@ -48735,6 +49645,10 @@ export interface SessionOpenHookOptions {
    * Live gate for repository-origin file hooks, including the primary repository, trusted repository-configured roots, and accepted startup additional directories (including CLI --add-dir). False suppresses these hooks; explicit hookDirectories and SDK callbacks are independent. Additional-root eligibility and the DISABLE_ADDITIONAL_DIRECTORY_HOOKS escape hatch are captured at create/cold resume, not expanded by later grants or feature-flag changes. Discovery uses containing Git roots, so supply only trusted repositories: commands and prompts need no further approval. Policy, hook-disable settings, and sandbox rules still apply. Provider-backed sessions skip repository hooks with a warning on omission, skip silently on false, and reject explicit true.
    */
   enableRepositoryHooks?: boolean;
+  /**
+   * Live gate for host-discovered hooks: user hook files in the Copilot home hooks directory, hooks in the user settings file, and plugin hooks (installed plugins and plugin directories), including their startup prompts and hooks inside user or plugin custom agents the runtime discovers. Defaults to true. False stops these hooks without changing managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, hooks inside agents from explicit agent directories, or repository hooks (controlled by enableRepositoryHooks).
+   */
+  enableHostHooks?: boolean;
 }
 /**
  * Model tuning and provider catalog.
@@ -51323,7 +52237,7 @@ export interface SessionsReadPersistedEventsRequest {
    */
   cursor?: string;
   /**
-   * Maximum number of events to return in this batch (1–1000, default 200). Pages may contain fewer events to keep the serialized event array within a soft 1 MiB budget including resolved binary assets; one oversized event is returned alone to guarantee progress.
+   * Maximum number of independently returnable events in this batch (1–1000, default 200). A recorded built-in ask_user response, its direct durable session.binary_asset children, and intervening ancestry-transparent receipts stay in one chronological reconstruction unit, so this count and the soft 1 MiB serialized event-array budget may be exceeded when that unit is the page's first item. Other pages may contain fewer events to preserve the unit or stay within the byte budget; one other oversized event is returned alone to guarantee progress.
    */
   max?: number;
   /**
@@ -51694,6 +52608,10 @@ export interface SessionUpdateHookOptions {
    * Whether to enable repository-origin file hooks from `.github/hooks/` and trusted repository-configured roots. Does not control explicit hookDirectories or SDK callback hooks.
    */
   enableRepositoryHooks?: boolean;
+  /**
+   * Whether to run host-discovered user and plugin hooks. False stops them at the next hook event; true reloads them from disk without replaying sessionStart hooks or startup prompts. Does not control managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, or repository hooks.
+   */
+  enableHostHooks?: boolean;
 }
 /**
  * Model tuning and provider catalog.
@@ -59354,6 +60272,38 @@ export interface WorkspacesWriteAutopilotObjectiveResult {
   operation: string;
 }
 /**
+ * Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostPrepareMcpGitHubAuthRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostPrepareMcpGitHubAuthRequest {
+  /**
+   * Explicit server-name and approved-origin pairs from the application.
+   */
+  specifications: string[];
+  /**
+   * Unprepared explicit MCP server configuration, serialized as JSON.
+   */
+  additionalConfigJson: string;
+}
+/**
+ * Remaining MCP configuration after the canonical runtime records GitHub-account approvals.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostPrepareMcpGitHubAuthResult".
+ */
+/** @experimental */
+/** @internal */
+export interface HostPrepareMcpGitHubAuthResult {
+  /**
+   * Explicit MCP configuration after approved servers move into native grant storage.
+   */
+  additionalConfigJson: string;
+}
+/**
  * Explicit host approval for account-authenticated MCP endpoints.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -59527,6 +60477,14 @@ export interface HostTransportsStartRequest {
    * Required ACP launcher inputs. Omit for JSON-RPC.
    */
   acp?: HostAcpTransportOptions;
+  /**
+   * Optional JSON-RPC host bootstrap. Requires the owning native SDK connection.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  bootstrap?: HostJsonRpcBootstrapOptions;
 }
 /**
  * Empty acknowledgement for a completed host lifecycle operation.
@@ -59578,6 +60536,222 @@ export interface HostTransportsWaitRequest {
  */
 /** @experimental */
 export interface HostDisposeResult {}
+/**
+ * Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.
+ *
+ * Authentication remains with the live auth owner or the SDK's authentication configuration.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostConfigureSessionDefaultsRequest".
+ */
+/** @experimental */
+export interface HostConfigureSessionDefaultsRequest {
+  /**
+   * State and configuration directory. Applied before authentication and settings initialization.
+   */
+  configDirectory?: string;
+  /**
+   * Working directory for host defaults and relative launcher paths; does not change process cwd.
+   */
+  workingDirectory?: string;
+  /**
+   * Consumer integration identity for sessions created by the host.
+   */
+  integrationId?: string;
+  /**
+   * Let the original application configure process telemetry after startup policy resolves.
+   * The runtime queues telemetry until host.configureTelemetry supplies those facts.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  applicationTelemetry?: boolean;
+  /**
+   * Capabilities that the host provides to its sessions.
+   */
+  sessionCapabilities?: string[];
+  /**
+   * Default extension SDK override. An explicit session path takes precedence, even when invalid.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  extensionSdkPath?: string;
+  /**
+   * Bundled extension SDK path used when the selected session or host override is absent or invalid.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  bundledExtensionSdkPath?: string;
+  /**
+   * Whether the host supports MCP App requests.
+   */
+  mcpAppsRequestEnabled?: boolean;
+  /**
+   * Whether sessions accept instructions from all configured MCP servers.
+   */
+  allowAllMcpServerInstructions?: boolean;
+  /**
+   * Require managed settings even when a session request does not opt in.
+   */
+  requireManagedSettings?: boolean;
+  /**
+   * Hook default for SDK creation and cold resume. Raw sessions.open retains its existing defaults.
+   */
+  sessionLifecycleMode?: SessionLifecycleMode;
+  /**
+   * Persist local sessions that have no user-supplied name.
+   */
+  persistUnnamedSessions?: boolean;
+  /**
+   * Claim existing local storage before reading a resumed session, including resident resumes.
+   */
+  claimSessionOnResume?: boolean;
+  /**
+   * Refuse cold resume when another live process owns the session. Claims before reading history.
+   */
+  rejectResumeOfSessionInUse?: boolean;
+  /**
+   * Resolved host feature flags. Session construction retains caller-specific flags separately.
+   */
+  featureFlags?: JsonValue;
+  /**
+   * Resolved host experimental feature flags.
+   */
+  experimentalFeatureFlags?: JsonValue;
+  /**
+   * Resolved host non-experimental feature flags.
+   */
+  nonExperimentalFeatureFlags?: JsonValue;
+  /**
+   * Host defaults for the session's live feature service, separate from resolved assignments.
+   *
+   * @internal
+   *
+   * @internal
+   */
+  featureFlagConfiguration?: SessionFeatureFlagConfiguration;
+  /**
+   * Explicit host preference for context-management tools.
+   */
+  contextManagementToolsConfigPreference?: boolean;
+  /**
+   * Explicit host preference for subagent context-management tools.
+   */
+  contextManagementToolsSubagentsConfigPreference?: boolean;
+  /**
+   * Audience inputs used by the host's experiment assignment cache.
+   */
+  expAudience?: RuntimeHostExpAudience;
+  /**
+   * Explicit host override for the CONNECTORS flag.
+   */
+  connectorsHostOverride?: boolean;
+  /**
+   * Explicit host override for the managed MCP experiment.
+   */
+  managedMcpExpOverride?: JsonValue;
+  /**
+   * Resolved host value of the MANAGED_MCP_SERVERS flag.
+   */
+  managedMcpHostOverride?: boolean;
+  /**
+   * Host-owned connectors setting, when it replaces the stored user preference.
+   */
+  connectorsHostConfigPreference?: boolean;
+  /**
+   * Host flag-resolution environment, separate from the live credential owner.
+   */
+  connectorFlagEnvironment?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Default model family for new sessions.
+   */
+  modelFamily?: string;
+  /**
+   * Host-owned built-in plugin descriptors.
+   */
+  builtinPlugins?: JsonValue[];
+  /**
+   * Additional host plugin descriptors.
+   */
+  additionalPlugins?: JsonValue[];
+  /**
+   * Additional MCP server defaults. Explicit session entries take precedence.
+   */
+  additionalMcpServers?: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * Directory that contains host-provided built-in skills.
+   */
+  builtinSkillsDirectory?: string;
+  /**
+   * Optional destination for session event logs.
+   */
+  eventsLogDirectory?: string;
+  /**
+   * Include subagent events in the configured event logs.
+   */
+  eventsLogIncludesSubagents?: boolean;
+}
+/**
+ * Application callbacks from the original SDK-owned runtime controller.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostCallbacksRegisterApplicationRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostCallbacksRegisterApplicationRequest {
+  /**
+   * Forward host-driven MCP OAuth store, progress, and authorization requests to this application.
+   */
+  mcpOauth?: boolean;
+  /**
+   * Ask the application to release session-local resources during canonical shutdown.
+   */
+  sessionDisposal?: boolean;
+  /**
+   * Allow memory snapshot requests to the original application.
+   */
+  memorySnapshots?: boolean;
+  /**
+   * Ask the original application to finish its cleanup and final telemetry before runtime shutdown.
+   */
+  shutdown?: boolean;
+  /**
+   * Notify the original application when extension negotiation or configuration settles.
+   */
+  extensionHostStateChanged?: boolean;
+  /**
+   * Ask the original application for its CLI documentation help.
+   */
+  cliDocumentationHelp?: boolean;
+}
+/**
+ * Application facts for the runtime-owned process telemetry pipeline.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "HostConfigureTelemetryRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface HostConfigureTelemetryRequest {
+  /**
+   * Resolved application telemetry policy and attribution.
+   */
+  options: HostTelemetryOptions;
+  /**
+   * Runtime telemetry service configuration serialized by the host.
+   */
+  hostConfigJson: string;
+}
 /**
  * Empty acknowledgement for a completed host lifecycle operation.
  *
@@ -62151,6 +63325,28 @@ export interface CloudTasksListRequest {
    */
   timeoutMs: number;
 }
+/**
+ * Canonical extension policy and readiness for an existing local session.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionExtensionsGetHostStateResult".
+ */
+/** @experimental */
+/** @internal */
+export interface SessionExtensionsGetHostStateResult {
+  /**
+   * Configuration directory from the canonical session settings, when set.
+   */
+  configDir?: string | null;
+  /**
+   * An SDK create or resume explicitly disabled extensions for this session.
+   */
+  userOptedOut: boolean;
+  /**
+   * Extension configuration, session negotiation, or initial extension startup remains active.
+   */
+  initialStartupPending: boolean;
+}
 
 /** @experimental */
 export interface SessionPluginsMarketplacesRefreshRequest {
@@ -62327,6 +63523,73 @@ export interface SessionModelGenerateBranchSlugRequest {
    * Prefix for the established derived-name fallback.
    */
   fallbackPrefix: string;
+}
+/**
+ * Default selection facts. Resolution does not change the session or persisted settings.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionModelResolveDefaultResult".
+ */
+/** @experimental */
+export interface SessionModelResolveDefaultResult {
+  /**
+   * Resolved model, omitted when no supported default exists.
+   */
+  modelId?: string;
+  /**
+   * Provider identity attached to the resolved saved selection.
+   */
+  providerId?: string;
+  /**
+   * Reasoning effort to restore. Null explicitly clears an agent override.
+   */
+  reasoningEffort: string | null;
+  /**
+   * Resolver source annotation, distinct from a later model-switch source.
+   */
+  source: string;
+  /**
+   * Nonfatal selection warning. The runtime also logs resolver diagnostics.
+   */
+  warning?: string;
+}
+/**
+ * Host inputs for resolving the default model without retaining an agent's selection.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionModelResolveDefaultRequest".
+ */
+/** @experimental */
+export interface SessionModelResolveDefaultRequest {
+  /**
+   * Original local attachment, supplied only by the trusted CLI bridge.
+   */
+  attachId?: number;
+  /**
+   * Settings paths and host environment, read afresh for this request.
+   */
+  settingsContext: ModelPickerSettingsContext;
+  /**
+   * Explicit command-line selection, when present.
+   */
+  cliModel?: string;
+  /**
+   * The caller's exact catalog snapshot, in its original order.
+   * An unavailable catalog must be an empty array, not a cached session catalog.
+   */
+  models: ModelDefaultResolutionCatalogEntry[];
+  /**
+   * Staff status captured by the host. Missing status means false.
+   */
+  isStaff?: boolean;
+  /**
+   * Whether the session currently permits Auto as a fallback.
+   */
+  autoAvailable: boolean;
+  /**
+   * The host's current GPT-default experiment evaluation.
+   */
+  gptDefaultEnabled: boolean;
 }
 /**
  * Model-catalog failure facts without host-specific presentation text.
@@ -63256,6 +64519,19 @@ export interface SessionSandboxGetRemoteMcpEgressRequest {
    * Target endpoint for the session network policy decision.
    */
   url?: string;
+}
+/**
+ * Options for resolving the session credential owner's current identity without applying credentials.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionGitHubAuthResolveCurrentStateRequest".
+ */
+/** @experimental */
+export interface SessionGitHubAuthResolveCurrentStateRequest {
+  /**
+   * Bounds the lookup in milliseconds. Omission or null means no deadline.
+   */
+  timeoutMs?: number | null;
 }
 
 /** @experimental */
@@ -64703,6 +65979,258 @@ export interface InstallationsConfirmRequest {
   review: InstallationReview;
 }
 /**
+ * The application store's response to a read or write.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthStoreReadResult".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthStoreReadResult {
+  /**
+   * Whether the store operation succeeded.
+   */
+  ok: boolean;
+  /**
+   * Successful store result, including null for an absent grant.
+   */
+  value?: JsonValue;
+  /**
+   * Store failure text.
+   */
+  error?: string;
+}
+/**
+ * An MCP OAuth store operation on the application's registered store.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthStoreReadRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthStoreReadRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Application store identifier from the host-driven flow.
+   */
+  storeId: string;
+  /**
+   * Store method already selected by the runtime's OAuth store implementation.
+   */
+  method: string;
+  /**
+   * Arguments for that store method.
+   */
+  args: JsonValue;
+}
+/**
+ * The application store's response to a read or write.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthStoreWriteResult".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthStoreWriteResult {
+  /**
+   * Whether the store operation succeeded.
+   */
+  ok: boolean;
+  /**
+   * Successful store result, including null for an absent grant.
+   */
+  value?: JsonValue;
+  /**
+   * Store failure text.
+   */
+  error?: string;
+}
+/**
+ * An MCP OAuth store operation on the application's registered store.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthStoreWriteRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthStoreWriteRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Application store identifier from the host-driven flow.
+   */
+  storeId: string;
+  /**
+   * Store method already selected by the runtime's OAuth store implementation.
+   */
+  method: string;
+  /**
+   * Arguments for that store method.
+   */
+  args: JsonValue;
+}
+/**
+ * Empty acknowledgement for a completed host lifecycle operation.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthFlowStatusResult".
+ */
+/** @experimental */
+export interface RuntimeHostMcpOauthFlowStatusResult {}
+/**
+ * Progress from a specific host-driven MCP OAuth flow.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthFlowStatusRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthFlowStatusRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Identifier of the active host-driven flow.
+   */
+  flowId: string;
+  /**
+   * Runtime OAuth flow status.
+   */
+  status: string;
+  /**
+   * Optional explanation for the status.
+   */
+  message: string | null;
+  /**
+   * Optional serialized flow details.
+   */
+  payloadJson: string | null;
+}
+/**
+ * Empty acknowledgement for a completed host lifecycle operation.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthAuthorizationUrlResult".
+ */
+/** @experimental */
+export interface RuntimeHostMcpOauthAuthorizationUrlResult {}
+/**
+ * Authorization URL from a specific host-driven MCP OAuth flow.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMcpOauthAuthorizationUrlRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMcpOauthAuthorizationUrlRequest {
+  /**
+   * Canonical native session identifier.
+   */
+  sessionId: string;
+  /**
+   * Identifier of the active host-driven flow.
+   */
+  flowId: string;
+  /**
+   * URL the application presents to the user.
+   */
+  authorizationUrl: string;
+}
+/**
+ * A session retained by the original runtime controller.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostExtensionHostStateChangedRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostExtensionHostStateChangedRequest {
+  /**
+   * Existing local session to retain independently of foreground selection.
+   */
+  sessionId: string;
+}
+/**
+ * Memory information returned by the original application.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMemorySnapshotResult".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMemorySnapshotResult {
+  /**
+   * Application memory snapshot, or null when no snapshot is available.
+   */
+  snapshot: string | null;
+}
+/**
+ * A runtime request for an application memory snapshot.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostMemorySnapshotRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostMemorySnapshotRequest {
+  /**
+   * Include the application's detailed memory information.
+   */
+  captureFullMemory: boolean;
+}
+/**
+ * Result of application cleanup before native shutdown.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostSessionCleanupResult".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostSessionCleanupResult {
+  /**
+   * Application shutdown failure bound to its original native session generation.
+   */
+  facadeShutdownFailure?: HostSessionCleanupFailure;
+}
+/**
+ * An application cleanup request within the runtime-owned session close operation.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostSessionCleanupRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostSessionCleanupRequest {
+  /**
+   * Canonical public session identifier.
+   */
+  sessionId: string;
+  /**
+   * Whether session-end hooks may finish independently of the caller.
+   */
+  detachSessionEndHooks: boolean;
+}
+/**
+ * A request to release application references after canonical session shutdown.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "RuntimeHostSessionClosedRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface RuntimeHostSessionClosedRequest {
+  /**
+   * Canonical public session identifier.
+   */
+  sessionId: string;
+}
+/**
  * The controller's decision on a foreground-session request.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -64919,10 +66447,12 @@ export function createServerRpc(connection: MessageConnection) {
                  *
                  * @param params Starts a transport on the caller's existing runtime host. Requires private admission of the owning native SDK connection.
                  *
+                 * @param options.signal Aborting waits for the final response and stops any listener that starts before cancellation.
+                 *
                  * @returns A transport that is ready to accept requests on the existing runtime engine.
                  */
-                start: async (params: HostTransportsStartRequest): Promise<HostTransportsStartResult> =>
-                    connection.sendRequest("host.transports.start", params),
+                start: async (params: HostTransportsStartRequest, options?: { signal?: AbortSignal }): Promise<HostTransportsStartResult> =>
+                    sendCancellableRequest(connection, "host.transports.start", params, options?.signal, false),
                 /**
                  * Stops a transport owned by this SDK connection and waits for its connections to finish cleanup. Does not stop the runtime host or other transports.
                  *
@@ -64937,10 +66467,12 @@ export function createServerRpc(connection: MessageConnection) {
                  *
                  * @param params Selects a transport owned by this SDK connection.
                  *
+                 * @param options.signal Aborting cancels only this wait, not the listener or other transports.
+                 *
                  * @returns Empty acknowledgement for a completed host lifecycle operation.
                  */
-                wait: async (params: HostTransportsWaitRequest): Promise<HostTransportsWaitResult> =>
-                    connection.sendRequest("host.transports.wait", params),
+                wait: async (params: HostTransportsWaitRequest, options?: { signal?: AbortSignal }): Promise<HostTransportsWaitResult> =>
+                    sendCancellableRequest(connection, "host.transports.wait", params, options?.signal, true),
             },
             /**
              * Stops a listener owned by this SDK connection and joins its cleanup without deleting sessions.
@@ -65405,7 +66937,7 @@ export function createServerRpc(connection: MessageConnection) {
             getClientMetadata: async (params: SessionsGetClientMetadataRequest): Promise<SessionsGetClientMetadataResult> =>
                 connection.sendRequest("sessions.getClientMetadata", params),
             /**
-             * Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. Pages have a soft 1 MiB serialized event-array budget including resolved binary assets; one oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.
+             * Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. A recorded built-in ask_user response, its direct durable session.binary_asset children, and any intervening ancestry-transparent receipts are returned as one chronological reconstruction unit; the children are otherwise private. When that unit is the page's first item it may exceed the requested event count or soft 1 MiB serialized event-array budget so the response is never exposed without its image records, but a later unit is deferred after the budget is exhausted. One other oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.
              *
              * @param params Pagination options for reading an inactive or active local session's persisted event journal.
              *
@@ -66934,6 +68466,66 @@ export function createInternalServerRpc(connection: MessageConnection) {
              */
             releaseSession: async (params: HostReleaseSessionRequest): Promise<HostReleaseSessionResult> =>
                 connection.sendRequest("host.releaseSession", params),
+            /**
+             * Applies supplied session-default fields to this SDK-owned runtime host. Only its original native SDK owner can update defaults. Omitted fields and existing sessions stay unchanged. configDirectory is startup-only and is rejected here. Hosts can resolve policy through the runtime before configuring defaults and starting transports.
+             *
+             * @param params Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.
+             *
+             * Authentication remains with the live auth owner or the SDK's authentication configuration.
+             */
+            configureSessionDefaults: async (params: HostConfigureSessionDefaultsRequest): Promise<void> =>
+                connection.sendRequest("host.configureSessionDefaults", params),
+            /** @experimental */
+            callbacks: {
+                /**
+                 * Updates application callback capabilities only on the original SDK runtime controller. Omitted flags preserve their current values; false disables the selected callback. This registration does not change foreground or spawn callbacks. The runtime retains session and process ownership.
+                 *
+                 * @param params Application callbacks from the original SDK-owned runtime controller.
+                 */
+                registerApplication: async (params: HostCallbacksRegisterApplicationRequest): Promise<void> =>
+                    connection.sendRequest("host.callbacks.registerApplication", params),
+            },
+            /**
+             * Validates explicit GitHub-account MCP server approvals and retains the native grants on this canonical host. Only the original runtime controller may call this method, before sessions use the policy. Returns the remaining explicit MCP configuration without exporting approval handles.
+             *
+             * @param params Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.
+             *
+             * @returns Remaining MCP configuration after the canonical runtime records GitHub-account approvals.
+             */
+            prepareMcpGithubAuth: async (params: HostPrepareMcpGitHubAuthRequest): Promise<HostPrepareMcpGitHubAuthResult> =>
+                connection.sendRequest("host.prepareMcpGithubAuth", params),
+            /**
+             * Supplies resolved application facts to a runtime started with applicationTelemetry enabled. Only the original SDK controller can configure this process pipeline. Configuration is accepted once, before telemetry initialization completes; credentials remain with the live runtime auth owner.
+             *
+             * @param params Application facts for the runtime-owned process telemetry pipeline.
+             */
+            configureTelemetry: async (params: HostConfigureTelemetryRequest): Promise<void> =>
+                connection.sendRequest("host.configureTelemetry", params),
+            /**
+             * Publishes the original SDK controller's existing local foreground selection without requesting a UI switch. Null clears selection. Only the original runtime controller can publish, and the selected local session must belong to this host.
+             *
+             * @param params The foreground selection already made by the original runtime controller.
+             */
+            setForegroundSession: async (params: HostSetForegroundSessionRequest): Promise<void> =>
+                connection.sendRequest("host.setForegroundSession", params),
+            /**
+             * Retains an existing local session for the original SDK controller independently of foreground selection. The runtime binds the lease to its session generation and controller connection. Controller disconnection releases the lease.
+             *
+             * @param params A session retained by the original runtime controller.
+             *
+             * @returns A connection-owned session retention lease.
+             */
+            retainSession: async (params: HostRetainSessionRequest): Promise<HostRetainSessionResult> =>
+                connection.sendRequest("host.retainSession", params),
+            /**
+             * Releases a retention lease only on its original SDK controller connection. Returns false for a foreign, unknown, or already released lease. Does not close the session.
+             *
+             * @param params Release a session retention lease from its original controller connection.
+             *
+             * @returns Whether the caller released its session retention lease.
+             */
+            releaseSessionRetention: async (params: HostReleaseSessionRetentionRequest): Promise<HostReleaseSessionRetentionResult> =>
+                connection.sendRequest("host.releaseSessionRetention", params),
             /**
              * Resolves current authenticated credentials and remote-control policy only for the runtime-owned Mission Control hosting participant.
              *
@@ -69029,7 +70621,7 @@ export function createInternalServerRpc(connection: MessageConnection) {
             loadForConfigDir: async (params: GlobalStateLoadForConfigDirRequest): Promise<GlobalStateLoadResult> =>
                 connection.sendRequest("globalState.loadForConfigDir", params),
             /**
-             * Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.
+             * Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `feedbackNudgeLastShownAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.
              *
              * @param params A single top-level key to record in the host's machine-wide state. The write replaces only that key and leaves the rest of the document untouched, so two writers recording different one-off flags do not overwrite each other. The stored credential keys cannot be written through this method.
              */
@@ -70130,6 +71722,15 @@ export function createSessionRpc(connection: MessageConnection, sessionId: strin
         },
         /** @experimental */
         remote: {
+            /**
+             * Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.
+             *
+             * @param params Reads a registered task link. A trusted in-process CLI host can select its live local attachment.
+             *
+             * @returns The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+             */
+            getFrontendUrl: async (params?: RemoteGetFrontendUrlRequest): Promise<RemoteGetFrontendUrlResult> =>
+                connection.sendRequest("session.remote.getFrontendUrl", { ...params, sessionId }),
             /**
              * Enables remote session export or steering.
              *
@@ -72544,6 +74145,32 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
              */
             inspectService: async (): Promise<SessionExtensionsInspectServiceResult> =>
                 connection.sendRequest("session.extensions.inspectService", { sessionId }),
+            /**
+             * Installs the canonical extension service for a local session through the host's registered extension launch provider. Preserves startup barriers, trust source restrictions, disabled overrides, launch gates, and unchanged activations. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Network clients and extensions cannot configure the host service.
+             *
+             * @param params Host-owned extension installation inputs. The runtime retains the service, process policy, and connection lifecycle.
+             */
+            configure: async (params: ExtensionsConfigureRequest): Promise<void> =>
+                connection.sendRequest("session.extensions.configure", { ...params, sessionId }),
+            /**
+             * Reads canonical extension opt-out and startup state for an existing local session. Only the original runtime controller or its trusted in-process session host may query this state. A failed or canceled resume preserves the preceding explicit opt-out.
+             *
+             * @returns Canonical extension policy and readiness for an existing local session.
+             */
+            getHostState: async (): Promise<SessionExtensionsGetHostStateResult> =>
+                connection.sendRequest("session.extensions.getHostState", { sessionId }),
+            /**
+             * Changes the live management gate on the canonical extension service without restarting its processes. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. A session without an installed service remains unchanged.
+             *
+             * @param params The live extension management gate for the current session service.
+             */
+            setManagementTools: async (params: ExtensionsSetManagementToolsRequest): Promise<void> =>
+                connection.sendRequest("session.extensions.setManagementTools", { ...params, sessionId }),
+            /**
+             * Stops the canonical extension service and waits for its process and contribution cleanup. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Does not close the session or its host.
+             */
+            shutdown: async (): Promise<void> =>
+                connection.sendRequest("session.extensions.shutdown", { sessionId }),
         },
         /** @experimental */
         plugins: {
@@ -72603,6 +74230,15 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
              */
             generateBranchSlug: async (params: SessionModelGenerateBranchSlugRequest): Promise<SessionModelGenerateBranchSlugResult> =>
                 connection.sendRequest("session.model.generateBranchSlug", { ...params, sessionId }),
+            /**
+             * Resolves a default model from fresh host settings, the host environment, and the caller's exact catalog snapshot, without retaining the current model or reasoning override. Does not fetch models, read the session catalog cache, or mutate selection. Requires a trusted host because the request supplies a settings context.
+             *
+             * @param params Host inputs for resolving the default model without retaining an agent's selection.
+             *
+             * @returns Default selection facts. Resolution does not change the session or persisted settings.
+             */
+            resolveDefault: async (params: SessionModelResolveDefaultRequest): Promise<SessionModelResolveDefaultResult> =>
+                connection.sendRequest("session.model.resolveDefault", { ...params, sessionId }),
             /**
              * Classifies a serialized model-catalog error and returns request identifiers, authorization details, and the bound account's Copilot settings URL. Hosts use these facts to present catalog failures without parsing provider errors or deriving enterprise URLs themselves. Does not resolve credentials or fetch models.
              *
@@ -72952,6 +74588,15 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
              */
             resolveCurrentAuthInfo: async (): Promise<SessionAuthInfoResult> =>
                 connection.sendRequest("session.gitHubAuth.resolveCurrentAuthInfo", { sessionId }),
+            /**
+             * Resolves the session's existing credential manager and frozen environment without applying credentials or changing the foreground binding. Returns its exact credential-source selection identity and credential-free metadata together, or null after sign-out. Joins existing account resolution on a cache miss. An optional timeout bounds this lookup, not shared account work.
+             *
+             * @param params Options for resolving the session credential owner's current identity without applying credentials.
+             *
+             * @returns The resolved credential-owner state, or null when no account is available.
+             */
+            resolveCurrentState: async (params: SessionGitHubAuthResolveCurrentStateRequest): Promise<SessionAuthState | null> =>
+                connection.sendRequest("session.gitHubAuth.resolveCurrentState", { ...params, sessionId }),
             /**
              * Gets all authentication accounts available to the internal session host.
              *
@@ -73433,7 +75078,7 @@ export function createInternalSessionRpc(connection: MessageConnection, sessionI
         /** @experimental */
         github: {
             /**
-             * Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session and research export errors without returning credentials.
+             * Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session, research, and debug export errors without returning credentials.
              *
              * @param params Creates a secret gist through the bound session's original credential owner.
              *

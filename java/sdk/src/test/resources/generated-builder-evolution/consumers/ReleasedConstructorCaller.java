@@ -65,19 +65,19 @@ public final class ReleasedConstructorCaller {
                 .initialName("snapshot-name").clientName("snapshot-client").summary("snapshot-summary")
                 .workingDirectory("/work").currentMode(MetadataSnapshotCurrentMode.PLAN)
                 .selectedModel("snapshot-model").sessionLimits(null).workspace(null).build()));
-        System.out.println(mapper.writeValueAsString(new UIUserInputResponse("yes", true)));
+        System.out.println(mapper.writeValueAsString(UIUserInputResponse.builder().answer("yes").wasFreeform(true).build()));
         System.out.println(mapper.writeValueAsString(
-                new UserInputCompletedEventData("input", "yes", true)));
-        System.out.println(mapper.writeValueAsString(
-                new UserInputRequestedEventData("input", "Question?", List.of("yes"), true, "tool")));
-        System.out.println(mapper.writeValueAsString(
-                new ElicitationCompletedEventData("input", ElicitationCompletedAction.ACCEPT, Map.of("screenshot", ""))));
-        System.out.println(mapper.writeValueAsString(
-                new ElicitationRequestedEventData("input", "tool", null, null, "Question?", null, null, null)));
-        System.out.println(mapper.writeValueAsString(new com.microsoft.copilot.generated.rpc.SlashCommandInfo(
-                "legacy-command", List.of("legacy"), "Legacy command",
-                com.microsoft.copilot.generated.rpc.SlashCommandKind.CLIENT,
-                com.microsoft.copilot.generated.rpc.SlashCommandInput.builder().hint("argument").build(),
-                true, false, true)));
+                UserInputCompletedEventData.builder().requestId("input").answer("yes").wasFreeform(true).build()));
+        System.out.println(mapper.writeValueAsString(UserInputRequestedEventData.builder().requestId("input")
+                .question("Question?").choices(List.of("yes")).allowFreeform(true).toolCallId("tool").build()));
+        System.out.println(mapper.writeValueAsString(ElicitationCompletedEventData.builder().requestId("input")
+                .action(ElicitationCompletedAction.ACCEPT).content(Map.of("screenshot", "")).build()));
+        System.out.println(mapper.writeValueAsString(ElicitationRequestedEventData.builder().requestId("input")
+                .toolCallId("tool").message("Question?").build()));
+        System.out.println(mapper.writeValueAsString(com.microsoft.copilot.generated.rpc.SlashCommandInfo.builder()
+                .name("legacy-command").aliases(List.of("legacy")).description("Legacy command")
+                .kind(com.microsoft.copilot.generated.rpc.SlashCommandKind.CLIENT)
+                .input(com.microsoft.copilot.generated.rpc.SlashCommandInput.builder().hint("argument").build())
+                .allowDuringAgentExecution(true).experimental(false).schedulable(true).build()));
     }
 }

@@ -31,9 +31,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,6 +64,282 @@ import com.microsoft.copilot.rpc.TcpRuntimeConnection;
  */
 @AllowCopilotExperimental
 class CopilotClientTransportTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void asyncExtensionObserverAwaitsRefreshAndIsolatesFailure(boolean failRefresh) throws Exception {
+        var executor = Executors.newSingleThreadExecutor();
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var delivered = new CompletableFuture<List<String>>();
+        var observed = new CopyOnWriteArrayList<String>();
+        var options = new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                .setRuntime(RuntimeConnection.forInProcess()).setExecutor(executor);
+        try (var runtime = new FakeInProcessRuntime(); var client = new CopilotClient(options)) {
+            client.setInProcessTransportFactory(runtime::open);
+            try (var refresh = client.onExtensionHostStateChangedAsync(sessionId -> {
+                observed.add("start:" + sessionId);
+                var ready = "first".equals(sessionId) ? release : CompletableFuture.<Void>completedFuture(null);
+                var result = ready.thenCompose(ignored -> client.ping(sessionId)).thenAccept(ignored -> {
+                    observed.add("refresh:" + sessionId);
+                    if (failRefresh && "first".equals(sessionId)) {
+                        throw new IllegalStateException("controlled asynchronous refresh failure");
+                    }
+                });
+                entered.complete(null);
+                return result.minimalCompletionStage();
+            }); var synchronous = client.onExtensionHostStateChanged(sessionId -> {
+                observed.add("sync:" + sessionId);
+                if ("second".equals(sessionId)) {
+                    delivered.complete(List.copyOf(observed));
+                }
+            })) {
+                try {
+                    client.start().get();
+                    for (String sessionId : List.of("first", "second")) {
+                        var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                        notification.put("jsonrpc", "2.0");
+                        notification.put("method", "runtimeHost.extensionHostStateChanged");
+                        notification.putObject("params").put("sessionId", sessionId);
+                        FakeInProcessRuntime.writeMessage(runtime.runtimeOutput, notification);
+                        if ("first".equals(sessionId)) {
+                            entered.get();
+                        }
+                    }
+                    client.ping("receipt-barrier").get();
+                    var beforeRelease = new CompletableFuture<List<String>>();
+                    // Drain the callback turn and work it queues without releasing its stage.
+                    executor.execute(() -> executor.execute(() -> beforeRelease.complete(List.copyOf(observed))));
+                    assertEquals(List.of("start:first"), beforeRelease.get());
+                    release.complete(null);
+                    assertEquals(List.of("start:first", "refresh:first", "sync:first", "start:second", "refresh:second",
+                            "sync:second"), delivered.get());
+                } finally {
+                    release.complete(null);
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "The observer executor did not stop");
+        }
+    }
+
+    @Test
+    void asyncExtensionObserverDoesNotBlockReplacementConnection() throws Exception {
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var delivered = new CompletableFuture<String>();
+        try (var retiredRuntime = new FakeInProcessRuntime();
+                var replacementRuntime = new FakeInProcessRuntime();
+                var client = new CopilotClient(new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                        .setRuntime(RuntimeConnection.forInProcess()));
+                var subscription = client.onExtensionHostStateChangedAsync(sessionId -> {
+                    if ("retired".equals(sessionId)) {
+                        entered.complete(null);
+                        return release;
+                    }
+                    return client.ping(sessionId).thenAccept(ignored -> delivered.complete(sessionId));
+                })) {
+            client.setInProcessTransportFactory(options -> retiredRuntime.opened.get()
+                    ? replacementRuntime.open(options)
+                    : retiredRuntime.open(options));
+            try {
+                client.start().get();
+                var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                notification.put("jsonrpc", "2.0");
+                notification.put("method", "runtimeHost.extensionHostStateChanged");
+                notification.putObject("params").put("sessionId", "retired");
+                FakeInProcessRuntime.writeMessage(retiredRuntime.runtimeOutput, notification);
+                entered.get();
+                client.stop().get();
+                client.start().get();
+                notification.putObject("params").put("sessionId", "replacement");
+                FakeInProcessRuntime.writeMessage(replacementRuntime.runtimeOutput, notification);
+                assertEquals("replacement", delivered.get());
+                assertFalse(release.isDone(), "The retired observer must remain pending during replacement delivery");
+            } finally {
+                release.complete(null);
+            }
+        }
+    }
+
+    @Test
+    void extensionNotificationRegistrationStartsClientAndOnlyUpdatesSelectedFlag() throws Exception {
+        try (var runtime = new FakeInProcessRuntime();
+                var client = new CopilotClient(new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                        .setRuntime(RuntimeConnection.forInProcess()))) {
+            client.setInProcessTransportFactory(runtime::open);
+            for (boolean enabled : List.of(true, false)) {
+                client.setExtensionHostStateNotificationsEnabled(enabled).get(5, TimeUnit.SECONDS);
+                assertEquals(FakeInProcessRuntime.MAPPER.readTree("{\"extensionHostStateChanged\":" + enabled + "}"),
+                        runtime.applicationRegistrations.remove());
+            }
+        }
+    }
+
+    @Test
+    void extensionNotificationRegistrationPropagatesRuntimeRejection() throws Exception {
+        try (var runtime = new FakeInProcessRuntime();
+                var client = new CopilotClient(new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                        .setRuntime(RuntimeConnection.forInProcess()))) {
+            client.setInProcessTransportFactory(runtime::open);
+            runtime.rejectApplicationRegistration = true;
+            var failure = assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> client.setExtensionHostStateNotificationsEnabled(true).get(5, TimeUnit.SECONDS));
+            assertTrue(rootMessage(failure).contains("original controller required"), failure.toString());
+        }
+    }
+
+    @Test
+    void extensionObserverOnlyReceivesNotificationsQueuedAfterSubscription() throws Exception {
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var delivered = new CompletableFuture<List<String>>();
+        var observed = new java.util.ArrayList<String>();
+        var lateObserved = new java.util.ArrayList<String>();
+        try (var runtime = new FakeInProcessRuntime();
+                var client = new CopilotClient(new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                        .setRuntime(RuntimeConnection.forInProcess()));
+                var blocker = client.onExtensionHostStateChangedAsync(sessionId -> {
+                    observed.add(sessionId);
+                    if ("first".equals(sessionId)) {
+                        entered.complete(null);
+                        return release;
+                    }
+                    return CompletableFuture.completedFuture(null);
+                })) {
+            client.setInProcessTransportFactory(runtime::open);
+            try {
+                client.start().get();
+                for (String sessionId : List.of("first", "second")) {
+                    var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                    notification.put("jsonrpc", "2.0");
+                    notification.put("method", "runtimeHost.extensionHostStateChanged");
+                    notification.putObject("params").put("sessionId", sessionId);
+                    FakeInProcessRuntime.writeMessage(runtime.runtimeOutput, notification);
+                    if ("first".equals(sessionId)) {
+                        entered.get();
+                    }
+                }
+                client.ping("receipt-barrier").get();
+                try (var lateSubscription = client.onExtensionHostStateChanged(sessionId -> {
+                    lateObserved.add(sessionId);
+                    if ("third".equals(sessionId)) {
+                        delivered.complete(List.copyOf(lateObserved));
+                    }
+                })) {
+                    var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                    notification.put("jsonrpc", "2.0");
+                    notification.put("method", "runtimeHost.extensionHostStateChanged");
+                    notification.putObject("params").put("sessionId", "third");
+                    FakeInProcessRuntime.writeMessage(runtime.runtimeOutput, notification);
+                    release.complete(null);
+                    assertEquals(List.of("third"), delivered.get());
+                    assertEquals(List.of("first", "second", "third"), observed);
+                }
+            } finally {
+                release.complete(null);
+            }
+        }
+    }
+
+    @Test
+    void extensionObserverRecoversAfterExecutorRejection() throws Exception {
+        var rejectNext = new AtomicBoolean();
+        var rejected = new CompletableFuture<Void>();
+        var options = new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                .setRuntime(RuntimeConnection.forInProcess()).setExecutor(command -> {
+                    if (rejectNext.compareAndSet(true, false)) {
+                        rejected.complete(null);
+                        throw new RejectedExecutionException("controlled observer rejection");
+                    }
+                    command.run();
+                });
+        try (var runtime = new FakeInProcessRuntime(); var client = new CopilotClient(options)) {
+            client.setInProcessTransportFactory(runtime::open);
+            var observed = new LinkedBlockingQueue<String>();
+            try (var subscription = client.onExtensionHostStateChanged(sessionId -> {
+                client.ping(sessionId).join();
+                observed.add(sessionId);
+            })) {
+                try {
+                    client.start().get(5, TimeUnit.SECONDS);
+                    rejectNext.set(true);
+                    for (String sessionId : List.of("rejected", "recovered")) {
+                        var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                        notification.put("jsonrpc", "2.0");
+                        notification.put("method", "runtimeHost.extensionHostStateChanged");
+                        notification.putObject("params").put("sessionId", sessionId);
+                        FakeInProcessRuntime.writeMessage(runtime.runtimeOutput, notification);
+                        if ("rejected".equals(sessionId)) {
+                            rejected.get(5, TimeUnit.SECONDS);
+                            client.ping("reader-barrier").get(5, TimeUnit.SECONDS);
+                        }
+                    }
+                    assertEquals("recovered", observed.poll(5, TimeUnit.SECONDS));
+                } finally {
+                    runtime.close();
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"default", "direct", "managed"})
+    void extensionObserverCanCallSdkWithoutBlockingResponses(String executorKind) throws Exception {
+        var options = new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                .setRuntime(RuntimeConnection.forInProcess());
+        var managedExecutor = "managed".equals(executorKind) ? Executors.newCachedThreadPool() : null;
+        var managedContext = new ThreadLocal<Boolean>();
+        if ("direct".equals(executorKind)) {
+            options.setExecutor(Runnable::run);
+        } else if (managedExecutor != null) {
+            options.setExecutor(command -> managedExecutor.execute(() -> {
+                managedContext.set(true);
+                try {
+                    command.run();
+                } finally {
+                    managedContext.remove();
+                }
+            }));
+        }
+        try (var runtime = new FakeInProcessRuntime(); var client = new CopilotClient(options)) {
+            client.setInProcessTransportFactory(runtime::open);
+            var observed = new LinkedBlockingQueue<String>();
+            Consumer<String> handler = sessionId -> {
+                if (managedExecutor != null && !Boolean.TRUE.equals(managedContext.get())) {
+                    observed.add("outside-managed-executor:" + sessionId);
+                    return;
+                }
+                client.ping(sessionId).join();
+                observed.add(sessionId);
+            };
+            var retired = client.onExtensionHostStateChanged(handler);
+            retired.close();
+            try (var subscription = client.onExtensionHostStateChanged(handler)) {
+                retired.close();
+                try {
+                    client.start().get(5, TimeUnit.SECONDS);
+                    for (String sessionId : List.of("first", "second")) {
+                        var notification = FakeInProcessRuntime.MAPPER.createObjectNode();
+                        notification.put("jsonrpc", "2.0");
+                        notification.put("method", "runtimeHost.extensionHostStateChanged");
+                        notification.putObject("params").put("sessionId", sessionId);
+                        FakeInProcessRuntime.writeMessage(runtime.runtimeOutput, notification);
+                    }
+                    assertEquals("first", observed.poll(5, TimeUnit.SECONDS));
+                    assertEquals("second", observed.poll(5, TimeUnit.SECONDS));
+                } finally {
+                    runtime.close();
+                }
+            }
+        } finally {
+            if (managedExecutor != null) {
+                managedExecutor.shutdownNow();
+                assertTrue(managedExecutor.awaitTermination(5, TimeUnit.SECONDS), "The managed executor did not stop");
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "static"})
@@ -453,6 +734,8 @@ class CopilotClientTransportTest {
         private final AtomicBoolean pingReceived = new AtomicBoolean();
         private final AtomicBoolean connectionTokenReceived = new AtomicBoolean();
         private volatile boolean rejectConnect;
+        private volatile boolean rejectApplicationRegistration;
+        private final LinkedBlockingQueue<JsonNode> applicationRegistrations = new LinkedBlockingQueue<>();
         private volatile int protocolVersion = SdkProtocolVersion.get();
         private final AtomicBoolean sessionRequested = new AtomicBoolean();
         private final CompletableFuture<JsonNode> callbackResponse = new CompletableFuture<>();
@@ -509,7 +792,12 @@ class CopilotClientTransportTest {
                     }
                     if ("session.create".equals(method) || "session.resume".equals(method))
                         sessionRequested.set(true);
-                    if ("connect".equals(method) && rejectConnect) {
+                    if ("host.callbacks.registerApplication".equals(method)) {
+                        applicationRegistrations.add(request.path("params"));
+                    }
+                    if ("host.callbacks.registerApplication".equals(method) && rejectApplicationRegistration) {
+                        response.putObject("error").put("code", -32000).put("message", "original controller required");
+                    } else if ("connect".equals(method) && rejectConnect) {
                         response.putObject("error").put("code", -32601).put("message", "Method not found");
                     } else {
                         var result = response.putObject("result");
@@ -560,9 +848,11 @@ class CopilotClientTransportTest {
 
         private static void writeMessage(OutputStream out, JsonNode message) throws IOException {
             byte[] body = MAPPER.writeValueAsBytes(message);
-            out.write(("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            out.write(body);
-            out.flush();
+            synchronized (out) {
+                out.write(("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                out.write(body);
+                out.flush();
+            }
         }
     }
 

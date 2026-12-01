@@ -505,6 +505,7 @@ public sealed class CopilotClientOptions
         Runtime = other.Runtime;
         InternalTestOptions = other.InternalTestOptions;
         SessionFs = other.SessionFs;
+        ResolveSessionFsProvider = other.ResolveSessionFsProvider;
         Network = other.Network;
         ClientInfo = other.ClientInfo;
         Entra = other.Entra;
@@ -540,6 +541,14 @@ public sealed class CopilotClientOptions
     /// <see cref="SessionStateOptions.CreateSessionFsProvider"/>.
     /// </summary>
     public SessionFsConfig? SessionFs { get; set; }
+
+    /// <summary>
+    /// Resolves filesystem callbacks for sessions without a local handle,
+    /// including a fork's runtime-assigned destination. Requires <see cref="SessionFs"/>.
+    /// Return the same storage as <see cref="SessionStateOptions.CreateSessionFsProvider"/>
+    /// for each session ID.
+    /// </summary>
+    public Func<string, SessionFsProvider>? ResolveSessionFsProvider { get; set; }
 
     /// <summary>
     /// Network callbacks through which the SDK host decides the runtime's proxies
@@ -4455,7 +4464,13 @@ public abstract class SessionOptionsBase
         EnableConfigDiscovery = other.EnableConfigDiscovery;
         SessionLifecycleMode = other.SessionLifecycleMode;
         ExtensionSources = other.ExtensionSources is { } sources
-            ? new() { User = sources.User, Project = sources.Project, Plugins = sources.Plugins }
+            ? new()
+            {
+                User = sources.User,
+                Project = sources.Project,
+                Plugins = sources.Plugins,
+                Session = sources.Session
+            }
             : null;
         ExtensionPaths = other.ExtensionPaths is { } paths ? [.. paths] : null;
         State = (SessionStateOptions)other.State.Clone();
@@ -5663,6 +5678,16 @@ public class SessionHookOptions
     [JsonPropertyName("enableRepositoryHooks")]
     public bool? EnableRepositoryHooks { get; set; }
 
+    /// <summary>
+    /// When <see langword="false"/>, stops user hooks (<c>$COPILOT_HOME/hooks/*.json</c> and <c>hooks</c> in
+    /// <c>$COPILOT_HOME/settings.json</c>) and plugin hooks, including their startup prompts and hooks in
+    /// discovered user and plugin custom agents. Defaults to <see langword="true"/>.
+    /// Managed-policy hooks, callback <see cref = "SessionHookOptions.Handlers"/>, explicit
+    /// <see cref = "SessionHookOptions.Directories"/>, and repository hooks keep running.
+    /// </summary>
+    [JsonPropertyName("enableHostHooks")]
+    public bool? EnableHostHooks { get; set; }
+
     /// <summary>Hook handlers for session lifecycle events.</summary>
     [JsonPropertyName("handlers")]
     public SessionHooks? Handlers { get; set; }
@@ -5682,6 +5707,7 @@ public class SessionHookOptions
     {
         var copy = (SessionHookOptions)MemberwiseClone();
         copy.EnableRepositoryHooks = this.EnableRepositoryHooks;
+        copy.EnableHostHooks = this.EnableHostHooks;
         copy.Handlers = this.Handlers;
         copy.Directories = this.Directories is not null ? [.. this.Directories] : null;
         return copy;
@@ -5693,7 +5719,10 @@ public class SessionGitOptions
     /// <summary>
     /// When <see langword="true"/>, enables git operations on the host filesystem
     /// such as branch detection, file status, and commit history. When
-    /// <see langword="false"/>, no git context is surfaced in the system prompt.
+    /// <see langword="false"/>, the runtime skips host repository operations
+    /// for the session and omits git context from the system prompt. Shell
+    /// commands can still use git, and organization policy lookups such as
+    /// content exclusion can still identify the repository.
     /// </summary>
     [JsonPropertyName("enableHostGitOperations")]
     public bool? EnableHostGitOperations { get; set; }

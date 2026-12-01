@@ -133,6 +133,72 @@ public final class ServerHostApi {
     }
 
     /**
+     * Applies supplied session-default fields to this SDK-owned runtime host. Only its original native SDK owner can update defaults. Omitted fields and existing sessions stay unchanged. configDirectory is startup-only and is rejected here. Hosts can resolve policy through the runtime before configuring defaults and starting transports.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<Void> configureSessionDefaults(HostConfigureSessionDefaultsParams params) {
+        return caller.invoke("host.configureSessionDefaults", params, Void.class);
+    }
+
+    /**
+     * Validates explicit GitHub-account MCP server approvals and retains the native grants on this canonical host. Only the original runtime controller may call this method, before sessions use the policy. Returns the remaining explicit MCP configuration without exporting approval handles.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<HostPrepareMcpGitHubAuthResult> prepareMcpGithubAuth(HostPrepareMcpGithubAuthParams params) {
+        return caller.invoke("host.prepareMcpGithubAuth", params, HostPrepareMcpGitHubAuthResult.class);
+    }
+
+    /**
+     * Supplies resolved application facts to a runtime started with applicationTelemetry enabled. Only the original SDK controller can configure this process pipeline. Configuration is accepted once, before telemetry initialization completes; credentials remain with the live runtime auth owner.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<Void> configureTelemetry(HostConfigureTelemetryParams params) {
+        return caller.invoke("host.configureTelemetry", params, Void.class);
+    }
+
+    /**
+     * Publishes the original SDK controller's existing local foreground selection without requesting a UI switch. Null clears selection. Only the original runtime controller can publish, and the selected local session must belong to this host.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<Void> setForegroundSession(HostSetForegroundSessionParams params) {
+        return caller.invoke("host.setForegroundSession", params, Void.class);
+    }
+
+    /**
+     * Retains an existing local session for the original SDK controller independently of foreground selection. The runtime binds the lease to its session generation and controller connection. Controller disconnection releases the lease.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<HostRetainSessionResult> retainSession(HostRetainSessionParams params) {
+        return caller.invoke("host.retainSession", params, HostRetainSessionResult.class);
+    }
+
+    /**
+     * Releases a retention lease only on its original SDK controller connection. Returns false for a foreign, unknown, or already released lease. Does not close the session.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<HostReleaseSessionRetentionResult> releaseSessionRetention(HostReleaseSessionRetentionParams params) {
+        return caller.invoke("host.releaseSessionRetention", params, HostReleaseSessionRetentionResult.class);
+    }
+
+    /**
      * Changes remote creation admission on a host owned by this SDK connection without disconnecting clients. Acknowledgement means subsequent admissions use the new policy; already-admitted creation may complete.
      *
      * @apiNote This method is experimental and may change in a future version.

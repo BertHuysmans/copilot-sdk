@@ -32,7 +32,8 @@ public class ScenarioTestingEventSubscriptionsE2ETests(E2ETestFixture fixture, I
             if (evt is UserMessageEvent)
             {
                 handlerEntered.TrySetResult();
-                releaseHandler.Wait(EventTimeout);
+                // Only the test releases the handler, so the tool call below must arrive while it lags.
+                releaseHandler.Wait();
             }
 
             lock (events)
@@ -48,9 +49,9 @@ public class ScenarioTestingEventSubscriptionsE2ETests(E2ETestFixture fixture, I
             Source = MessageSource.Agent("scenario-client"),
         }, timeout: TimeSpan.FromSeconds(120));
 
-        await handlerEntered.Task.WaitAsync(EventTimeout);
         try
         {
+            await handlerEntered.Task.WaitAsync(EventTimeout);
             await toolInvoked.Task.WaitAsync(EventTimeout);
         }
         finally

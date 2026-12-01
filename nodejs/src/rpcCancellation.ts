@@ -2,7 +2,7 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *--------------------------------------------------------------------------------------------*/
 
-import { CancellationTokenSource } from "vscode-jsonrpc/node";
+import { CancellationTokenSource, ResponseError } from "vscode-jsonrpc/node";
 import type { MessageConnection } from "./jsonrpcTypes.js";
 
 /** Bridges a caller's abort signal to standard JSON-RPC request cancellation. */
@@ -18,11 +18,12 @@ export async function sendCancellableRequest<R>(
 
     const cancellation = new CancellationTokenSource();
     let rejectAbort: ((reason: unknown) => void) | undefined;
-    const aborted = rejectOnAbort
-        ? new Promise<never>((_, reject) => {
-              rejectAbort = reject;
-          })
-        : undefined;
+    const aborted =
+        rejectOnAbort && method !== "host.transports.start"
+            ? new Promise<never>((_, reject) => {
+                  rejectAbort = reject;
+              })
+            : undefined;
     const abort = () => {
         cancellation.cancel();
         rejectAbort?.(signal.reason);
@@ -30,7 +31,43 @@ export async function sendCancellableRequest<R>(
     signal.addEventListener("abort", abort, { once: true });
     try {
         const request = connection.sendRequest<R>(method, params, cancellation.token);
-        return await (aborted ? Promise.race([request, aborted]) : request);
+        let result: R;
+        try {
+            result = await (aborted && method !== "host.transports.start"
+                ? Promise.race([request, aborted])
+                : request);
+        } catch (error) {
+            if (method === "host.transports.start" && signal.aborted) {
+                // The runtime includes cleanup failures in cancellation response messages.
+                if (
+                    error instanceof ResponseError &&
+                    error.code === -32800 &&
+                    error.message === "Request cancelled" &&
+                    error.data === undefined
+                ) {
+                    signal.throwIfAborted();
+                }
+                throw new AggregateError(
+                    [signal.reason, error],
+                    "Canceled listener startup failed"
+                );
+            }
+            throw error;
+        }
+        if (method === "host.transports.start" && signal.aborted) {
+            try {
+                await connection.sendRequest("host.transports.stop", {
+                    transportId: (result as { transportId: string }).transportId,
+                });
+            } catch (cleanup) {
+                throw new AggregateError(
+                    [signal.reason, cleanup],
+                    "Canceled listener cleanup failed"
+                );
+            }
+            signal.throwIfAborted();
+        }
+        return result;
     } finally {
         signal.removeEventListener("abort", abort);
         cancellation.dispose();

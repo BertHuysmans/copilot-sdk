@@ -87,7 +87,8 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     private readonly string? _optionsHost;
     private readonly string[] _builtinPluginDirectories;
     private readonly Func<CancellationToken, Task<IList<Model>>>? _onListModels;
-    private readonly List<LifecycleSubscription> _lifecycleHandlers = [];
+    private event Action<SessionLifecycleEvent>? LifecycleEvent;
+    private readonly List<Func<string, Task>> _extensionHostStateHandlers = [];
     private Task _lifecycleDispatchCompletion = Task.CompletedTask;
 
     private Task<Connection>? _connectionTask;
@@ -116,22 +117,18 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     /// </summary>
     private ClientGlobalApiHandlers? _clientGlobalApis;
 
-    private sealed record LifecycleSubscription(Type EventType, Action<SessionLifecycleEvent> Handler);
-
     private sealed class LifecycleEventDispatcher
     {
-        private readonly CopilotClient _client;
-        private readonly Channel<SessionLifecycleEvent> _events = Channel.CreateUnbounded<SessionLifecycleEvent>();
+        private readonly Channel<SessionLifecycleEvent> _events = Channel.CreateUnbounded<SessionLifecycleEvent>(
+            new UnboundedChannelOptions { SingleReader = true });
 
         public LifecycleEventDispatcher(CopilotClient client)
         {
-            _client = client;
             using var flow = ExecutionContextHelpers.SuppressFlow();
-            lock (client._lifecycleHandlers)
+            lock (client._sessionAdmissionLock)
             {
-                var previous = client._lifecycleDispatchCompletion;
-                // Replacement deliveries follow the retired connection without blocking transport cleanup.
-                client._lifecycleDispatchCompletion = Task.Run(() => ProcessAsync(previous));
+                // The new channel is still private and empty, so this cannot run user code inline.
+                client._lifecycleDispatchCompletion = ProcessAsync(client, client._lifecycleDispatchCompletion);
             }
         }
 
@@ -139,12 +136,12 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
 
         public void Complete() => _events.Writer.TryComplete();
 
-        private async Task ProcessAsync(Task previous)
+        private async Task ProcessAsync(CopilotClient client, Task previous)
         {
             await previous.ConfigureAwait(false);
-            await foreach (var evt in _events.Reader.ReadAllAsync())
+            await foreach (var evt in _events.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                _client.DispatchLifecycleEvent(evt);
+                client.DispatchLifecycleEvent(evt);
             }
         }
     }
@@ -210,6 +207,10 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     public CopilotClient(CopilotClientOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.ResolveSessionFsProvider is not null && options.SessionFs is null)
+        {
+            throw new ArgumentException("ResolveSessionFsProvider requires SessionFs.", nameof(options));
+        }
         _options = options;
         _githubClientId = options.GitHub.ClientId;
         _githubClientSecret = options.GitHub.ClientSecret;
@@ -1508,6 +1509,7 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
                 {
                     HasHandlers = hasHooks ? true : null,
                     EnableRepositoryHooks = config.Hooks.EnableRepositoryHooks,
+                    EnableHostHooks = config.Hooks.EnableHostHooks,
                     Directories = config.Hooks.Directories
                 },
                 Canvases = new SessionCanvasRequest
@@ -1889,6 +1891,7 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
                 {
                     HasHandlers = hasHooks ? true : null,
                     EnableRepositoryHooks = config.Hooks.EnableRepositoryHooks,
+                    EnableHostHooks = config.Hooks.EnableHostHooks,
                     Directories = config.Hooks.Directories
                 },
                 Canvases = new SessionCanvasRequest
@@ -2150,6 +2153,8 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     /// <remarks>
     /// Results are cached after the first successful call to avoid rate limiting.
     /// The cache is cleared when the client disconnects.
+    /// The returned <c>auto</c> model carries no routing tiers. Its Auto routing preferences, including the
+    /// Copilot Fusion tiers, are in the <c>Auto</c> metadata of <c>Rpc.Models.ListAsync()</c>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the client is not connected or not authenticated.</exception>
     public async Task<IList<Model>> ListModelsAsync(CancellationToken cancellationToken = default)
@@ -2374,6 +2379,119 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Observes extension-state changes on the original SDK runtime controller.
+    /// </summary>
+    /// <remarks>
+    /// Subscribe before calling <see cref="SetExtensionHostStateNotificationsEnabledAsync"/>.
+    /// Subscription does not start the client or enable runtime notifications.
+    /// Only the original SDK controller of an owned in-process runtime can enable notifications.
+    /// IDE hosts use the session ID to refresh canonical extension status.
+    /// </remarks>
+    /// <param name="handler">An observer that receives the changed session ID.</param>
+    /// <returns>A subscription that removes only this observer when disposed.</returns>
+    public IDisposable OnExtensionHostStateChanged(Action<string> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return OnExtensionHostStateChanged(sessionId =>
+        {
+            handler(sessionId);
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// Observes extension-state changes with an asynchronous callback.
+    /// </summary>
+    /// <remarks>
+    /// Subscribe before calling <see cref="SetExtensionHostStateNotificationsEnabledAsync"/>.
+    /// Subscription does not start the client or enable runtime notifications.
+    /// Only the original SDK controller of an owned in-process runtime can enable notifications.
+    /// Each connection awaits its observers in order and isolates their failures.
+    /// Disposing the subscription does not cancel a callback that already started.
+    /// </remarks>
+    /// <param name="handler">An asynchronous observer that receives the changed session ID.</param>
+    /// <returns>A subscription that removes only this observer when disposed.</returns>
+    public IDisposable OnExtensionHostStateChanged(Func<string, Task> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        // Give duplicate delegates distinct subscription identities.
+        Func<string, Task> subscription = sessionId => handler(sessionId);
+        lock (_extensionHostStateHandlers)
+        {
+            _extensionHostStateHandlers.Add(subscription);
+        }
+        return new ActionDisposable(() =>
+        {
+            lock (_extensionHostStateHandlers)
+            {
+                _extensionHostStateHandlers.Remove(subscription);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Enables or disables extension-state notifications for the original SDK runtime controller.
+    /// </summary>
+    /// <remarks>
+    /// Subscribe with <see cref="OnExtensionHostStateChanged(Action{string})"/> before enabling notifications.
+    /// This operation connects the client if needed and preserves other application callbacks.
+    /// The runtime rejects callers other than the original controller of an owned in-process runtime.
+    /// Disabling notifications does not remove subscriptions or cancel deliveries already queued.
+    /// </remarks>
+    /// <param name="enabled">Whether the runtime sends extension-state notifications.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>A task that completes when the runtime accepts the change.</returns>
+    /// <exception cref="RemoteRpcException">Thrown when the runtime rejects the registration.</exception>
+    public async Task SetExtensionHostStateNotificationsEnabledAsync(
+        bool enabled, CancellationToken cancellationToken = default)
+    {
+        var connection = await EnsureConnectedAsync(cancellationToken);
+        await connection.Server.Host.Callbacks.RegisterApplicationAsync(
+            extensionHostStateChanged: enabled, cancellationToken: cancellationToken);
+    }
+
+    private void DispatchExtensionHostStateChanged(
+        HostRetainSessionRequest request, Connection connection, CancellationToken connectionClosed)
+    {
+        lock (_extensionHostStateHandlers)
+        {
+            var handlers = _extensionHostStateHandlers.ToArray();
+            connection.ExtensionHostStateTail = connection.ExtensionHostStateTail.ContinueWith(
+                _ => NotifyExtensionHostStateChangedAsync(request, handlers, connectionClosed),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default).Unwrap();
+        }
+    }
+
+    private async Task NotifyExtensionHostStateChangedAsync(
+        HostRetainSessionRequest request, Func<string, Task>[] handlers, CancellationToken connectionClosed)
+    {
+        foreach (var handler in handlers)
+        {
+            if (connectionClosed.IsCancellationRequested)
+            {
+                return;
+            }
+            lock (_extensionHostStateHandlers)
+            {
+                if (!_extensionHostStateHandlers.Contains(handler))
+                {
+                    continue;
+                }
+            }
+            try
+            {
+                await handler(request.SessionId).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                _logger.LogWarning(error, "Extension-state observer failed");
+            }
+        }
+    }
+
+    /// <summary>
     /// Subscribes to session lifecycle events of a specific kind.
     /// </summary>
     /// <typeparam name="T">
@@ -2395,39 +2513,18 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(handler);
 
-        var subscription = new LifecycleSubscription(typeof(T), evt => handler((T)evt));
-
-        lock (_lifecycleHandlers)
+        Action<SessionLifecycleEvent> subscription = evt =>
         {
-            _lifecycleHandlers.Add(subscription);
-        }
-
-        return new ActionDisposable(() =>
-        {
-            lock (_lifecycleHandlers)
+            if (evt is T match)
             {
-                _lifecycleHandlers.Remove(subscription);
+                try { handler(match); } catch { /* Ignore handler errors */ }
             }
-        });
+        };
+        LifecycleEvent += subscription;
+        return new ActionDisposable(() => LifecycleEvent -= subscription);
     }
 
-    private void DispatchLifecycleEvent(SessionLifecycleEvent evt)
-    {
-        LifecycleSubscription[] snapshot;
-        lock (_lifecycleHandlers)
-        {
-            snapshot = _lifecycleHandlers.ToArray();
-        }
-
-        var eventType = evt.GetType();
-        foreach (var subscription in snapshot)
-        {
-            if (subscription.EventType.IsAssignableFrom(eventType))
-            {
-                try { subscription.Handler(evt); } catch { /* Ignore handler errors */ }
-            }
-        }
-    }
+    private void DispatchLifecycleEvent(SessionLifecycleEvent evt) => LifecycleEvent?.Invoke(evt);
 
     internal static Task<T> InvokeRpcAsync<T>(JsonRpc rpc, string method, object?[]? args, CancellationToken cancellationToken)
     {
@@ -2686,23 +2783,28 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
         var provider = createSessionFsHandler(session)
             ?? throw new InvalidOperationException("CreateSessionFsProvider returned null.");
 
-        if (_options.SessionFs.Capabilities?.Sqlite == true && provider is not ISessionFsSqliteProvider)
+        ValidateSessionFsProvider(provider);
+        session.SetSessionFsHandler(provider);
+    }
+
+    private void ValidateSessionFsProvider(SessionFsProvider provider)
+    {
+        if (_options.SessionFs?.Capabilities?.Sqlite == true && provider is not ISessionFsSqliteProvider)
         {
             throw new InvalidOperationException(
                 "SessionFsConfig declares capabilities.sqlite but the provider does not implement ISessionFsSqliteProvider.");
         }
-        if (_options.SessionFs.Capabilities?.Binary == true && provider is not ISessionFsBinaryProvider)
+        if (_options.SessionFs?.Capabilities?.Binary == true && provider is not ISessionFsBinaryProvider)
         {
             throw new InvalidOperationException(
                 "SessionFsConfig declares capabilities.binary but the provider does not implement ISessionFsBinaryProvider.");
         }
 
-        if (_options.SessionFs.Capabilities?.ReadFileRange == true && provider is not ISessionFsReadFileRangeProvider)
+        if (_options.SessionFs?.Capabilities?.ReadFileRange == true && provider is not ISessionFsReadFileRangeProvider)
         {
             throw new InvalidOperationException(
                 "SessionFsConfig declares capabilities.readFileRange but the provider does not implement ISessionFsReadFileRangeProvider.");
         }
-        session.SetSessionFsHandler(provider);
     }
 
     private readonly string? _githubClientId;
@@ -3390,8 +3492,25 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
             rpc.SetLocalRpcMethod("memoryStore.store", handler.OnMemoryStore, singleObjectParam: true);
             ClientSessionApiHandlers GetSessionHandlers(string sessionId)
             {
-                var session = GetSession(sessionId) ?? throw new ArgumentException($"Unknown session {sessionId}");
-                return session.ClientSessionApis;
+                var session = GetSession(sessionId);
+                if (session is not null)
+                {
+                    return session.ClientSessionApis;
+                }
+                if (_options.ResolveSessionFsProvider is { } resolve)
+                {
+                    return new ClientSessionApiHandlers
+                    {
+                        SessionFs = new ResolvingSessionFsHandler(() =>
+                        {
+                            var provider = resolve(sessionId)
+                                ?? throw new InvalidOperationException("ResolveSessionFsProvider returned null.");
+                            ValidateSessionFsProvider(provider);
+                            return provider;
+                        }),
+                    };
+                }
+                throw new ArgumentException($"Unknown session {sessionId}");
             }
             Func<string, ClientSessionApiHandlers> getSessionHandlers = GetSessionHandlers;
             ClientSessionApiRegistration.RegisterClientSessionApiHandlers(rpc, getSessionHandlers);
@@ -3421,6 +3540,10 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
                 _clientGlobalApis = connectionApis;
                 ClientGlobalApiRegistration.RegisterClientGlobalApiHandlers(rpc, connectionApis);
             }
+            rpc.SetLocalRpcMethod("runtimeHost.extensionHostStateChanged",
+                (Action<HostRetainSessionRequest, CancellationToken>)((request, connectionClosed) =>
+                    DispatchExtensionHostStateChanged(request, connection, connectionClosed)),
+                singleObjectParam: true);
             RegisterAhpHandlers(rpc);
             if (cliProcess is not null)
             {
@@ -4104,6 +4227,7 @@ public sealed partial class CopilotClient : IDisposable, IAsyncDisposable
         public JsonRpc Rpc => rpc;
         public LlmInferenceAdapter? LlmInference { get; set; }
         public LifecycleEventDispatcher? LifecycleEvents { get; set; }
+        public Task ExtensionHostStateTail { get; set; } = Task.CompletedTask;
         public Task CloseCleanup { get; set; } = Task.CompletedTask;
         public ServerRpc Server => field ?? Interlocked.CompareExchange(ref field, new(rpc), null) ?? field;
         public NetworkStream? NetworkStream => networkStream;
@@ -4716,6 +4840,9 @@ internal sealed class SessionHookRequest
 
     [JsonPropertyName("enableRepositoryHooks")]
     public bool? EnableRepositoryHooks { get; init; }
+
+    [JsonPropertyName("enableHostHooks")]
+    public bool? EnableHostHooks { get; init; }
 
     [JsonPropertyName("directories")]
     public IList<string>? Directories { get; init; }

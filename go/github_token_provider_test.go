@@ -268,9 +268,10 @@ func TestSessionOperationsSerializeBySessionID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameSessionAdmission := &connectionQueryAdmissionContext{Context: t.Context(), entered: make(chan struct{})}
 	sameSessionAcquired := make(chan struct{})
 	go func() {
-		unlock, err := client.lockSessionOperation(t.Context(), "same-session")
+		unlock, err := client.lockSessionOperation(sameSessionAdmission, "same-session")
 		if err != nil {
 			t.Error(err)
 			return
@@ -279,10 +280,14 @@ func TestSessionOperationsSerializeBySessionID(t *testing.T) {
 		unlock()
 	}()
 
+	// The operation consults Done only after it registers and finds the permit
+	// taken, so the same-session operation is waiting rather than about to run.
 	select {
+	case <-sameSessionAdmission.entered:
 	case <-sameSessionAcquired:
 		t.Fatal("same-session operation was not serialized")
-	case <-time.After(25 * time.Millisecond):
+	case <-time.After(10 * time.Second):
+		t.Fatal("same-session operation did not start waiting for the permit")
 	}
 
 	otherSessionAcquired := make(chan struct{})

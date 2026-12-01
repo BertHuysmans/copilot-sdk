@@ -35,6 +35,8 @@ pub mod discovery;
 pub(crate) mod embeddedcli;
 mod enum_serde;
 mod errors;
+mod extension_host_state;
+pub use extension_host_state::ExtensionHostStateSubscription;
 /// Connection-level extension launch profile provider.
 pub mod extension_launch_provider;
 /// In-process FFI transport hosting the runtime cdylib (`Transport::InProcess`).
@@ -62,6 +64,7 @@ pub mod github_token;
 pub mod handler;
 /// Lifecycle hook callbacks (pre/post tool use, prompt submission, session start/end).
 pub mod hooks;
+mod host_transport;
 /// Connection-global human confirmation for experimental installation operations.
 pub mod installation_confirmation;
 mod jsonrpc;
@@ -420,7 +423,7 @@ impl SpawnedProcessOptions {
     }
 
     #[cfg(feature = "runtime")]
-    fn environment_variable(&self, name: &str) -> Option<OsString> {
+    fn environment_variable(&self, name: &str) -> Option<std::borrow::Cow<'_, std::ffi::OsStr>> {
         let matches = |key: &OsString| {
             if cfg!(windows) {
                 key.as_encoded_bytes().eq_ignore_ascii_case(name.as_bytes())
@@ -436,8 +439,8 @@ impl SpawnedProcessOptions {
                 .iter()
                 .rev()
                 .find(|(key, _)| matches(key))
-                .map(|(_, value)| value.clone()),
-            None => std::env::var_os(name),
+                .map(|(_, value)| std::borrow::Cow::Borrowed(value.as_os_str())),
+            None => std::env::var_os(name).map(std::borrow::Cow::Owned),
         }
     }
 }
@@ -737,7 +740,7 @@ struct StartupOptions {
     /// be combined with an attached server, a borrowed session, or [`Self::github_token`].
     pub in_process_auth_owner: Option<Arc<dyn InProcessAuthOwner>>,
     /// Session defaults applied before an SDK-owned in-process host accepts connections.
-    pub in_process_host_configuration: Option<RuntimeHostConfiguration>,
+    pub in_process_host_configuration: Option<serde_json::Value>,
     /// Process facts and memory samples for an original owned in-process host.
     ///
     /// The provider replaces native-only process telemetry before initialization.
@@ -842,10 +845,16 @@ impl ClientInfo {
     /// SDK omits `clientInfo` from the handshake and the runtime keeps its
     /// default attribution.
     fn is_empty(&self) -> bool {
-        Self::non_empty(&self.application_name).is_none()
-            && Self::non_empty(&self.application_version).is_none()
-            && Self::non_empty(&self.integration_name).is_none()
-            && Self::non_empty(&self.integration_version).is_none()
+        self.application_name.as_deref().is_none_or(str::is_empty)
+            && self
+                .application_version
+                .as_deref()
+                .is_none_or(str::is_empty)
+            && self.integration_name.as_deref().is_none_or(str::is_empty)
+            && self
+                .integration_version
+                .as_deref()
+                .is_none_or(str::is_empty)
     }
 
     /// Clone the field only when it holds a non-empty string, so empty fields are
@@ -1506,6 +1515,11 @@ impl std::error::Error for SpawnError {
 }
 
 struct ClientInner {
+    notification_handlers: Arc<
+        parking_lot::Mutex<
+            std::collections::HashMap<String, mpsc::UnboundedSender<serde_json::Value>>,
+        >,
+    >,
     ahp_host_callbacks: Arc<ahp_host::ExitCallbacks>,
     ahp_host_sessions: std::sync::Weak<dyn ahp_host::HostSessionOwner>,
     /// Shared with the exit watcher of an owned stdio child
@@ -1528,7 +1542,8 @@ struct ClientInner {
     github_token_registry: Arc<github_token::GitHubTokenRegistry>,
     negotiated_protocol_version: OnceLock<u32>,
     state: parking_lot::Mutex<ConnectionState>,
-    lifecycle_tx: broadcast::Sender<SessionLifecycleEvent>,
+    lifecycle_tx: broadcast::WeakSender<SessionLifecycleEvent>,
+    extension_host_state: Arc<extension_host_state::Notifications>,
     on_list_models: Option<Arc<dyn ListModelsHandler>>,
     models_cache: parking_lot::Mutex<Arc<tokio::sync::OnceCell<Vec<Model>>>>,
     session_fs_configured: bool,
@@ -1988,7 +2003,7 @@ impl Client {
         configuration: RuntimeHostConfiguration,
     ) -> Result<Self> {
         let mut options = options.into_startup()?;
-        options.in_process_host_configuration = Some(configuration);
+        options.in_process_host_configuration = Some(serde_json::to_value(configuration)?);
         Self::start_with_options(options, None, None).await
     }
 
@@ -2092,7 +2107,7 @@ impl Client {
                         ),
                     ));
                 }
-                path.to_str().map(str::to_owned).ok_or_else(|| {
+                path.to_str().ok_or_else(|| {
                     Error::with_message(
                         ErrorKind::InvalidConfig,
                         format!(
@@ -2190,13 +2205,15 @@ impl Client {
                 {
                     Some(CliProgram::Path(path)) => {
                         info!(path = %path.display(), "using explicit copilot CLI path");
-                        path.clone()
+                        std::borrow::Cow::Borrowed(path.as_path())
                     }
                     Some(CliProgram::Resolve) | None => {
                         let resolve_start = Instant::now();
                         let env_cli_path = match options.transport.spawned_process() {
                             Some(process) => process.environment_variable("COPILOT_CLI_PATH"),
-                            None => std::env::var_os("COPILOT_CLI_PATH"),
+                            None => {
+                                std::env::var_os("COPILOT_CLI_PATH").map(std::borrow::Cow::Owned)
+                            }
                         };
                         let resolved = resolve::copilot_binary_with_extract_dir(
                             &options,
@@ -2226,7 +2243,7 @@ impl Client {
                                 );
                             }
                         }
-                        resolved
+                        std::borrow::Cow::Owned(resolved)
                     }
                 },
             )
@@ -2689,6 +2706,54 @@ impl Client {
         )
     }
 
+    /// Register a connection-level JSON-RPC notification handler.
+    ///
+    /// Each handler receives notifications in wire order, independently of the
+    /// reader and other handlers. It may await SDK requests through the supplied
+    /// client. Duplicate registrations fail. Connection closure cancels the handler.
+    /// Do not capture a client clone in the handler; use its supplied client.
+    #[doc(hidden)]
+    pub fn register_notification_handler<F, Fut>(&self, method: &str, handler: F) -> Result<()>
+    where
+        F: Fn(serde_json::Value, Client) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let closed = self.inner.rpc.connection_closed_token();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        {
+            let mut handlers = self.inner.notification_handlers.lock();
+            if method.is_empty() || closed.is_cancelled() || handlers.contains_key(method) {
+                return Err(Error::with_message(
+                    ErrorKind::InvalidConfig,
+                    "Notification handler is already registered, invalid, or the connection is closed",
+                ));
+            }
+            handlers.insert(method.to_owned(), sender);
+        }
+        let client = WeakClientInner::downgrade(&self.inner);
+        tokio::spawn(async move {
+            loop {
+                let params = tokio::select! {
+                    biased;
+                    _ = closed.cancelled() => break,
+                    params = receiver.recv() => match params {
+                        Some(params) => params,
+                        None => break,
+                    },
+                };
+                let Some(inner) = client.upgrade() else {
+                    break;
+                };
+                tokio::select! {
+                    biased;
+                    _ = closed.cancelled() => break,
+                    () = handler(params, Client::from_inner(inner)) => {},
+                }
+            }
+        });
+        Ok(())
+    }
+
     /// Register `config`'s network callbacks with the runtime, for a client created with
     /// [`Self::from_streams`], which takes no [`ClientOptions`]; [`Self::start`] does this for
     /// [`ClientOptions::with_network`]. Call it once, after [`Self::verify_protocol_version`] and
@@ -2823,10 +2888,22 @@ impl Client {
         let (host_notification_tx, host_notification_rx) = mpsc::unbounded_channel();
         let router = router::SessionRouter::new();
         router.connect_dispatcher(&notification_tx);
+        let extension_host_state = Arc::new(extension_host_state::Notifications::default());
+        let extension_host_state_sink = extension_host_state.clone();
         let rpc = JsonRpcClient::new_with_host_notifications(
             writer,
             reader,
             Box::new(move |notification| {
+                if notification.method == "runtimeHost.extensionHostStateChanged"
+                    && let Some(params) = &notification.params
+                {
+                    match serde_json::from_value::<rpc::HostRetainSessionRequest>(params.clone()) {
+                        Ok(event) => extension_host_state_sink.publish(event.session_id),
+                        Err(error) => {
+                            warn!(%error, "failed to deserialize extension host state notification");
+                        }
+                    }
+                }
                 let _ = notification_tx.send(router::DispatcherInput::Notification(notification));
             }),
             request_tx,
@@ -2851,11 +2928,13 @@ impl Client {
         ));
         let ahp_host_sessions = Arc::new(ahp_host::HostSessions::new());
         let weak_host_sessions = Arc::downgrade(&ahp_host_sessions);
+        let (lifecycle_tx, _) = broadcast::channel(256);
         let client = Self {
             ahp_host_sessions: Some(ahp_host_sessions.clone()),
             request_handler: None,
             foreground_callback: None,
             inner: Arc::new(ClientInner {
+                notification_handlers: Arc::default(),
                 ahp_host_callbacks: Arc::new(ahp_host::ExitCallbacks::default()),
                 ahp_host_sessions: weak_host_sessions,
                 child: Arc::new(parking_lot::Mutex::new(child)),
@@ -2872,7 +2951,8 @@ impl Client {
                 github_token_registry: github_token_registry.clone(),
                 negotiated_protocol_version: OnceLock::new(),
                 state: parking_lot::Mutex::new(ConnectionState::Connected),
-                lifecycle_tx: broadcast::channel(256).0,
+                lifecycle_tx: lifecycle_tx.downgrade(),
+                extension_host_state,
                 on_list_models,
                 models_cache: parking_lot::Mutex::new(Arc::new(tokio::sync::OnceCell::new())),
                 session_fs_configured,
@@ -2904,7 +2984,7 @@ impl Client {
         extension_launch_provider.set_client(WeakClientInner::downgrade(&client.inner));
         installation_confirmation.set_client(WeakClientInner::downgrade(&client.inner));
         entra_token.set_client(WeakClientInner::downgrade(&client.inner));
-        client.spawn_notification_dispatcher(notification_rx);
+        client.spawn_notification_dispatcher(notification_rx, lifecycle_tx);
         client.spawn_ahp_host_dispatcher(host_notification_rx);
         if owns_stdio && client.inner.child.lock().is_some() {
             client.spawn_child_exit_watcher();
@@ -3013,10 +3093,12 @@ impl Client {
     fn spawn_notification_dispatcher(
         &self,
         mut notifications: mpsc::UnboundedReceiver<router::DispatcherInput>,
+        lifecycle_tx: broadcast::Sender<SessionLifecycleEvent>,
     ) {
         let sessions = self.inner.router.event_sink();
-        let lifecycle_tx = self.inner.lifecycle_tx.clone();
+        let extension_host_state = self.inner.extension_host_state.clone();
         let handoff_progress = self.inner.handoff_progress.clone();
+        let notification_handlers = self.inner.notification_handlers.clone();
         let telemetry = self
             .inner
             .on_github_telemetry
@@ -3038,6 +3120,9 @@ impl Client {
                 let Some(params) = notification.params else {
                     continue;
                 };
+                if let Some(handler) = notification_handlers.lock().get(&notification.method) {
+                    let _ = handler.send(params.clone());
+                }
                 match notification.method.as_str() {
                     "session.event" => sessions.route(params),
                     "session.lifecycle" => match SessionLifecycleEvent::deserialize(&params) {
@@ -3066,6 +3151,8 @@ impl Client {
                 }
             }
             sessions.close();
+            extension_host_state.close();
+            notification_handlers.lock().clear();
         });
     }
 
@@ -3133,19 +3220,14 @@ impl Client {
     /// or because a token was provided without an override), adds
     /// `--no-auto-login`.
     #[cfg(feature = "runtime")]
-    fn auth_args(options: &StartupOptions) -> Vec<&'static str> {
-        let mut args: Vec<&'static str> = Vec::new();
-        if options.github_token.is_some() {
-            args.push("--auth-token-env");
-            args.push("COPILOT_SDK_AUTH_TOKEN");
-        }
-        let use_logged_in = options
-            .use_logged_in_user
-            .unwrap_or(options.github_token.is_none());
-        if !use_logged_in {
-            args.push("--no-auto-login");
-        }
-        args
+    fn auth_args(options: &StartupOptions) -> impl Iterator<Item = &'static str> + use<> {
+        let token = options.github_token.is_some();
+        let use_logged_in = options.use_logged_in_user.unwrap_or(!token);
+        token
+            .then_some(["--auth-token-env", "COPILOT_SDK_AUTH_TOKEN"])
+            .into_iter()
+            .flatten()
+            .chain((!use_logged_in).then_some("--no-auto-login"))
     }
 
     /// Returns `--session-idle-timeout <secs>` when
@@ -3618,13 +3700,21 @@ impl Client {
         session_id: Option<SessionId>,
         is_repo_settings_write: bool,
     ) -> Error {
+        let structured_session_absence = error
+            .data
+            .as_ref()
+            .and_then(|data| data.get("code"))
+            .and_then(serde_json::Value::as_str)
+            == Some("session_not_found");
         let message = error.message.as_str();
         let delete_reason = match message.split_once(" failed with message: ") {
             Some(("Request session.delete" | "Request sessions.delete", reason)) => reason,
             _ => message,
         };
         // Repository paths can contain these messages without referring to a session.
+        // Structured absence errors must retain the data their callers inspect.
         if !is_repo_settings_write
+            && !structured_session_absence
             && (message.contains("Session not found")
                 || delete_reason.starts_with("Session file not found for "))
         {
@@ -4124,6 +4214,10 @@ impl Client {
 
     /// List available models.
     ///
+    /// The returned `auto` model carries no routing tiers. Its Auto routing
+    /// preferences, including the Copilot Fusion tiers, are in the `auto`
+    /// metadata of [`ClientRpcModels::list`](crate::rpc::ClientRpcModels::list).
+    ///
     /// When [`ClientModelOptions::on_list_models`] is set, returns the handler's
     /// result without making a `models.list` RPC. Otherwise asks the CLI for
     /// the models available to its current account. In either case, the first
@@ -4496,6 +4590,56 @@ impl Client {
         *self.inner.models_cache.lock() = Arc::new(tokio::sync::OnceCell::new());
     }
 
+    /// Observes canonical extension-state changes for this runtime controller.
+    ///
+    /// Subscribe before calling [`Self::set_extension_host_state_notifications_enabled`].
+    /// Subscription does not enable runtime notifications.
+    /// Only the original SDK-owned runtime controller can enable delivery.
+    /// IDE hosts use these notifications to refresh session extension status.
+    /// Dropping the subscription stops local observation; it does not change
+    /// the runtime's application callback registration.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # async fn example(client: copilot_sdk::Client) -> copilot_sdk::Result<()> {
+    /// let mut changes = client.subscribe_extension_host_state();
+    /// client.set_extension_host_state_notifications_enabled(true).await?;
+    /// while let Some(session_id) = changes.recv().await {
+    ///     println!("Refresh extensions for {session_id}");
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn subscribe_extension_host_state(&self) -> ExtensionHostStateSubscription {
+        self.inner
+            .extension_host_state
+            .subscribe(self.inner.rpc.connection_closed_token())
+    }
+
+    /// Enables or disables extension-state notifications on the original runtime controller.
+    ///
+    /// Subscribe with [`Self::subscribe_extension_host_state`] before enabling notifications.
+    /// Preserves other application callbacks. The runtime rejects callers that do not
+    /// own the original SDK-owned controller.
+    /// Disabling notifications does not remove subscriptions or discard queued events.
+    /// Returns when the runtime accepts the change.
+    pub async fn set_extension_host_state_notifications_enabled(
+        &self,
+        enabled: bool,
+    ) -> Result<()> {
+        self.rpc()
+            .host()
+            .callbacks()
+            .register_application(
+                crate::generated::api_types::HostApplicationCallbacksRegisterRequest {
+                    extension_host_state_changed: Some(enabled),
+                    ..Default::default()
+                },
+            )
+            .await
+    }
+
     /// Subscribe to lifecycle events.
     ///
     /// Returns a [`LifecycleSubscription`] that yields every
@@ -4514,6 +4658,9 @@ impl Client {
     /// should match on it and continue. Slow consumers do not block the
     /// producer.
     ///
+    /// Connection closure lets already-received notifications drain before
+    /// the subscription ends. Retaining the client does not keep it open.
+    ///
     /// To filter by event type, match on `event.event_type` in the
     /// consumer task. There is no built-in typed filter — `match` is more
     /// flexible and keeps the API surface small.
@@ -4531,7 +4678,12 @@ impl Client {
     /// # }
     /// ```
     pub fn subscribe_lifecycle(&self) -> LifecycleSubscription {
-        LifecycleSubscription::new(self.inner.lifecycle_tx.subscribe())
+        LifecycleSubscription::new(
+            self.inner
+                .lifecycle_tx
+                .upgrade()
+                .map(|sender| sender.subscribe()),
+        )
     }
 }
 

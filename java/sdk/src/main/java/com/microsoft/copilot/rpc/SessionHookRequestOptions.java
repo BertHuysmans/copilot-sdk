@@ -18,6 +18,10 @@ public class SessionHookRequestOptions {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean enableRepositoryHooks;
 
+    @JsonProperty("enableHostHooks")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean enableHostHooks;
+
     /** Gets hasHandlers flag. @return the flag */
     public Boolean getHasHandlers() {
         return hasHandlers;
@@ -53,6 +57,17 @@ public class SessionHookRequestOptions {
         return this;
     }
 
+    /** Gets enable host hooks flag. @return the flag */
+    public Boolean getEnableHostHooks() {
+        return enableHostHooks;
+    }
+
+    /** Sets enable host hooks flag. @param enableHostHooks the flag */
+    public SessionHookRequestOptions setEnableHostHooks(boolean enableHostHooks) {
+        this.enableHostHooks = enableHostHooks;
+        return this;
+    }
+
     /**
      * Clears the hasHandlers setting, reverting to the default behavior.
      */
@@ -65,5 +80,12 @@ public class SessionHookRequestOptions {
      */
     public void clearEnableRepositoryHooks() {
         this.enableRepositoryHooks = null;
+    }
+
+    /**
+     * Clears the enableHostHooks setting, reverting to the default behavior.
+     */
+    public void clearEnableHostHooks() {
+        this.enableHostHooks = null;
     }
 }

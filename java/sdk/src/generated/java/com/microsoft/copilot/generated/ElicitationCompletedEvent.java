@@ -52,16 +52,6 @@ public final class ElicitationCompletedEvent extends SessionEvent {
         public ElicitationCompletedEventData {}
 
         /**
-         * Creates a text-only value using the existing v2 positional signature.
-         * @param requestId the requestId property
-         * @param action the action property
-         * @param content the content property
-         */
-        public ElicitationCompletedEventData(String requestId, ElicitationCompletedAction action, Map<String, Object> content) {
-            this(requestId, action, content, null);
-        }
-
-        /**
          * Returns a named builder.
          * @return a new builder
          * @since 2.0.0

@@ -15,9 +15,32 @@ import {
     type ShellBuildInteractiveEnvironmentRequest,
     type ShellBuildInteractiveEnvironmentResult,
 } from "../src/index.js";
-import type { createInternalServerRpc, createInternalSessionRpc } from "../src/generated/rpc.js";
+import type {
+    createInternalServerRpc,
+    createInternalSessionRpc,
+    SessionsLoadWorkspaceRequest,
+} from "../src/generated/rpc.js";
 
-/** Follow a cloud task with the session's credential owner, without a setup bearer. */
+/** Read validated metadata before a host opens the session. */
+export async function readUnopenedWorkspaceMetadata(
+    client: CopilotClient,
+    request: SessionsLoadWorkspaceRequest
+): Promise<Record<string, unknown> | null> {
+    const result = await client["internalRpc"].sessions.loadWorkspace(request);
+    return result.workspaceJson
+        ? (JSON.parse(result.workspaceJson) as Record<string, unknown>)
+        : null;
+}
+
+/**
+ * Follow a cloud task with the session's credential owner, without a setup bearer.
+ *
+ * After the attachment succeeds, read its registered link without reconstructing its origin:
+ * ```ts
+ * await followCloudTask(session, request);
+ * console.log((await session.rpc.remote.getFrontendUrl()).frontendUrl);
+ * ```
+ */
 export async function followCloudTask(
     session: CopilotSession,
     request: Omit<
@@ -124,6 +147,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
         await client.start();
         console.log(JSON.stringify(await stageMcpCredential(client)));
+        await using session = await client.createSession({
+            enableConfigDiscovery: false,
+            instructions: { skipCustomInstructions: true },
+        });
+        console.log(JSON.stringify(await session.rpc.remote.getFrontendUrl()));
     } finally {
         await client.stop();
     }

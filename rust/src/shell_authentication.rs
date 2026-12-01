@@ -79,11 +79,12 @@ impl PendingShellAuthenticationRequests {
             return None;
         }
         let mut open = self.open.lock();
-        if open.contains_key(&key) {
+        let std::collections::hash_map::Entry::Vacant(entry) = open.entry(key) else {
             return None;
-        }
+        };
         let cancelled = Arc::new(session_closed.child_token());
-        open.insert(key.clone(), cancelled.clone());
+        let key = entry.key().clone();
+        entry.insert(cancelled.clone());
         Some(ShellAuthenticationTicket {
             key,
             cancelled,
@@ -133,7 +134,7 @@ async fn ask(
     if cancelled.is_cancelled() || connection_closed.is_cancelled() {
         return ShellAuthenticationResponse::Cancel;
     }
-    let request_id = request.request_id.clone();
+    let request_id = &ticket.key.1;
     let handled =
         AssertUnwindSafe(handler.handle(session_id.clone(), request, cancelled.child_token()))
             .catch_unwind();

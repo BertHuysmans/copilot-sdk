@@ -561,13 +561,7 @@ async fn a_response_delivered_before_the_writer_is_abandoned_completes_the_reque
 
     // The writer forwarded the frame and waits for a flush that never ends.
     let mut frame = [0; 64];
-    let read = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        server_read.read(&mut frame),
-    )
-    .await
-    .expect("the request was not written")
-    .unwrap();
+    let read = server_read.read(&mut frame).await.unwrap();
     assert!(read > 0);
 
     // The reader delivers the response while the write is still unacknowledged.
@@ -577,22 +571,17 @@ async fn a_response_delivered_before_the_writer_is_abandoned_completes_the_reque
         .await
         .unwrap();
     server_write.write_all(body).await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !client.pending_requests.read().is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("the response was not delivered");
+    while !client.pending_requests.read().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
 
     // Closing aborts the writer, which drops its acknowledgement unanswered.
     client.force_close();
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
-    let response = tokio::time::timeout(std::time::Duration::from_secs(5), request)
+    let response = request
         .await
-        .expect("the request did not finish")
         .expect("the delivered response was replaced by the abandoned write");
     assert_eq!(response.id, 1);
     assert!(!response.is_error());

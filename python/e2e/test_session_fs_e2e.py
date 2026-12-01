@@ -17,8 +17,13 @@ from copilot import (
     SessionFsConfig,
 )
 from copilot.rpc import (
+    HistoryImportConversationEvent,
+    HistoryImportConversationEventData,
+    HistoryImportConversationEventType,
     SessionFSReaddirWithTypesEntry,
     SessionFSReaddirWithTypesEntryType,
+    SessionHistoryImportConversationRequest,
+    SessionsForkRequest,
 )
 from copilot.session import PermissionHandler
 from copilot.session_events import (
@@ -68,6 +73,56 @@ async def session_fs_client(ctx: E2ETestContext):
 
 
 class TestSessionFs:
+    async def test_should_fork_provider_storage_without_a_destination_session_handle(
+        self, ctx: E2ETestContext
+    ):
+        provider_root = Path(ctx.work_dir) / "fork-provider"
+        resolved: list[str] = []
+
+        def resolve(session_id: str) -> SessionFsProvider:
+            resolved.append(session_id)
+            return _TestSessionFsProvider(provider_root, session_id)
+
+        client = CopilotClient(
+            mode="coding-agent",
+            session_fs=SESSION_FS_CONFIG,
+            resolve_session_fs_provider=resolve,
+            runtime=RuntimeConnection.for_spawned_stdio(
+                path=ctx.cli_path, working_directory=ctx.work_dir, env=ctx.get_env()
+            ),
+            github={"token": DEFAULT_GITHUB_TOKEN},
+        )
+        try:
+            source = await client.create_session(
+                permissions={"on_request": PermissionHandler.approve_all},
+                state={"create_session_fs_provider": create_test_session_fs_handler(provider_root)},
+            )
+            await source.rpc.history.import_conversation(
+                SessionHistoryImportConversationRequest(
+                    events=[
+                        HistoryImportConversationEvent(
+                            data=HistoryImportConversationEventData(content="provider history"),
+                            type=HistoryImportConversationEventType.USER_MESSAGE,
+                        )
+                    ]
+                )
+            )
+            path = f"{SESSION_STATE_PATH}/files/provider-fork.txt"
+            original = provider_path(provider_root, source.session_id, path)
+            original.parent.mkdir(parents=True, exist_ok=True)
+            original.write_bytes(b"provider fork witness\n")
+            fork = await client.rpc.sessions.fork(SessionsForkRequest(session_id=source.session_id))
+
+            assert fork.session_id != source.session_id
+            assert fork.session_id in resolved
+            assert provider_path(provider_root, fork.session_id, path).read_bytes() == (
+                b"provider fork witness\n"
+            )
+            assert original.read_bytes() == b"provider fork witness\n"
+            await source.disconnect()
+        finally:
+            await client.stop()
+
     async def test_should_view_an_image_that_exists_only_in_the_binary_session_fs_provider(
         self, ctx: E2ETestContext
     ):
@@ -503,7 +558,7 @@ class _TestSessionFsProvider(SessionFsProvider):
     async def write_file(self, path: str, content: str, mode: int | None = None) -> None:
         p = self._path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding="utf-8")
+        p.write_bytes(content.encode("utf-8"))
 
     async def append_file(self, path: str, content: str, mode: int | None = None) -> None:
         p = self._path(path)

@@ -438,7 +438,9 @@ func TestToolResultThatFailsToSendIsReportedAndAnsweredWithError(t *testing.T) {
 func TestToolResultThatFailsToSendAfterDisconnectIsNotAnswered(t *testing.T) {
 	logs := captureStandardLog(t)
 	session, server := newSetToolsTestSession(t)
-	session.registerTools([]Tool{{Name: "record_note", Handler: func(ToolInvocation) (ToolResult, error) {
+	invocations := make(chan context.Context, 1)
+	session.registerTools([]Tool{{Name: "record_note", Handler: func(invocation ToolInvocation) (ToolResult, error) {
+		invocations <- invocation.TraceContext
 		return ToolResult{TextResultForLLM: "ok"}, nil
 	}}})
 	session.startExternalTool(&ExternalToolRequestedData{
@@ -454,7 +456,7 @@ func TestToolResultThatFailsToSendAfterDisconnectIsNotAnswered(t *testing.T) {
 	session.cancelPendingExternalTools()
 	server.respondError(t, delivery.ID, -32603, "tool result rejected")
 
-	server.expectNoRequest(t)
+	server.expectNoRequestUntil(t, (<-invocations).Done(), "the tool result sender")
 	if strings.Contains(logs.text(), "external tool result delivery failed") {
 		t.Errorf("log = %q, want no delivery failure after disconnect", logs.text())
 	}
@@ -526,7 +528,11 @@ func TestToolErrorThatFailsToSendIsAnsweredOnceWithDeliveryError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			session, server := newSetToolsTestSession(t)
-			session.registerTools([]Tool{{Name: "record_note", Handler: tt.handler}})
+			invocations := make(chan context.Context, 1)
+			session.registerTools([]Tool{{Name: "record_note", Handler: func(invocation ToolInvocation) (ToolResult, error) {
+				invocations <- invocation.TraceContext
+				return tt.handler(invocation)
+			}}})
 			session.startExternalTool(&ExternalToolRequestedData{
 				RequestID:  "request-1",
 				SessionID:  "session-1",
@@ -549,7 +555,7 @@ func TestToolErrorThatFailsToSendIsAnsweredOnceWithDeliveryError(t *testing.T) {
 				t.Errorf("result = %#v, want none", result)
 			}
 			server.respondError(t, answer.ID, -32603, "fallback rejected")
-			server.expectNoRequest(t)
+			server.expectNoRequestUntil(t, (<-invocations).Done(), "the tool result sender")
 		})
 	}
 }
@@ -1202,13 +1208,33 @@ func TestSession_SetToolsAlreadyCancelledWhileBlockedDoesNotSend(t *testing.T) {
 	if err := awaitSetTools(t, secondErr); !errors.Is(err, context.Canceled) {
 		t.Fatalf("blocked SetTools error = %v, want context.Canceled", err)
 	}
-	server.expectNoRequest(t)
 
 	server.respond(t, first.ID, map[string]any{})
 	if err := awaitSetTools(t, firstErr); err != nil {
 		t.Fatalf("first SetTools failed: %v", err)
 	}
-	server.expectNoRequest(t)
+	// SetTools requests are sent in call order, so a request the cancelled call
+	// sent, or is still queued to send, would arrive before this later one.
+	thirdErr := make(chan error, 1)
+	go func() {
+		thirdErr <- session.SetTools(context.Background(), []Tool{{Name: "third", Handler: func(_ ToolInvocation) (ToolResult, error) {
+			return ToolResult{}, nil
+		}}})
+	}()
+	third := server.expectRequest(t, "session.tools.set")
+	var thirdName any
+	if wireTools, ok := third.Params["tools"].([]any); ok && len(wireTools) == 1 {
+		if tool, ok := wireTools[0].(map[string]any); ok {
+			thirdName = tool["name"]
+		}
+	}
+	if thirdName != "third" {
+		t.Fatalf("tools = %#v, want only the later replacement's third tool", third.Params["tools"])
+	}
+	server.respond(t, third.ID, map[string]any{})
+	if err := awaitSetTools(t, thirdErr); err != nil {
+		t.Fatalf("third SetTools failed: %v", err)
+	}
 	if _, ok := session.getToolHandler("second"); ok {
 		t.Fatal("cancelled blocked replacement installed a handler")
 	}
@@ -1795,6 +1821,27 @@ func (s *setToolsTestServer) expectNoRequest(t *testing.T) {
 	case err := <-s.errs:
 		t.Fatal(err)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// expectNoRequestUntil fails if a request arrives before done closes. done must
+// close only once the producer can no longer send; a sender awaiting a reply
+// keeps it open, so an unexpected request is seen before it closes.
+func (s *setToolsTestServer) expectNoRequestUntil(t *testing.T, done <-chan struct{}, producer string) {
+	t.Helper()
+	select {
+	case request := <-s.request:
+		t.Fatalf("unexpected %s request before %s finished", request.Method, producer)
+	case err := <-s.errs:
+		t.Fatal(err)
+	case <-done:
+	}
+	select {
+	case request := <-s.request:
+		t.Fatalf("unexpected %s request from %s", request.Method, producer)
+	case err := <-s.errs:
+		t.Fatal(err)
+	default:
 	}
 }
 

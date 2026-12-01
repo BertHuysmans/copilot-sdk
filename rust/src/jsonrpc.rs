@@ -679,13 +679,19 @@ pub(crate) fn encode_frame<T: serde::Serialize>(message: &T) -> Result<EncodedFr
     let mut buf = Vec::with_capacity(FRAME_PREFIX + 128);
     buf.extend_from_slice(&[0; FRAME_PREFIX]);
     serde_json::to_writer(&mut buf, message)?;
-    let digits = (buf.len() - FRAME_PREFIX).to_string();
-    let start = FRAME_PREFIX - CONTENT_LENGTH_HEADER.len() - digits.len() - 4;
-    let (name, rest) = buf[start..FRAME_PREFIX].split_at_mut(CONTENT_LENGTH_HEADER.len());
-    let (length, blank_line) = rest.split_at_mut(digits.len());
-    name.copy_from_slice(CONTENT_LENGTH_HEADER.as_bytes());
-    length.copy_from_slice(digits.as_bytes());
-    blank_line.copy_from_slice(b"\r\n\r\n");
+    let mut length = buf.len() - FRAME_PREFIX;
+    let mut pos = FRAME_PREFIX - 4;
+    buf[pos..FRAME_PREFIX].copy_from_slice(b"\r\n\r\n");
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (length % 10) as u8;
+        length /= 10;
+        if length == 0 {
+            break;
+        }
+    }
+    let start = pos - CONTENT_LENGTH_HEADER.len();
+    buf[start..pos].copy_from_slice(CONTENT_LENGTH_HEADER.as_bytes());
     // Doubling can leave the buffer up to twice the frame's size: a long string
     // is written in one piece, and its closing quote then doubles the buffer.
     if buf.capacity() - buf.len() > (buf.len() / 4).max(4096) {
@@ -1229,9 +1235,9 @@ impl JsonRpcClient {
                                         Ok(Err(error)) => (
                                             None,
                                             Some(JsonRpcError {
-                                                code: error_codes::INTERNAL_ERROR.into(),
-                                                message: error.to_string(),
-                                                data: None,
+                                                code: error.rpc_code().unwrap_or(error_codes::INTERNAL_ERROR).into(),
+                                                message: error.message().map(str::to_owned).unwrap_or_else(|| error.to_string()),
+                                                data: error.rpc_code().and_then(|_| error.rpc_data().cloned()),
                                             }),
                                         ),
                                         Err(_) => {
@@ -1540,6 +1546,42 @@ impl JsonRpcClient {
             .await
     }
 
+    pub(crate) fn send_request_with_cancellation<F>(
+        &self,
+        method: &str,
+        params: Value,
+        cancellation: F,
+    ) -> impl std::future::Future<Output = Result<JsonRpcResponse, Error>> + Send + 'static + use<F>
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let id = self.request_id.fetch_add(1, Ordering::SeqCst);
+        let pending = Self::begin_owned_request(
+            self.pending_requests.clone(),
+            &self.write_tx,
+            self.connection_closed.clone(),
+            JsonRpcRequest::new(id, method, Some(params)),
+            ResponseMode::Parsed(None),
+        );
+        let write_tx = self.write_tx.clone();
+        async move {
+            let pending = pending?;
+            tokio::pin!(pending, cancellation);
+            tokio::select! {
+                biased;
+                response = &mut pending => response?.into_response(),
+                () = &mut cancellation => {
+                    Self::write_message(&write_tx, &JsonRpcNotification {
+                        jsonrpc: "2.0".to_owned(),
+                        method: "$/cancelRequest".to_owned(),
+                        params: Some(serde_json::json!({ "id": id })),
+                    }).await?;
+                    pending.await?.into_response()
+                }
+            }
+        }
+    }
+
     /// Send a JSON-RPC request whose response is observed synchronously
     /// by the read loop *before* it is delivered to the awaiter.
     ///
@@ -1659,6 +1701,8 @@ impl JsonRpcClient {
         let cancel_on_drop = matches!(
             method,
             "ahp.connections.attachSession"
+                | "host.transports.start"
+                | "host.transports.wait"
                 | "session.sendAndWait"
                 | "session.featureFlags.read"
                 | "session.remote.reattach"

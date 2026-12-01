@@ -127,9 +127,17 @@ internal sealed partial class JsonRpc : IDisposable
     /// </param>
     public async Task<T> InvokeAsync<T>(string method, object?[]? args, CancellationToken cancellationToken, Action<JsonElement>? onResponseInline = null)
     {
+        var ownsTransportStart = method == "host.transports.start";
+        cancellationToken.ThrowIfCancellationRequested();
         var timingTimestamp = Stopwatch.GetTimestamp();
         var id = Interlocked.Increment(ref _nextId);
-        var pending = new PendingRequest<T>(onResponseInline);
+        string? startedTransportId = null;
+        var pending = new PendingRequest<T>(ownsTransportStart ? result =>
+        {
+            startedTransportId = result.GetProperty("transportId").GetString();
+            onResponseInline?.Invoke(result);
+        }
+        : onResponseInline);
         _pendingRequests[id] = pending;
 
         CancellationTokenRegistration cancelRegistration = default;
@@ -140,19 +148,20 @@ internal sealed partial class JsonRpc : IDisposable
                 ExceptionDispatchInfo.Throw(terminalError);
             }
 
-            if (cancellationToken.CanBeCanceled)
-            {
-                cancelRegistration = cancellationToken.Register(static state =>
+            CancellationTokenRegistration RegisterCancellation() =>
+                cancellationToken.Register(static state =>
                 {
-                    var (self, reqId, ct) = ((JsonRpc, long, CancellationToken))state!;
-                    if (self._pendingRequests.TryRemove(reqId, out var p))
+                    var (self, reqId, ct, retainResponse) = ((JsonRpc, long, CancellationToken, bool))state!;
+                    if (!retainResponse && self._pendingRequests.TryRemove(reqId, out var p))
                     {
                         p.TrySetCanceled(ct);
                     }
-
-                    // Best-effort cancel notification
                     _ = self.SendCancelNotificationAsync(reqId);
-                }, (this, id, cancellationToken));
+                }, (this, id, cancellationToken, ownsTransportStart));
+
+            if (cancellationToken.CanBeCanceled && !ownsTransportStart)
+            {
+                cancelRegistration = RegisterCancellation();
             }
 
             // Send request message
@@ -161,9 +170,38 @@ internal sealed partial class JsonRpc : IDisposable
                 Id = id,
                 Method = method,
                 Params = CreateRequestParameters(args),
-            }, JsonRpcWireContext.Default.JsonRpcRequest, cancellationToken).ConfigureAwait(false);
+            }, JsonRpcWireContext.Default.JsonRpcRequest, ownsTransportStart ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
 
-            var result = await pending.Task.ConfigureAwait(false);
+            if (cancellationToken.CanBeCanceled && ownsTransportStart)
+            {
+                cancelRegistration = RegisterCancellation();
+            }
+
+            T result;
+            try
+            {
+                result = await pending.Task.ConfigureAwait(false);
+            }
+            catch (RemoteRpcException ex) when (
+                ownsTransportStart && cancellationToken.IsCancellationRequested
+                && ex.ErrorCode == -32800 && ex.Message == "Request cancelled" && !ex.ErrorData.HasValue)
+            {
+                throw new OperationCanceledException(null, ex, cancellationToken);
+            }
+            if (ownsTransportStart && cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await InvokeAsync<JsonElement>("host.transports.stop",
+                        [new Rpc.HostTransportsStopRequest { TransportId = startedTransportId! }],
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException(new OperationCanceledException(cancellationToken), cleanup);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             LogInvokeTiming(LogLevel.Debug, null, method, id, "Succeeded", timingTimestamp);
             return result;
         }

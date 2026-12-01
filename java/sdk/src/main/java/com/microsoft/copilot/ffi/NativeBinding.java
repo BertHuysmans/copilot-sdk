@@ -26,6 +26,8 @@ import com.sun.jna.Pointer;
  * <li>{@code copilot_runtime_host_shutdown} — shut down the runtime host</li>
  * <li>{@code copilot_runtime_connection_open} — open a bidirectional
  * connection</li>
+ * <li>{@code copilot_runtime_owned_host_connection_admit} — optionally admit
+ * the original SDK connection as its runtime's host controller</li>
  * <li>{@code copilot_runtime_connection_write} — write a JSON-RPC frame to the
  * runtime</li>
  * <li>{@code copilot_runtime_connection_close} — close a connection</li>
@@ -102,6 +104,17 @@ interface NativeBinding {
      */
     int connectionOpen(int serverId, OutboundCallback callback, Pointer userData, byte[] extSource, int extSourceLen,
             byte[] extName, int extNameLen, byte[] connToken, int connTokenLen);
+
+    /**
+     * Admits the original SDK connection as its runtime's host controller.
+     *
+     * @param connectionId
+     *            non-zero connection handle returned by {@link #connectionOpen}
+     * @return {@code false} if the runtime rejects admission; {@code true} on
+     *         success or when an older runtime lacks this optional export. The
+     *         compatibility path does not grant host-controller authority.
+     */
+    boolean connectionAdmitOwnedHost(int connectionId);
 
     /**
      * Writes a JSON-RPC frame to the runtime.

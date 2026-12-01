@@ -112,12 +112,14 @@ Startup fails if a requested transport cannot become ready, rather than silently
 downgrading to local-only hosting. Select transports at startup; dispose and
 recreate the host to change them.
 
-`githubEnvironment.requireConnectionBinding` defaults to `true`: sealed
+`githubEnvironment.requireConnectionBinding` defaults to `true`: relay
 authentication must bind the current handshake challenge, a fresh nonce and
-timestamp. Explicit `false` selects compatibility with clients sending unbound
-encrypted tokens. Relay encryption and resource authorization stay mandatory,
-but an unbound sealed token is replayable. This is the same transitional policy
-supported by `copilotd`, not a switch to plaintext authentication.
+timestamp. Explicit `false` allows relay clients to use unbound sealed tokens
+for compatibility. Those tokens are replayable, and relay encryption and
+resource authorization stay mandatory. Direct listeners always require sealed,
+connection-bound authentication, regardless of this setting. This is the same
+transitional relay policy supported by `copilotd`, not a switch to plaintext
+authentication.
 
 GitHub-only hosting does not open a local listener. Its host handle has an
 environment ID but no local URL or connection token. `environmentId` is absent

@@ -44,19 +44,6 @@ public record SessionAuthStatus(
     public SessionAuthStatus {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param isAuthenticated the {@code isAuthenticated} property
-     * @param authType the {@code authType} property
-     * @param host the {@code host} property
-     * @param login the {@code login} property
-     * @param statusMessage the {@code statusMessage} property
-     * @param copilotPlan the {@code copilotPlan} property
-     */
-    public SessionAuthStatus(Boolean isAuthenticated, AuthInfoType authType, String host, String login, String statusMessage, String copilotPlan) {
-        this(isAuthenticated, null, authType, host, login, statusMessage, copilotPlan);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

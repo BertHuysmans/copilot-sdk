@@ -250,29 +250,6 @@ public record SessionMetadataSnapshotResult(
     public SessionMetadataSnapshotResult {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param sessionId the {@code sessionId} property
-     * @param startTime the {@code startTime} property
-     * @param modifiedTime the {@code modifiedTime} property
-     * @param isRemote the {@code isRemote} property
-     * @param alreadyInUse the {@code alreadyInUse} property
-     * @param workspacePath the {@code workspacePath} property
-     * @param initialName the {@code initialName} property
-     * @param clientName the {@code clientName} property
-     * @param remoteMetadata the {@code remoteMetadata} property
-     * @param summary the {@code summary} property
-     * @param workingDirectory the {@code workingDirectory} property
-     * @param currentMode the {@code currentMode} property
-     * @param selectedModel the {@code selectedModel} property
-     * @param sessionLimits the {@code sessionLimits} property
-     * @param indexedSearch the {@code indexedSearch} property
-     * @param workspace the {@code workspace} property
-     */
-    public SessionMetadataSnapshotResult(String sessionId, OffsetDateTime startTime, OffsetDateTime modifiedTime, Boolean isRemote, Boolean alreadyInUse, String workspacePath, String initialName, String clientName, MetadataSnapshotRemoteMetadata remoteMetadata, String summary, String workingDirectory, MetadataSnapshotCurrentMode currentMode, String selectedModel, SessionLimitsConfig sessionLimits, IndexedSearchState indexedSearch, SessionMetadataSnapshotResultWorkspace workspace) {
-        this(sessionId, null, startTime, modifiedTime, isRemote, alreadyInUse, workspacePath, initialName, clientName, remoteMetadata, summary, workingDirectory, currentMode, selectedModel, sessionLimits, indexedSearch, workspace);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

@@ -128,9 +128,8 @@ async def test_tcp_child_stderr_is_drained_after_port_announcement(tmp_path):
         await client._start_cli_server()
         assert not marker.exists()
         gate.touch()
-        async with asyncio.timeout(10):
-            while not marker.exists():
-                await asyncio.sleep(0.05)
+        while not marker.exists():
+            await asyncio.sleep(0.05)
     finally:
         await client.force_stop()
 
@@ -139,13 +138,12 @@ async def test_tcp_child_stderr_without_newlines_is_logged_before_exit(caplog):
     client = tcp_client("-c", CHATTY_WITHOUT_NEWLINE)
     try:
         await client._start_cli_server()
-        async with asyncio.timeout(5):
-            while "unterminated-diagnostic" not in "".join(
-                record.getMessage().removeprefix("[CLI] ")
-                for record in caplog.records
-                if record.name == "copilot.client"
-            ):
-                await asyncio.sleep(0.01)
+        while "unterminated-diagnostic" not in "".join(
+            record.getMessage().removeprefix("[CLI] ")
+            for record in caplog.records
+            if record.name == "copilot.client"
+        ):
+            await asyncio.sleep(0.01)
         assert client._process is not None
         assert client._process.poll() is None
     finally:
@@ -175,9 +173,8 @@ async def test_cancelled_tcp_startup_stops_spawned_child(spawned):
     client = tcp_client("-c", NEVER_ANNOUNCES_PORT)
     start = asyncio.create_task(client.start())
     try:
-        async with asyncio.timeout(5):
-            while not spawned:
-                await asyncio.sleep(0.01)
+        while not spawned:
+            await asyncio.sleep(0.01)
         start.cancel()
         with pytest.raises(asyncio.CancelledError):
             await start
@@ -218,7 +215,7 @@ async def test_tcp_pending_request_reports_exit_code_and_bounded_stderr():
         assert process is not None
         assert rpc is not None
         with pytest.raises(ProcessExitedError) as error:
-            await asyncio.wait_for(client.ping(), timeout=10)
+            await client.ping()
     finally:
         await client.force_stop()
 
@@ -258,7 +255,7 @@ sys.exit(3)
         with monkeypatch.context() as patch:
             patch.setattr(process, "wait", allow_exit)
             with pytest.raises(ProcessExitedError) as error:
-                await asyncio.wait_for(client.ping(), timeout=10)
+                await client.ping()
         assert "CLI process exited with code 3" in str(error.value)
         assert "final diagnostic" in str(error.value)
     finally:
@@ -270,7 +267,7 @@ async def test_tcp_connect_failure_reports_current_child_diagnostics(monkeypatch
 
     def refuse_connection(*args, **kwargs):
         assert client._cli_process is not None
-        client._cli_process.wait(timeout=5)
+        client._cli_process.wait()
         raise ConnectionRefusedError("stub connection refused")
 
     monkeypatch.setattr(socket, "create_connection", refuse_connection)
@@ -327,7 +324,7 @@ async def test_tcp_connection_loss_bounds_wait_for_live_child(monkeypatch):
         with monkeypatch.context() as patch:
             patch.setattr(process, "wait", record_wait)
             with pytest.raises(ProcessExitedError) as error:
-                await asyncio.wait_for(client.ping(), timeout=10)
+                await client.ping()
             assert wait_calls == [{"timeout": 1.0}]
             assert "connection" in str(error.value).lower()
             assert "process exited" not in str(error.value)
@@ -356,11 +353,10 @@ marker.touch()
         assert previous_process is not None
         assert previous_client is not None
         with pytest.raises(ProcessExitedError):
-            await asyncio.wait_for(client.ping(), timeout=10)
-        await asyncio.to_thread(previous_process.wait, timeout=5)
-        async with asyncio.timeout(5):
-            while client._state != "disconnected":
-                await asyncio.sleep(0.01)
+            await client.ping()
+        await asyncio.to_thread(previous_process.wait)
+        while client._state != "disconnected":
+            await asyncio.sleep(0.01)
         previous_client.process.terminate()
         await previous_client.stop()
 

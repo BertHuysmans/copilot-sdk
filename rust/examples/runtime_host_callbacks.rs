@@ -190,7 +190,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_observability(|group| group.with_disable_client_telemetry(true)),
         RuntimeHostConfiguration {
             feature_flags: Some(json!({ "SESSIONS_SIDEBAR_TAB": true })),
-            ..Default::default()
+            ..RuntimeHostConfiguration::default()
         },
     )
     .await?;

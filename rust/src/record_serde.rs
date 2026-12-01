@@ -113,13 +113,19 @@ impl Expected for RecordLength {
 }
 
 pub(crate) struct OutputField<'a, T> {
-    pub key: &'static str,
     pub value: &'a T,
     pub omit: bool,
 }
 
 pub(crate) trait WriteRecord {
-    fn write<S: Serializer>(self, name: &'static str, serializer: S) -> Result<S::Ok, S::Error>;
+    type Keys: 'static;
+
+    fn write<S: Serializer>(
+        self,
+        name: &'static str,
+        keys: &'static Self::Keys,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error>;
 }
 
 macro_rules! record_visitors {
@@ -158,14 +164,16 @@ macro_rules! record_visitors {
         }
 
         impl<$($ty: Serialize),+> WriteRecord for ($(OutputField<'_, $ty>,)+) {
-            fn write<S: Serializer>(self, name: &'static str, serializer: S) -> Result<S::Ok, S::Error> {
+            type Keys = [&'static str; [$($index),+].len()];
+
+            fn write<S: Serializer>(self, name: &'static str, keys: &'static Self::Keys, serializer: S) -> Result<S::Ok, S::Error> {
                 let ($($slot,)+) = self;
                 let count = 0 $(+ usize::from(!$slot.omit))+;
                 let mut record = serializer.serialize_struct(name, count)?;
                 $(if $slot.omit {
-                    record.skip_field($slot.key)?;
+                    record.skip_field(keys[$index])?;
                 } else {
-                    record.serialize_field($slot.key, $slot.value)?;
+                    record.serialize_field(keys[$index], $slot.value)?;
                 })+
                 record.end()
             }
@@ -204,11 +212,11 @@ macro_rules! wire_record {
             fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
                 $crate::record_serde::WriteRecord::write(
                     ($($crate::record_serde::OutputField {
-                        key: $key,
                         value: &self.$field,
                         omit: $crate::record_serde::wire_record!(@omit self.$field $(, $when)?),
                     },)+),
                     stringify!($name),
+                    &[$($key),+],
                     serializer,
                 )
             }

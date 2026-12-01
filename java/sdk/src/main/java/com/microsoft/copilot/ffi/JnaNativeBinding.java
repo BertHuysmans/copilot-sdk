@@ -85,6 +85,13 @@ final class JnaNativeBinding implements NativeBinding {
                 SizeT extSourceLen, byte[] extName, SizeT extNameLen, byte[] connToken, SizeT connTokenLen);
 
         /**
+         * Corresponds to {@code copilot_runtime_owned_host_connection_admit}.
+         *
+         * @see #copilot_runtime_host_shutdown for why this returns {@code byte}
+         */
+        byte copilot_runtime_owned_host_connection_admit(int connectionId);
+
+        /**
          * Corresponds to {@code copilot_runtime_connection_write}.
          *
          * @see #copilot_runtime_host_shutdown for why this returns {@code byte}
@@ -266,6 +273,20 @@ final class JnaNativeBinding implements NativeBinding {
             callbackRegistrations.put(connectionId, registration);
         }
         return connectionId;
+    }
+
+    @Override
+    public boolean connectionAdmitOwnedHost(int connectionId) {
+        try {
+            return lib.copilot_runtime_owned_host_connection_admit(connectionId) != 0;
+        } catch (UnsatisfiedLinkError e) {
+            // JNA resolves functions lazily. Older runtimes lack controller admission.
+            if (e.getMessage() != null && e.getMessage()
+                    .startsWith("Error looking up function 'copilot_runtime_owned_host_connection_admit':")) {
+                return true;
+            }
+            throw e;
+        }
     }
 
     @Override

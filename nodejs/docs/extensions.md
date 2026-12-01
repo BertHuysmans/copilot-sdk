@@ -127,13 +127,14 @@ The `session` object provides methods for sending messages, logging to the timel
 ## Selecting sources from an SDK host
 
 Session creation and owning resume accept `extensionSources` (`extension_sources` in Python and Rust).
-Its optional `user`, `project`, and `plugins` booleans select extension sources without enabling extensions.
+Its optional `user`, `project`, `plugins`, and `session` booleans select extension sources without enabling extensions.
 Keep the existing extension enablement, launch provider, and SDK-injection configuration.
 
 - `user: false` excludes automatic personal-extension discovery.
 - `project: false` excludes automatic project-extension discovery.
 - `user: true` or `project: true` requests that extension source independently of general configuration discovery.
 - `plugins: false` excludes extension contributions from all otherwise-active plugins, including host bundles. Their independently eligible servers, hooks, skills, agents, and instructions remain unchanged.
+- `session: false` excludes session-owned extensions, including agent-authored extensions. Extension management and permitted file authoring remain available.
 
 Omission or `{}` preserves existing source behavior. In particular, an explicit extension request
 still discovers personal and project extensions with `enableConfigDiscovery: false` when those
@@ -143,7 +144,8 @@ activate a plugin or read additional plugin configuration.
 Source choices stay fixed while loaded. A warm resume with different overrides, including an
 omitted reset, fails. Cold resume accepts new choices; omission restores defaults. Participants cannot configure sources.
 Reload and reconciliation retain the effective session selection without rewriting shared preferences.
-Session-owned extension authoring remains available when the subsystem permits it.
+A newly authored session extension does not run when `session: false`.
+Explicit `extensionPaths` remain eligible when all automatic sources are excluded.
 
 Existing managed policy, trust, permissions, and individual disables still apply. A supporting
 runtime is required: hosts must pin or establish runtime support before relying on an exclusion.

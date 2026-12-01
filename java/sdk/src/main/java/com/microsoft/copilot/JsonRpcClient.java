@@ -20,6 +20,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -185,6 +187,21 @@ class JsonRpcClient implements AutoCloseable {
         return sessionCallbackRequests.values().stream().anyMatch(id -> CopilotClient.sessionIdsOverlap(id, sessionId));
     }
 
+    com.microsoft.copilot.generated.rpc.RpcCaller asRpcCaller() {
+        return new com.microsoft.copilot.generated.rpc.RpcCaller() {
+            @Override
+            public <T> CompletableFuture<T> invoke(String method, Object params, Class<T> resultType) {
+                return JsonRpcClient.this.invoke(method, params, resultType);
+            }
+
+            @Override
+            public <T> CompletableFuture<T> invoke(String method, Object params, Class<T> resultType,
+                    CompletableFuture<?> cancellation) {
+                return JsonRpcClient.this.invoke(method, params, resultType, cancellation);
+            }
+        };
+    }
+
     /**
      * Sends a JSON-RPC request and waits for the response.
      */
@@ -196,10 +213,14 @@ class JsonRpcClient implements AutoCloseable {
      * Sends a JSON-RPC request whose cancellation the server decides. Completing
      * {@code serverCancellation} sends {@code $/cancelRequest} but keeps waiting,
      * so the result is the server's own outcome: success if it finished anyway, or
-     * a cancellation error once it has unwound.
+     * a cancellation error once it has unwound. A canceled transport start stops
+     * any late listener before it completes.
      */
     public <T> CompletableFuture<T> invoke(String method, Object params, Class<T> responseType,
             CompletableFuture<?> serverCancellation) {
+        if ("host.transports.start".equals(method) && serverCancellation != null && serverCancellation.isDone()) {
+            return CompletableFuture.failedFuture(new CancellationException("Host transport start canceled"));
+        }
         long timingNanos = System.nanoTime();
         long id = requestIdCounter.incrementAndGet();
         var future = new CompletableFuture<JsonNode>();
@@ -230,14 +251,16 @@ class JsonRpcClient implements AutoCloseable {
                 future.completeExceptionally(e);
             }
         }
+        if ("host.transports.start".equals(method)) {
+            return finishTransportStart(future, id, responseType, serverCancellation);
+        }
         if (serverCancellation != null) {
-            serverCancellation.thenRun(() -> {
+            serverCancellation.whenComplete((ignored, error) -> {
                 if (!future.isDone()) {
                     requestCancellation(id);
                 }
             });
         }
-
         var resultFuture = future.thenApply(result -> {
             try {
                 T value = null;
@@ -262,17 +285,75 @@ class JsonRpcClient implements AutoCloseable {
             throw ex instanceof RuntimeException re ? re : new RuntimeException(ex);
         });
         resultFuture.whenComplete((value, error) -> {
-            if ((resultFuture.isCancelled() || error instanceof TimeoutException)
-                    && pendingRequests.remove(id, pending)) {
+            if (resultFuture.isCancelled() || error instanceof TimeoutException) {
+                if (!pendingRequests.remove(id, pending)) {
+                    return;
+                }
                 future.cancel(false);
                 if ("session.sendAndWait".equals(method) || "session.featureFlags.read".equals(method)
                         || "taskAnalytics.classifyTrajectory".equals(method) || "localModels.watch".equals(method)
-                        || "feedback.upload.read".equals(method) || "session.resume".equals(method)) {
+                        || "feedback.upload.read".equals(method) || "session.resume".equals(method)
+                        || "host.transports.wait".equals(method)) {
                     requestCancellation(id);
                 }
             }
         });
         return resultFuture;
+    }
+
+    private enum TransportStartState {
+        PENDING, CANCELED, DELIVERED
+    }
+
+    private <T> CompletableFuture<T> finishTransportStart(CompletableFuture<JsonNode> response, long id,
+            Class<T> responseType, CompletableFuture<?> cancellation) {
+        var result = new CompletableFuture<T>();
+        var state = new AtomicReference<>(TransportStartState.PENDING);
+        if (cancellation != null) {
+            cancellation.whenComplete((ignored, error) -> {
+                if (!result.isDone()
+                        && state.compareAndSet(TransportStartState.PENDING, TransportStartState.CANCELED)) {
+                    requestCancellation(id);
+                }
+            });
+        }
+        result.whenComplete((value, error) -> {
+            if ((result.isCancelled() || error instanceof TimeoutException)
+                    && state.compareAndSet(TransportStartState.PENDING, TransportStartState.CANCELED)) {
+                requestCancellation(id);
+            }
+        });
+        // Retain the raw response even when the caller cancels its returned future.
+        response.whenComplete((value, error) -> {
+            if (error != null) {
+                if (!result.completeExceptionally(error) && !(error instanceof JsonRpcException rpcError
+                        && rpcError.getCode() == -32800 && "Request cancelled".equals(rpcError.getMessage()))) {
+                    LOG.log(Level.WARNING, "Canceled listener startup failed", error);
+                }
+                return;
+            }
+            Throwable failure = new CancellationException("Host transport start canceled");
+            try {
+                T decoded = MAPPER.treeToValue(value, responseType);
+                if (state.compareAndSet(TransportStartState.PENDING, TransportStartState.DELIVERED)
+                        && result.complete(decoded)) {
+                    return;
+                }
+            } catch (JsonProcessingException decoding) {
+                failure = decoding;
+            }
+            Throwable terminalFailure = failure;
+            invoke("host.transports.stop", Map.of("transportId", value.path("transportId").asText()), Void.class)
+                    .whenComplete((ignored, cleanup) -> {
+                        if (cleanup != null) {
+                            terminalFailure.addSuppressed(cleanup);
+                        }
+                        if (!result.completeExceptionally(terminalFailure) && cleanup != null) {
+                            LOG.log(Level.WARNING, "Canceled listener cleanup failed", terminalFailure);
+                        }
+                    });
+        });
+        return result;
     }
 
     private void requestCancellation(long id) {

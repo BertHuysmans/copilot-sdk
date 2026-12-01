@@ -30,7 +30,9 @@ public record ExtensionSources(
     /** Discover project extensions when true; exclude them when false. Omission preserves existing discovery and trust checks. */
     @JsonProperty("project") Boolean project,
     /** Permit extensions from otherwise-active plugins, including bundles. Defaults to true; other plugin contributions are unaffected. */
-    @JsonProperty("plugins") Boolean plugins
+    @JsonProperty("plugins") Boolean plugins,
+    /** Permit session-owned extensions, including agent-authored extensions. Defaults to true; management and file authoring are unaffected. */
+    @JsonProperty("session") Boolean session
 ) {
 
     /**
@@ -57,6 +59,7 @@ public record ExtensionSources(
         private Boolean user;
         private Boolean project;
         private Boolean plugins;
+        private Boolean session;
 
         /**
          * Sets the {@code user} property.
@@ -95,13 +98,25 @@ public record ExtensionSources(
         }
 
         /**
+         * Sets the {@code session} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        @com.microsoft.copilot.CopilotExperimental
+        public Builder session(Boolean value) {
+            this.session = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
          * @since 2.0.0
          */
         public ExtensionSources build() {
-            return new ExtensionSources(user, project, plugins);
+            return new ExtensionSources(user, project, plugins, session);
         }
     }
 }

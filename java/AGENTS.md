@@ -90,8 +90,17 @@ JDK 17 without recompiling it, following
 ## Generated sources
 
 Do not edit `sdk/src/generated/java/` by hand. Update the generator in
-`scripts/codegen/java.ts` when needed. From `<SDK_ROOT>`, regenerate with the
-SDK facade to select checked-out runtime schemas:
+`scripts/codegen/java.ts` when needed. Builder-enabled generated records expose
+only their mandatory canonical constructor and `.builder()`; do not add
+positional compatibility constructor overloads when fields are added
+(enforced by `GeneratedBuilderEvolutionTest`, policy in `README.md`).
+Use generated `.builder()` APIs in handwritten production code and tests
+rather than calling canonical record constructors. If an in-scope object DTO
+lacks a builder, update the generator and regenerate it; do not add a
+positional factory or overload, or expand constructor-test exemptions to
+accommodate ordinary construction.
+From `<SDK_ROOT>`, regenerate with the SDK facade to select checked-out runtime
+schemas:
 
 ```bash
 npm run generate:java

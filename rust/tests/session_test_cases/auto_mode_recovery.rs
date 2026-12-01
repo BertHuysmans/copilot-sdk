@@ -1435,7 +1435,8 @@ async fn assert_session_fs_callback_reentry(spawn: bool) {
     client.force_stop();
 }
 
-#[tokio::test]
+// Paused time fires the early-request probe only once every task is idle.
+#[tokio::test(start_paused = true)]
 async fn recovery_resume_waits_for_an_ordinary_resume_rpc_before_replacing_registration() {
     let (client, mut server) = auto_mode_recovery_client();
     let ordinary_resume = tokio::spawn({

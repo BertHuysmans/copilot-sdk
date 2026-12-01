@@ -109,14 +109,37 @@ public class ClientE2ETests(E2ETestFixture fixture) : IClassFixture<E2ETestFixtu
         await using var sibling = new CopilotClient(await OptionsAsync(siblingContext, "second"));
 
         await Task.WhenAll(client.StartAsync(), sibling.StartAsync());
-        var pong = await client.PingAsync("ffi message");
-        Assert.Equal("pong: ffi message", pong.Message);
-        Assert.NotEqual(default, pong.Timestamp);
+        // The large frame spans multiple reads; neither reply may include the unused tail of its rental.
+        var large = new string('x', 16_385);
+        var replies = await Task.WhenAll(client.PingAsync(large), client.PingAsync("ffi message"));
+        Assert.Equal("pong: " + large, replies[0].Message);
+        Assert.Equal("pong: ffi message", replies[1].Message);
+        Assert.NotEqual(default, replies[1].Timestamp);
 
         var status = await client.GetAuthStatusAsync();
         var siblingStatus = await sibling.GetAuthStatusAsync();
         Assert.True(status.IsAuthenticated, status.StatusMessage);
         Assert.True(siblingStatus.IsAuthenticated, siblingStatus.StatusMessage);
+
+        var transport = await client.Rpc.Host.Transports.StartAsync(
+            HostTransportProtocol.JsonRpc, HostTransportKind.Tcp, port: 0);
+        try
+        {
+            Assert.False(string.IsNullOrEmpty(transport.TransportId));
+            Assert.False(string.IsNullOrEmpty(transport.Address));
+            var address = new Uri($"tcp://{transport.Address}");
+            await using var attached = Ctx.CreateClient(new CopilotClientOptions
+            {
+                Mode = CopilotClientMode.CodingAgent,
+                Runtime = RuntimeConnection.ForTcp(address.Host, address.Port)
+            });
+            await attached.StartAsync();
+            Assert.Equal("pong: ffi listener", (await attached.PingAsync("ffi listener")).Message);
+        }
+        finally
+        {
+            await client.Rpc.Host.Transports.StopAsync(transport.TransportId);
+        }
 
         await using var session = await Ctx.CreateSessionAsync(client, new CreateSessionOptions
         { WorkingDirectory = Ctx.WorkDir, Permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll } });

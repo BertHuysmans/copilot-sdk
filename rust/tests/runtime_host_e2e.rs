@@ -576,7 +576,10 @@ async fn graceful_runtime_shutdown_closes_attached_ahp_session_and_reaps_runtime
             ahp.client.shutdown().await;
             owner.stop().await.unwrap();
             reaped(runtime_pid).await;
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            // The host drops its exit callback once no further exit can be
+            // delivered, so a closed observer has recorded every exit.
+            let mut observer = exits.clone();
+            deadline(async { while observer.changed().await.is_ok() {} }).await;
             assert_eq!(exits.borrow().len(), 1);
         })
     })

@@ -55,11 +55,11 @@ func TestClient_CustomizationDirectoryAdapters(t *testing.T) {
 					return response, nil
 				})
 			}
-			_, err := client.CreateSession(t.Context(), &CreateSessionOptions{WorkingDirectory: "request-cwd", EnableConfigDiscovery: Bool(false), Hooks: SessionHookOptions{EnableRepositoryHooks: Bool(false), Directories: directories["hookDirectories"]}, Skills: SessionSkillOptions{Directories: directories["skillDirectories"]}, Agents: SessionAgentOptions{Directories: directories["agentDirectories"]}, Instructions: CreateSessionInstructionOptions{Directories: directories["instructionDirectories"]}})
+			_, err := client.CreateSession(t.Context(), &CreateSessionOptions{WorkingDirectory: "request-cwd", EnableConfigDiscovery: Bool(false), Hooks: SessionHookOptions{EnableRepositoryHooks: Bool(false), EnableHostHooks: Bool(false), Directories: directories["hookDirectories"]}, Skills: SessionSkillOptions{Directories: directories["skillDirectories"]}, Agents: SessionAgentOptions{Directories: directories["agentDirectories"]}, Instructions: CreateSessionInstructionOptions{Directories: directories["instructionDirectories"]}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.ResumeSession(t.Context(), "resumed", &ResumeSessionOptions{WorkingDirectory: "resume-cwd", EnableConfigDiscovery: Bool(false), Hooks: SessionHookOptions{EnableRepositoryHooks: Bool(false), Directories: directories["hookDirectories"]}, Skills: SessionSkillOptions{Directories: directories["skillDirectories"]}, Agents: SessionAgentOptions{Directories: directories["agentDirectories"]}, Instructions: SessionInstructionOptions{Directories: directories["instructionDirectories"]}})
+			_, err = client.ResumeSession(t.Context(), "resumed", &ResumeSessionOptions{WorkingDirectory: "resume-cwd", EnableConfigDiscovery: Bool(false), Hooks: SessionHookOptions{EnableRepositoryHooks: Bool(false), EnableHostHooks: Bool(false), Directories: directories["hookDirectories"]}, Skills: SessionSkillOptions{Directories: directories["skillDirectories"]}, Agents: SessionAgentOptions{Directories: directories["agentDirectories"]}, Instructions: SessionInstructionOptions{Directories: directories["instructionDirectories"]}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,6 +89,9 @@ func TestClient_CustomizationDirectoryAdapters(t *testing.T) {
 				}
 				if value := sessionWireGroup(payload, "hooks")["enableRepositoryHooks"]; string(value) != "false" {
 					t.Errorf("hooks.enableRepositoryHooks = %s, want false", value)
+				}
+				if value := sessionWireGroup(payload, "hooks")["enableHostHooks"]; string(value) != "false" {
+					t.Errorf("hooks.enableHostHooks = %s, want false", value)
 				}
 				for group, key := range map[string]string{"filesystem": "additionalDirectories", "agents": "definitions", "hooks": "hasHandlers"} {
 					if _, present := sessionWireGroup(payload, group)[key]; present {

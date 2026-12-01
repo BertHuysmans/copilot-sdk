@@ -4,33 +4,115 @@ Tests for session hooks functionality
 
 import os
 
+import httpx
 import pytest
 
-from copilot import SessionLifecycleMode
+from copilot import CopilotClient, RuntimeConnection, SessionLifecycleMode
 from copilot.session import PermissionHandler
 
 from .testharness import E2ETestContext
+from .testharness.context import DEFAULT_GITHUB_TOKEN, SNAPSHOTS_DIR
 from .testharness.helper import write_file
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
 
 class TestHooks:
-    async def test_lifecycle_mode_enum_on_create_and_resume(self, ctx: E2ETestContext):
-        session = await ctx.client.create_session(
-            permissions={"on_request": PermissionHandler.approve_all},
-            session_lifecycle_mode=SessionLifecycleMode.PER_TURN,
-        )
-        session_id = session.session_id
+    @pytest.mark.parametrize(
+        "mode", [SessionLifecycleMode.PER_TURN, SessionLifecycleMode.INTERACTIVE]
+    )
+    async def test_lifecycle_mode_enum_on_create_and_resume(
+        self, ctx: E2ETestContext, mode: SessionLifecycleMode
+    ):
+        timeline = []
 
-        # An empty session has no persisted history, so resume it while it is resident.
-        resumed = await ctx.client.resume_session(
-            session_id,
-            permissions={"on_request": PermissionHandler.approve_all},
-            session_lifecycle_mode=SessionLifecycleMode.INTERACTIVE,
-        )
-        assert resumed.session_id == session_id
-        await resumed.disconnect()
+        async def on_session_start(input_data, invocation):
+            timeline.append(("start", input_data["source"], invocation["session_id"]))
+
+        async def on_session_end(_input_data, invocation):
+            timeline.append(("end", invocation["session_id"]))
+
+        def client():
+            return CopilotClient(
+                mode="coding-agent",
+                runtime=RuntimeConnection.for_spawned_stdio(
+                    path=ctx.cli_path,
+                    working_directory=ctx.work_dir,
+                    base_directory=ctx.home_dir,
+                    env=ctx.get_env(),
+                ),
+                github={"token": DEFAULT_GITHUB_TOKEN},
+            )
+
+        hooks = {
+            "handlers": {
+                "on_session_start": on_session_start,
+                "on_session_end": on_session_end,
+            }
+        }
+        async with httpx.AsyncClient(timeout=None) as proxy:
+            response = await proxy.post(
+                f"{ctx.proxy_url}/config",
+                json={
+                    "filePath": str(
+                        SNAPSHOTS_DIR / "hooks_extended" / "should_invoke_sessionend_hook.yaml"
+                    ),
+                    "workDir": ctx.work_dir,
+                    "replayOnly": True,
+                },
+            )
+            response.raise_for_status()
+
+            owner = client()
+            try:
+                session = await owner.create_session(
+                    name="Python lifecycle mode",
+                    permissions={"on_request": PermissionHandler.approve_all},
+                    session_lifecycle_mode=mode,
+                    hooks=hooks,
+                )
+                session_id = session.session_id
+                assert timeline == []
+                assert await session.send_and_wait("Say bye") is not None
+                expected = [("start", "new", session_id)]
+                if mode == SessionLifecycleMode.PER_TURN:
+                    expected.append(("end", session_id))
+                assert timeline == expected
+            finally:
+                await owner.stop()
+            assert timeline == [("start", "new", session_id), ("end", session_id)]
+
+            response = await proxy.post(
+                f"{ctx.proxy_url}/scripted-responses",
+                json=[
+                    {
+                        "requestIncludes": "PYTHON_LIFECYCLE_RESUME",
+                        "requestInput": "user",
+                        "content": "PYTHON_LIFECYCLE_RESUME_DONE",
+                    }
+                ],
+            )
+            response.raise_for_status()
+            timeline.clear()
+            owner = client()
+            try:
+                resumed = await owner.resume_session(
+                    session_id,
+                    permissions={"on_request": PermissionHandler.approve_all},
+                    session_lifecycle_mode=mode,
+                    hooks=hooks,
+                )
+                assert timeline == []
+                answer = await resumed.send_and_wait("PYTHON_LIFECYCLE_RESUME")
+                assert answer is not None
+                assert answer.data.content == "PYTHON_LIFECYCLE_RESUME_DONE"
+                expected = [("start", "resume", session_id)]
+                if mode == SessionLifecycleMode.PER_TURN:
+                    expected.append(("end", session_id))
+                assert timeline == expected
+            finally:
+                await owner.stop()
+            assert timeline == [("start", "resume", session_id), ("end", session_id)]
 
     async def test_should_invoke_both_pretooluse_and_posttooluse_hooks_for_a_single_tool_call(
         self, ctx: E2ETestContext

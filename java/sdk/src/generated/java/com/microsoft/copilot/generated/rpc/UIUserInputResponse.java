@@ -37,15 +37,6 @@ public record UIUserInputResponse(
     public UIUserInputResponse {}
 
     /**
-     * Creates a text-only value using the existing v2 positional signature.
-     * @param answer the answer property
-     * @param wasFreeform the wasFreeform property
-     */
-    public UIUserInputResponse(String answer, Boolean wasFreeform) {
-        this(answer, wasFreeform, null);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

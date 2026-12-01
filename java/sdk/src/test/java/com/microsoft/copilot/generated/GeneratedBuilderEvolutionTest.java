@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.Arrays;
@@ -42,7 +41,7 @@ class GeneratedBuilderEvolutionTest {
 
     @Test
     @Tag("java-compatibility")
-    void builderEnabledRecordsExposeOnlyCanonicalAndPublishedCompatibilityConstructors() throws Exception {
+    void builderEnabledRecordsExposeExactlyTheirNondeprecatedCanonicalConstructor() throws Exception {
         Path classes = Path.of(com.microsoft.copilot.generated.rpc.TaskBlocker.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI());
         List<Path> files;
@@ -62,7 +61,7 @@ class GeneratedBuilderEvolutionTest {
             records++;
             if (!java.lang.reflect.Modifier.isPublic(type.getModifiers()))
                 internalRecords++;
-            assertCanonicalAndPublishedConstructors(type);
+            assertCanonicalConstructorOnly(type);
             assertSame(type,
                     type.getDeclaredMethod("builder").getReturnType().getDeclaredMethod("build").getReturnType(), name);
         }
@@ -70,121 +69,18 @@ class GeneratedBuilderEvolutionTest {
         assertTrue(internalRecords > 0, "Package-private builder-enabled records must also be inspected");
     }
 
-    static void assertCanonicalAndPublishedConstructors(Class<?> type) throws NoSuchMethodException {
+    static void assertCanonicalConstructorOnly(Class<?> type) throws NoSuchMethodException {
         String name = type.getName();
+        var constructors = type.getDeclaredConstructors();
+        assertEquals(1, constructors.length, name + " must expose only its canonical constructor");
         var components = Arrays.stream(type.getRecordComponents()).map(component -> component.getType())
                 .toArray(Class<?>[]::new);
         var canonical = type.getDeclaredConstructor(components);
+        assertEquals(canonical, constructors[0], name);
         assertFalse(canonical.isAnnotationPresent(Deprecated.class), name);
         if (java.lang.reflect.Modifier.isPublic(type.getModifiers())) {
             assertTrue(java.lang.reflect.Modifier.isPublic(canonical.getModifiers()), name);
         }
-        Class<?>[] compatibilityParameters = switch (name) {
-            case "com.microsoft.copilot.generated.rpc.SkillsDiscoverParams",
-                    "com.microsoft.copilot.generated.rpc.SkillsGetDiscoveryPathsParams" ->
-                new Class<?>[]{List.class, List.class, List.class, Boolean.class};
-            case "com.microsoft.copilot.generated.rpc.SessionOpenOptions" -> Arrays.stream(type.getRecordComponents())
-                    .filter(component -> !component.getName().equals("sessionLifecycleMode"))
-                    .map(component -> component.getType()).toArray(Class<?>[]::new);
-            case "com.microsoft.copilot.generated.rpc.SlashCommandInfo" -> new Class<?>[]{String.class, List.class,
-                    String.class, com.microsoft.copilot.generated.rpc.SlashCommandKind.class,
-                    com.microsoft.copilot.generated.rpc.SlashCommandInput.class, Boolean.class, Boolean.class,
-                    Boolean.class};
-            case "com.microsoft.copilot.generated.rpc.UIUserInputResponse" ->
-                new Class<?>[]{String.class, Boolean.class};
-            case "com.microsoft.copilot.generated.UserInputCompletedEvent$UserInputCompletedEventData" ->
-                new Class<?>[]{String.class, String.class, Boolean.class};
-            case "com.microsoft.copilot.generated.UserInputRequestedEvent$UserInputRequestedEventData" ->
-                new Class<?>[]{String.class, String.class, List.class, Boolean.class, String.class};
-            case "com.microsoft.copilot.generated.ElicitationCompletedEvent$ElicitationCompletedEventData" ->
-                new Class<?>[]{String.class, ElicitationCompletedAction.class, Map.class};
-            case "com.microsoft.copilot.generated.ElicitationRequestedEvent$ElicitationRequestedEventData" ->
-                new Class<?>[]{String.class, String.class, String.class, String.class, String.class,
-                        ElicitationRequestedMode.class, ElicitationRequestedSchema.class, String.class};
-            case "com.microsoft.copilot.generated.rpc.Extension" ->
-                new Class<?>[]{String.class, String.class, com.microsoft.copilot.generated.rpc.ExtensionSource.class,
-                        com.microsoft.copilot.generated.rpc.ExtensionStatus.class, Long.class};
-            case "com.microsoft.copilot.generated.rpc.SessionExtensionsListResult",
-                    "com.microsoft.copilot.generated.rpc.SessionExtensionsReconcileResult",
-                    "com.microsoft.copilot.generated.SessionSkillsLoadedEvent$SessionSkillsLoadedEventData" ->
-                new Class<?>[]{List.class};
-            case "com.microsoft.copilot.generated.rpc.AutopilotObjectiveState" -> new Class<?>[]{Long.class,
-                    String.class, com.microsoft.copilot.generated.rpc.AutopilotObjectiveStatus.class, Long.class,
-                    String.class, String.class, String.class,
-                    com.microsoft.copilot.generated.rpc.AutopilotObjectiveCreditLimit.class};
-            case "com.microsoft.copilot.generated.rpc.ProtocolExternalToolDefinition" -> new Class<?>[]{String.class,
-                    String.class, String.class, Map.class, Boolean.class, Boolean.class, Boolean.class,
-                    com.microsoft.copilot.generated.rpc.ProtocolExternalToolDefer.class, Boolean.class, Boolean.class,
-                    Map.class, com.microsoft.copilot.generated.rpc.ProtocolExternalToolNamespace.class};
-            case "com.microsoft.copilot.generated.rpc.SessionMetadataSnapshotResult" -> new Class<?>[]{String.class,
-                    java.time.OffsetDateTime.class, java.time.OffsetDateTime.class, Boolean.class, Boolean.class,
-                    String.class, String.class, String.class,
-                    com.microsoft.copilot.generated.rpc.MetadataSnapshotRemoteMetadata.class, String.class,
-                    String.class, com.microsoft.copilot.generated.rpc.MetadataSnapshotCurrentMode.class, String.class,
-                    com.microsoft.copilot.generated.rpc.SessionLimitsConfig.class,
-                    com.microsoft.copilot.generated.rpc.IndexedSearchState.class,
-                    com.microsoft.copilot.generated.rpc.SessionMetadataSnapshotResult.SessionMetadataSnapshotResultWorkspace.class};
-            case "com.microsoft.copilot.generated.rpc.SessionAuthStatus",
-                    "com.microsoft.copilot.generated.rpc.SessionGitHubAuthGetStatusResult" ->
-                new Class<?>[]{Boolean.class, com.microsoft.copilot.generated.rpc.AuthInfoType.class, String.class,
-                        String.class, String.class, String.class};
-            case "com.microsoft.copilot.generated.rpc.SessionExtensionsGetPolicyResult" -> new Class<?>[]{
-                    com.microsoft.copilot.generated.rpc.StandaloneExtensionAdmission.class, Long.class, List.class};
-            default -> null;
-        };
-        Set<java.lang.reflect.Constructor<?>> expected = Set.of(canonical);
-        if (compatibilityParameters != null) {
-            var compatibility = type.getDeclaredConstructor(compatibilityParameters);
-            assertTrue(java.lang.reflect.Modifier.isPublic(compatibility.getModifiers()), name);
-            if (type == com.microsoft.copilot.generated.rpc.SessionOpenOptions.class) {
-                assertEquals(34, compatibilityParameters.length, name);
-                assertTrue(compatibility.isAnnotationPresent(Deprecated.class), name);
-            } else {
-                assertFalse(compatibility.isAnnotationPresent(Deprecated.class), name);
-            }
-            expected = Set.of(canonical, compatibility);
-        }
-        assertEquals(expected, Set.of(type.getDeclaredConstructors()),
-                name + " must expose exactly its canonical and published compatibility constructors");
-    }
-
-    @Test
-    @Tag("java-compatibility")
-    void legacySkillsLoadedConstructorPreservesAbsentDiagnostics() throws Exception {
-        var data = new SessionSkillsLoadedEvent.SessionSkillsLoadedEventData(List.of());
-        assertEquals(JSON.readTree("{\"skills\":[]}"), JSON.valueToTree(data));
-    }
-
-    @Test
-    @Tag("java-compatibility")
-    void legacyExternalToolConstructorPreservesAutomaticExposure() throws Exception {
-        var type = com.microsoft.copilot.generated.rpc.ProtocolExternalToolDefinition.class;
-        var constructor = type.getDeclaredConstructor(String.class, String.class, String.class, Map.class,
-                Boolean.class, Boolean.class, Boolean.class,
-                com.microsoft.copilot.generated.rpc.ProtocolExternalToolDefer.class, Boolean.class, Boolean.class,
-                Map.class, com.microsoft.copilot.generated.rpc.ProtocolExternalToolNamespace.class);
-        var definition = constructor.newInstance("lookup", "Description", null, Map.of("type", "object"), null, null,
-                true, com.microsoft.copilot.generated.rpc.ProtocolExternalToolDefer.NEVER, false, true, Map.of(), null);
-
-        assertNull(definition.exposure());
-        assertFalse(JSON.valueToTree(definition).has("exposure"));
-    }
-
-    @Test
-    @Tag("java-compatibility")
-    void legacyExtensionPolicyConstructorPreservesAbsentManagedSources() throws Exception {
-        var type = com.microsoft.copilot.generated.rpc.SessionExtensionsGetPolicyResult.class;
-        var constructor = type.getDeclaredConstructor(
-                com.microsoft.copilot.generated.rpc.StandaloneExtensionAdmission.class, Long.class, List.class);
-        var policy = constructor.newInstance(com.microsoft.copilot.generated.rpc.StandaloneExtensionAdmission.ALLOWED,
-                1L, List.of());
-        JsonNode json = JSON.valueToTree(policy);
-
-        assertEquals(3, json.size());
-        assertFalse(json.has("managedAllowedSources"));
-        assertEquals("allowed", json.path("standalone").textValue());
-        assertEquals(1L, json.path("enforcementVersion").longValue());
-        assertEquals(JSON.readTree("[]"), json.get("eligiblePluginEntries"));
     }
 
     @Test
@@ -204,7 +100,7 @@ class GeneratedBuilderEvolutionTest {
 
     @Test
     @Tag("java-compatibility")
-    void migratedConsumerPreservesExistingUserInputConstructorsAndWireValues() throws Exception {
+    void migratedBuilderConsumerPreservesFormerPositionalWireValues() throws Exception {
         Path source = Path.of(GeneratedBuilderEvolutionTest.class
                 .getResource("/generated-builder-evolution/consumers/ReleasedConstructorCaller.java").toURI());
         Path caller = tempDirectory.resolve("released-consumer");

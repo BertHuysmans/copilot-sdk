@@ -304,6 +304,32 @@ async fn connection_handlers_reject_duplicate_registration_and_report_errors() {
     .unwrap();
     assert_eq!(response["error"]["code"], -32603);
     assert_eq!(response["error"]["message"], "drain failed");
+    client
+        .register_request_handler("application.confirm", |_, _| async {
+            Err(copilot_sdk::Error::from_rpc(
+                -32023,
+                "Application confirmation failed",
+                Some(serde_json::json!({ "witness": "live-delegate" })),
+            ))
+        })
+        .unwrap();
+    let request =
+        serde_json::json!({"jsonrpc":"2.0","id":43,"method":"application.confirm","params":{}});
+    write_framed(&mut server_write, &serde_json::to_vec(&request).unwrap()).await;
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        read_framed(&mut server_read),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        response["error"],
+        serde_json::json!({
+            "code": -32023,
+            "message": "Application confirmation failed",
+            "data": { "witness": "live-delegate" },
+        }),
+    );
     client.force_stop();
 }
 

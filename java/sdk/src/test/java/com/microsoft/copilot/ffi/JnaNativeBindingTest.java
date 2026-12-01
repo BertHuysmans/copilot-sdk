@@ -58,6 +58,8 @@ class JnaNativeBindingTest {
         int hostStartReturn = 1;
         byte hostShutdownReturn = 1;
         int connectionOpenReturn = 1;
+        byte connectionAdmitReturn = 1;
+        UnsatisfiedLinkError connectionAdmitFailure;
         byte connectionWriteReturn = 1;
         byte connectionCloseReturn = 1;
         RuntimeException connectionCloseFailure;
@@ -91,6 +93,15 @@ class JnaNativeBindingTest {
             lastServerId = serverId;
             lastCallback = callback;
             return connectionOpenReturn;
+        }
+
+        @Override
+        public byte copilot_runtime_owned_host_connection_admit(int connectionId) {
+            lastConnectionId = connectionId;
+            if (connectionAdmitFailure != null) {
+                throw connectionAdmitFailure;
+            }
+            return connectionAdmitReturn;
         }
 
         @Override
@@ -184,6 +195,37 @@ class JnaNativeBindingTest {
 
         byte[] argv = "[\"copilot\"]".getBytes(StandardCharsets.UTF_8);
         assertEquals(0, binding.hostStart(argv, argv.length, null, 0), "hostStart must return 0 to signal failure");
+    }
+
+    @ParameterizedTest
+    @ValueSource(bytes = {0, 1, -1})
+    void controllerAdmissionPreservesConnectionAndNativeBoolean(byte result) {
+        StubRuntimeLibrary stub = new StubRuntimeLibrary();
+        stub.connectionAdmitReturn = result;
+        JnaNativeBinding binding = new JnaNativeBinding(stub);
+
+        assertEquals(result != 0, binding.connectionAdmitOwnedHost(21));
+        assertEquals(21, stub.lastConnectionId);
+    }
+
+    @Test
+    void olderRuntimeWithoutControllerAdmissionRemainsUsable() {
+        StubRuntimeLibrary stub = new StubRuntimeLibrary();
+        stub.connectionAdmitFailure = new UnsatisfiedLinkError(
+                "Error looking up function 'copilot_runtime_owned_host_connection_admit': undefined symbol");
+        JnaNativeBinding binding = new JnaNativeBinding(stub);
+
+        assertTrue(binding.connectionAdmitOwnedHost(21));
+    }
+
+    @Test
+    void controllerAdmissionDoesNotHideOtherLinkFailures() {
+        StubRuntimeLibrary stub = new StubRuntimeLibrary();
+        stub.connectionAdmitFailure = new UnsatisfiedLinkError("unrelated link failure");
+        JnaNativeBinding binding = new JnaNativeBinding(stub);
+
+        assertEquals(stub.connectionAdmitFailure,
+                assertThrows(UnsatisfiedLinkError.class, () -> binding.connectionAdmitOwnedHost(21)));
     }
 
     @Test

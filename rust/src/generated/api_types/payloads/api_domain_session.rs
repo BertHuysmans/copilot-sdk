@@ -3058,6 +3058,41 @@ pub struct SessionAuthLogoutUserRequest {
     pub auth_info: AuthInfo,
 }
 
+/// One resolved credential owner's selection and credential-free identity.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionAuthState {
+    /// Public identity from the same resolved account. Contains no credential.
+    pub auth_info: AuthIdentity,
+    /// Opaque credential-source identity, independent of Copilot user metadata.
+    pub selection_id: String,
+}
+crate::record_serde::wire_record!(SessionAuthState {
+    auth_info: "authInfo",
+    selection_id: "selectionId"
+});
+
+/// Options for resolving the session credential owner's current identity without applying credentials.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionAuthStateRequest {
+    /// Bounds the lookup in milliseconds. Omission or null means no deadline.
+    pub timeout_ms: Option<i64>,
+}
+crate::record_serde::wire_record!(SessionAuthStateRequest { timeout_ms: "timeoutMs" if is_none });
+
 /// Authentication status and account metadata for the session.
 ///
 /// <div class="warning">
@@ -5288,10 +5323,12 @@ crate::record_serde::wire_record!(SessionOpenGitOptions { coauthor_enabled: "coa
 pub struct SessionOpenHookOptions {
     /// Explicit discovery-only file-hook roots, separate from callback hooks and filesystem grants. Available without enableConfigDiscovery or enableFileHooks, which controls repository-origin hooks only; hook/managed disables still apply. Relative SDK paths resolve once when supplied against the request's effective workingDirectory; retained roots do not move on cwd changes. Null and omission are equivalent; [] clears only the explicit SDK contribution.
     pub directories: Option<Vec<String>>,
+    /// Live gate for host-discovered hooks: user hook files in the Copilot home hooks directory, hooks in the user settings file, and plugin hooks (installed plugins and plugin directories), including their startup prompts and hooks inside user or plugin custom agents the runtime discovers. Defaults to true. False stops these hooks without changing managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, hooks inside agents from explicit agent directories, or repository hooks (controlled by enableRepositoryHooks).
+    pub enable_host_hooks: Option<bool>,
     /// Live gate for repository-origin file hooks, including the primary repository, trusted repository-configured roots, and accepted startup additional directories (including CLI --add-dir). False suppresses these hooks; explicit hookDirectories and SDK callbacks are independent. Additional-root eligibility and the DISABLE_ADDITIONAL_DIRECTORY_HOOKS escape hatch are captured at create/cold resume, not expanded by later grants or feature-flag changes. Discovery uses containing Git roots, so supply only trusted repositories: commands and prompts need no further approval. Policy, hook-disable settings, and sandbox rules still apply. Provider-backed sessions skip repository hooks with a warning on omission, skip silently on false, and reject explicit true.
     pub enable_repository_hooks: Option<bool>,
 }
-crate::record_serde::wire_record!(SessionOpenHookOptions { directories: "directories" if is_none, enable_repository_hooks: "enableRepositoryHooks" if is_none });
+crate::record_serde::wire_record!(SessionOpenHookOptions { directories: "directories" if is_none, enable_host_hooks: "enableHostHooks" if is_none, enable_repository_hooks: "enableRepositoryHooks" if is_none });
 
 /// Model tuning and provider catalog.
 ///
@@ -7695,7 +7732,7 @@ pub struct SessionsReadPersistedEventsRequest {
     pub cursor: Option<String>,
     /// Direction to page through persisted history. Forward starts at the beginning; backward starts with the newest events. Events in each page remain chronological. This selects the initial read only; a continuation always uses the direction bound into its cursor.
     pub direction: Option<EventsReadDirection>,
-    /// Maximum number of events to return in this batch (1–1000, default 200). Pages may contain fewer events to keep the serialized event array within a soft 1 MiB budget including resolved binary assets; one oversized event is returned alone to guarantee progress.
+    /// Maximum number of independently returnable events in this batch (1–1000, default 200). A recorded built-in ask_user response, its direct durable session.binary_asset children, and intervening ancestry-transparent receipts stay in one chronological reconstruction unit, so this count and the soft 1 MiB serialized event-array budget may be exceeded when that unit is the page's first item. Other pages may contain fewer events to preserve the unit or stay within the byte budget; one other oversized event is returned alone to guarantee progress.
     pub max: Option<i64>,
     /// Session ID whose persisted event journal should be read.
     pub session_id: SessionId,
@@ -8177,10 +8214,12 @@ crate::record_serde::wire_record!(SessionUpdateGitOptions { coauthor_enabled: "c
 pub struct SessionUpdateHookOptions {
     /// Explicit discovery-only file-hook roots, separate from callback hooks and filesystem grants. Available without enableConfigDiscovery or enableFileHooks, which controls repository-origin hooks only; hook/managed disables still apply. Relative SDK paths resolve once when supplied against the request's effective workingDirectory; retained roots do not move on cwd changes. Null and omission are equivalent; [] clears only the explicit SDK contribution.
     pub directories: Option<Vec<String>>,
+    /// Whether to run host-discovered user and plugin hooks. False stops them at the next hook event; true reloads them from disk without replaying sessionStart hooks or startup prompts. Does not control managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, or repository hooks.
+    pub enable_host_hooks: Option<bool>,
     /// Whether to enable repository-origin file hooks from `.github/hooks/` and trusted repository-configured roots. Does not control explicit hookDirectories or SDK callback hooks.
     pub enable_repository_hooks: Option<bool>,
 }
-crate::record_serde::wire_record!(SessionUpdateHookOptions { directories: "directories" if is_none, enable_repository_hooks: "enableRepositoryHooks" if is_none });
+crate::record_serde::wire_record!(SessionUpdateHookOptions { directories: "directories" if is_none, enable_host_hooks: "enableHostHooks" if is_none, enable_repository_hooks: "enableRepositoryHooks" if is_none });
 
 /// Model tuning and provider catalog.
 ///
@@ -10453,6 +10492,59 @@ crate::record_serde::wire_record!(SessionExtensionsInspectServiceParams {
 ///
 /// </div>
 #[derive(Debug, Clone, Default)]
+pub(crate) struct SessionExtensionsGetHostStateParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionExtensionsGetHostStateParams {
+    session_id: "sessionId"
+});
+
+/// Canonical extension policy and readiness for an existing local session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SessionExtensionsGetHostStateResult {
+    /// Configuration directory from the canonical session settings, when set.
+    pub config_dir: Option<String>,
+    /// Extension configuration, session negotiation, or initial extension startup remains active.
+    pub initial_startup_pending: bool,
+    /// An SDK create or resume explicitly disabled extensions for this session.
+    pub user_opted_out: bool,
+}
+crate::record_serde::wire_record!(SessionExtensionsGetHostStateResult { config_dir: "configDir" if is_none, initial_startup_pending: "initialStartupPending", user_opted_out: "userOptedOut" });
+
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SessionExtensionsShutdownParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionExtensionsShutdownParams {
+    session_id: "sessionId"
+});
+
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
 pub struct SessionExtensionsGetPolicyParams {
     /// Target session identifier
     pub session_id: SessionId,
@@ -11156,6 +11248,57 @@ pub struct SessionModelGetCurrentResult {
     pub reasoning_effort: Option<String>,
 }
 crate::record_serde::wire_record!(SessionModelGetCurrentResult { activating_auto_tier: "activatingAutoTier" if is_none, auto_tier: "autoTier" if is_none, context_tier: "contextTier" if is_none, fusion_tier: "fusionTier" if is_none, model_id: "modelId" if is_none, pending_auto_tier: "pendingAutoTier" if is_none, plan_base_model_id: "planBaseModelId" if is_none, plan_base_provider_id: "planBaseProviderId" if is_none, provider_id: "providerId" if is_none, reasoning_effort: "reasoningEffort" if is_none });
+
+/// Host inputs for resolving the default model without retaining an agent's selection.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionModelResolveDefaultParams {
+    /// Original local attachment, supplied only by the trusted CLI bridge.
+    pub attach_id: Option<i64>,
+    /// Settings paths and host environment, read afresh for this request.
+    pub settings_context: ModelPickerSettingsContext,
+    /// Explicit command-line selection, when present.
+    pub cli_model: Option<String>,
+    /// The caller's exact catalog snapshot, in its original order.
+    /// An unavailable catalog must be an empty array, not a cached session catalog.
+    pub models: Vec<ModelDefaultResolutionCatalogEntry>,
+    /// Staff status captured by the host. Missing status means false.
+    pub is_staff: Option<bool>,
+    /// Whether the session currently permits Auto as a fallback.
+    pub auto_available: bool,
+    /// The host's current GPT-default experiment evaluation.
+    pub gpt_default_enabled: bool,
+}
+crate::record_serde::wire_record!(SessionModelResolveDefaultParams { attach_id: "attachId" if is_none, settings_context: "settingsContext", cli_model: "cliModel" if is_none, models: "models", is_staff: "isStaff" if is_none, auto_available: "autoAvailable", gpt_default_enabled: "gptDefaultEnabled" });
+
+/// Default selection facts. Resolution does not change the session or persisted settings.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionModelResolveDefaultResult {
+    /// Resolved model, omitted when no supported default exists.
+    pub model_id: Option<String>,
+    /// Provider identity attached to the resolved saved selection.
+    pub provider_id: Option<String>,
+    /// Reasoning effort to restore. Null explicitly clears an agent override.
+    pub reasoning_effort: Option<String>,
+    /// Resolver source annotation, distinct from a later model-switch source.
+    pub source: String,
+    /// Nonfatal selection warning. The runtime also logs resolver diagnostics.
+    pub warning: Option<String>,
+}
+crate::record_serde::wire_record!(SessionModelResolveDefaultResult { model_id: "modelId" if is_none, provider_id: "providerId" if is_none, reasoning_effort: "reasoningEffort", source: "source", warning: "warning" if is_none });
 
 /// A cached startup model snapshot and an optional one-time enablement prompt. This check never resolves credentials or fetches a catalog.
 ///
@@ -12827,6 +12970,23 @@ pub(crate) struct SessionRemoteWaitForStartResult {
 }
 crate::record_serde::wire_record!(SessionRemoteWaitForStartResult { error_message: "errorMessage" if is_none, started: "started" });
 
+/// The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionRemoteGetFrontendUrlResult {
+    /// Registered task URL, including its configured frontend origin, or null without an attachment.
+    pub frontend_url: Option<String>,
+}
+crate::record_serde::wire_record!(SessionRemoteGetFrontendUrlResult {
+    frontend_url: "frontendUrl"
+});
+
 /// GitHub URL and remote export and steering state, with an optional warning when cloud session storage policy refuses export.
 ///
 /// <div class="warning">
@@ -13701,6 +13861,21 @@ pub struct SessionGitHubAuthResolveCurrentAuthInfoParams {
 crate::record_serde::wire_record!(SessionGitHubAuthResolveCurrentAuthInfoParams {
     session_id: "sessionId"
 });
+
+/// Options for resolving the session credential owner's current identity without applying credentials.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionGitHubAuthResolveCurrentStateParams {
+    /// Bounds the lookup in milliseconds. Omission or null means no deadline.
+    pub timeout_ms: Option<i64>,
+}
+crate::record_serde::wire_record!(SessionGitHubAuthResolveCurrentStateParams { timeout_ms: "timeoutMs" if is_none });
 
 /// Identifies the target session.
 ///
@@ -20311,6 +20486,16 @@ crate::record_serde::wire_record!(SessionFsSqliteExistsParams {
 /// </div>
 pub type SessionAuthInfoResult = Option<AuthIdentity>;
 
+/// The resolved credential-owner state, or null when no account is available.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+pub type SessionAuthStateResult = Option<SessionAuthState>;
+
 /// Ordered client metadata outcomes for the requested local sessions.
 ///
 /// <div class="warning">
@@ -20419,6 +20604,16 @@ pub(crate) type SessionGitHubAuthGetCurrentAuthInfoResult = Option<AuthIdentity>
 ///
 /// </div>
 pub(crate) type SessionGitHubAuthResolveCurrentAuthInfoResult = Option<AuthIdentity>;
+
+/// The resolved credential-owner state, or null when no account is available.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+pub(crate) type SessionGitHubAuthResolveCurrentStateResult = Option<SessionAuthState>;
 
 /// Authentication accounts available to the internal session host.
 ///

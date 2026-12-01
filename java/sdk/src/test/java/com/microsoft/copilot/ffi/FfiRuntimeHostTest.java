@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -60,6 +61,11 @@ class FfiRuntimeHostTest {
 
     private abstract static class TestBinding implements NativeBinding {
         @Override
+        public boolean connectionAdmitOwnedHost(int connectionId) {
+            return true;
+        }
+
+        @Override
         public boolean connectionSetUiThreadHandler(int connectionId, boolean enabled) {
             throw new UnsupportedOperationException("UI scheduling is not exercised by this test");
         }
@@ -68,6 +74,33 @@ class FfiRuntimeHostTest {
         public boolean connectionRunUiAction(int connectionId, int actionId) {
             throw new UnsupportedOperationException("UI scheduling is not exercised by this test");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void startupRequiresControllerAdmissionAndRetainsHandlesForCleanup(boolean admitted) throws Exception {
+        NativeBinding binding = mock(NativeBinding.class);
+        when(binding.hostStart(any(), anyInt(), any(), anyInt())).thenReturn(11);
+        when(binding.connectionOpen(anyInt(), any(), any(), any(), anyInt(), any(), anyInt(), any(), anyInt()))
+                .thenReturn(21);
+        when(binding.connectionAdmitOwnedHost(21)).thenReturn(admitted);
+        when(binding.connectionClose(21)).thenReturn(true);
+        when(binding.hostShutdown(11)).thenReturn(true);
+
+        try (FfiRuntimeHost host = new FfiRuntimeHost(binding, "test-lib")) {
+            if (admitted) {
+                assertDoesNotThrow(() -> host.start(null, new CopilotClientOptions()));
+            } else {
+                var failure = assertThrows(IllegalStateException.class,
+                        () -> host.start(null, new CopilotClientOptions()));
+                assertEquals("Failed to admit the SDK-owned runtime controller.", failure.getMessage());
+            }
+        }
+
+        var cleanup = inOrder(binding);
+        cleanup.verify(binding).connectionAdmitOwnedHost(21);
+        cleanup.verify(binding).connectionClose(21);
+        cleanup.verify(binding).hostShutdown(11);
     }
 
     @ParameterizedTest

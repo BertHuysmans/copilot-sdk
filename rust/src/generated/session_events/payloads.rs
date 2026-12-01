@@ -64,6 +64,15 @@ pub enum SessionEventType {
     /// </div>
     #[serde(rename = "session.auto_tier_recommendation")]
     SessionAutoTierRecommendation,
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This type is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases.
+    ///
+    /// </div>
+    #[serde(rename = "session.feedback_nudge")]
+    SessionFeedbackNudge,
     #[serde(rename = "session.auto_tier_switch_failed")]
     SessionAutoTierSwitchFailed,
     #[serde(rename = "session.mode_changed")]
@@ -671,6 +680,15 @@ pub enum SessionEventData {
     /// </div>
     #[serde(rename = "session.auto_tier_recommendation")]
     SessionAutoTierRecommendation(SessionAutoTierRecommendationData),
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This type is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases.
+    ///
+    /// </div>
+    #[serde(rename = "session.feedback_nudge")]
+    SessionFeedbackNudge(SessionFeedbackNudgeData),
     #[serde(rename = "session.auto_tier_switch_failed")]
     SessionAutoTierSwitchFailed(SessionAutoTierSwitchFailedData),
     #[serde(rename = "session.mode_changed")]
@@ -1887,6 +1905,32 @@ pub struct SessionAutoTierRecommendationData {
 }
 crate::record_serde::wire_record!(SessionAutoTierRecommendationData {
     recommended_auto_tier: "recommendedAutoTier"
+});
+
+/// Session event "session.feedback_nudge". Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionFeedbackNudgeData {
+    /// User aborts after the first frustrated message.
+    pub abort_count: i64,
+    /// Failed or abandoned task outcomes after the first frustrated message.
+    pub failed_task_count: i64,
+    /// User messages the sentiment judge classified as frustrated with high confidence.
+    pub frustrated_message_count: i64,
+    /// User-initiated model switches after the first frustrated message.
+    pub model_switch_count: i64,
+}
+crate::record_serde::wire_record!(SessionFeedbackNudgeData {
+    abort_count: "abortCount",
+    failed_task_count: "failedTaskCount",
+    frustrated_message_count: "frustratedMessageCount",
+    model_switch_count: "modelSwitchCount"
 });
 
 /// Session event "session.auto_tier_switch_failed". A transient Auto preference failure emitted when the runtime cannot mint or accept a usable model and token pair. The previously effective preference remains active, so SDK clients can surface a non-blocking failure without changing their committed-tier state. This event is ephemeral and is not persisted or replayed on resume.
@@ -4866,76 +4910,134 @@ pub struct AssistantUsageData {
 }
 
 /// Session event "prompt_cache_break". A detected loss of a previously cached prompt prefix
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PromptCacheBreakData {
     /// Request state whose cached prefix fell short
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) after_request: Option<serde_json::Value>,
     /// Name of the sub-agent whose conversation broke, stamped by the parent bridge
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) agent_name: Option<String>,
     /// Request state that established the prior cache frontier
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) before_request: Option<serde_json::Value>,
     /// Names of the cache-configuration fields that changed
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cache_config_changed_fields: Option<Vec<String>>,
     /// All reasons that contributed to the cache break, ordered by precedence
     pub contributing_reasons: Vec<String>,
+    /// Tokens the provider re-processed that the previous request had cached and this request still sent: the frontier capped at this prompt, less the tokens that survived
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) excess_tokens: Option<i64>,
     /// Prior cached prompt frontier in tokens
     pub frontier_tokens: i64,
     /// Model that held the prior cache frontier, when the call changed models
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model_from: Option<String>,
     /// Model this call targeted, when the call changed models
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model_to: Option<String>,
     /// The highest-precedence reason for the cache break
     pub primary_reason: String,
     /// Fraction of the prior cache frontier that survived
     pub retention_ratio: f64,
+    /// Field groups of the first rewritten message that changed: role, content, tool_calls, reasoning, or other
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_changed_fields: Option<Vec<String>>,
+    /// Whether the surviving cached tokens reach at least half of rewriteTokenOffset; false means the cache was lost before the rewrite point
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_explains_shortfall: Option<bool>,
+    /// Whether rewriteMessageIndex is the exact first rewritten message rather than an upper bound
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_index_exact: Option<bool>,
+    /// Every conversation message before this index is unchanged; equals rewriteMessageIndex when the rewrite position is exact
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_index_lower_bound: Option<i64>,
+    /// Whether the rewrite inserted a message in front of the previous one rather than editing it
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_is_insertion: Option<bool>,
     /// Index of the first conversation message whose content changed
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rewrite_message_index: Option<i64>,
+    /// Part kinds of the first rewritten message, for example text, image, or tool_call
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_part_kinds: Option<Vec<String>>,
+    /// Part kinds the first rewritten message had in the previous request
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_previous_part_kinds: Option<Vec<String>>,
+    /// Role of the first rewritten message, when its position is exact
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_role: Option<String>,
     /// Shape of the history rewrite, for example whether the history grew or shrank
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rewrite_shape: Option<String>,
     /// Subsystems that announced a history rewrite before this call, for example compaction or truncation
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rewrite_source: Option<Vec<String>>,
+    /// Estimated prompt tokens before the earliest possible rewrite position
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rewrite_token_offset: Option<i64>,
     /// Cached prefix tokens lost since the prior call
     pub shortfall_tokens: i64,
     /// Number of cached prefix tokens that survived
     pub survived_tokens: i64,
     /// Names of the system-prompt segments whose content changed
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) system_segments_changed: Option<Vec<String>>,
     /// Telemetry-safe names of tools added since the prior call
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_added: Option<Vec<String>>,
     /// Raw names of tools added since the prior call, restricted because a tool name can be user-authored
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_added_raw: Option<Vec<String>>,
     /// Telemetry-safe names of tools whose definition changed since the prior call
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_redefined: Option<Vec<String>>,
     /// Changed definition parts of redefined tools, as `tool:part` entries; property-level parts only for telemetry-safe tools, whose other names are hashed
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_redefined_parts: Option<Vec<String>>,
     /// Raw names of tools redefined since the prior call, restricted because a tool name can be user-authored
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_redefined_raw: Option<Vec<String>>,
     /// Telemetry-safe names of tools removed since the prior call
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_removed: Option<Vec<String>>,
     /// Raw names of tools removed since the prior call, restricted because a tool name can be user-authored
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_removed_raw: Option<Vec<String>>,
     /// Whether the tool list kept its members but changed their order
     #[doc(hidden)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tools_reordered: Option<bool>,
 }
-crate::record_serde::wire_record!(PromptCacheBreakData { after_request: "afterRequest" if is_none, agent_name: "agentName" if is_none, before_request: "beforeRequest" if is_none, cache_config_changed_fields: "cacheConfigChangedFields" if is_none, contributing_reasons: "contributingReasons", frontier_tokens: "frontierTokens", model_from: "modelFrom" if is_none, model_to: "modelTo" if is_none, primary_reason: "primaryReason", retention_ratio: "retentionRatio", rewrite_message_index: "rewriteMessageIndex" if is_none, rewrite_shape: "rewriteShape" if is_none, rewrite_source: "rewriteSource" if is_none, shortfall_tokens: "shortfallTokens", survived_tokens: "survivedTokens", system_segments_changed: "systemSegmentsChanged" if is_none, tools_added: "toolsAdded" if is_none, tools_added_raw: "toolsAddedRaw" if is_none, tools_redefined: "toolsRedefined" if is_none, tools_redefined_parts: "toolsRedefinedParts" if is_none, tools_redefined_raw: "toolsRedefinedRaw" if is_none, tools_removed: "toolsRemoved" if is_none, tools_removed_raw: "toolsRemovedRaw" if is_none, tools_reordered: "toolsReordered" if is_none });
 
 /// Content-free structural summary of the failing request for diagnosing malformed 4xx calls
 #[derive(Debug, Clone, Default)]

@@ -29,7 +29,7 @@ public record HostGitHubEnvironmentOptions(
     @JsonProperty("name") String name,
     /** Stable application installation identity, reused across host restarts. */
     @JsonProperty("computeId") String computeId,
-    /** Require sealed, connection-bound authentication (default true), independent of listener address. False permits unsealed direct credentials and unbound sealed relay credentials; use only when the caller fully controls and trusts the direct transport. Relay token encryption remains mandatory. */
+    /** Require sealed, connection-bound authentication for relay clients (default true). False permits unbound sealed relay credentials for compatibility; these credentials are replayable. Direct listeners always require sealed, connection-bound authentication. Relay token encryption remains mandatory. */
     @JsonProperty("requireConnectionBinding") Boolean requireConnectionBinding
 ) {
 

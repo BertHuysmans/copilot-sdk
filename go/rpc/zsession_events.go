@@ -192,6 +192,9 @@ const (
 	SessionEventTypeSessionError                       SessionEventType = "session.error"
 	SessionEventTypeSessionExtensionsAttachmentsPushed SessionEventType = "session.extensions.attachments_pushed"
 	SessionEventTypeSessionExtensionsLoaded            SessionEventType = "session.extensions_loaded"
+	// Experimental: SessionEventTypeSessionFeedbackNudge identifies an experimental event that
+	// may change or be removed.
+	SessionEventTypeSessionFeedbackNudge SessionEventType = "session.feedback_nudge"
 	// Experimental: SessionEventTypeSessionFusionCompleted identifies an experimental event
 	// that may change or be removed.
 	SessionEventTypeSessionFusionCompleted SessionEventType = "session.fusion_completed"
@@ -340,6 +343,9 @@ type PromptCacheBreakData struct {
 	CacheConfigChangedFields []string `json:"cacheConfigChangedFields,omitzero"`
 	// All reasons that contributed to the cache break, ordered by precedence
 	ContributingReasons []string `json:"contributingReasons"`
+	// Tokens the provider re-processed that the previous request had cached and this request still sent: the frontier capped at this prompt, less the tokens that survived
+	// Internal: ExcessTokens is part of the SDK's internal API surface and is not intended for external use.
+	ExcessTokens *int64 `json:"excessTokens,omitempty"`
 	// Prior cached prompt frontier in tokens
 	FrontierTokens int64 `json:"frontierTokens"`
 	// Model that held the prior cache frontier, when the call changed models
@@ -352,15 +358,42 @@ type PromptCacheBreakData struct {
 	PrimaryReason string `json:"primaryReason"`
 	// Fraction of the prior cache frontier that survived
 	RetentionRatio float64 `json:"retentionRatio"`
+	// Field groups of the first rewritten message that changed: role, content, tool_calls, reasoning, or other
+	// Internal: RewriteChangedFields is part of the SDK's internal API surface and is not intended for external use.
+	RewriteChangedFields []string `json:"rewriteChangedFields,omitzero"`
+	// Whether the surviving cached tokens reach at least half of rewriteTokenOffset; false means the cache was lost before the rewrite point
+	// Internal: RewriteExplainsShortfall is part of the SDK's internal API surface and is not intended for external use.
+	RewriteExplainsShortfall *bool `json:"rewriteExplainsShortfall,omitempty"`
+	// Whether rewriteMessageIndex is the exact first rewritten message rather than an upper bound
+	// Internal: RewriteIndexExact is part of the SDK's internal API surface and is not intended for external use.
+	RewriteIndexExact *bool `json:"rewriteIndexExact,omitempty"`
+	// Every conversation message before this index is unchanged; equals rewriteMessageIndex when the rewrite position is exact
+	// Internal: RewriteIndexLowerBound is part of the SDK's internal API surface and is not intended for external use.
+	RewriteIndexLowerBound *int64 `json:"rewriteIndexLowerBound,omitempty"`
+	// Whether the rewrite inserted a message in front of the previous one rather than editing it
+	// Internal: RewriteIsInsertion is part of the SDK's internal API surface and is not intended for external use.
+	RewriteIsInsertion *bool `json:"rewriteIsInsertion,omitempty"`
 	// Index of the first conversation message whose content changed
 	// Internal: RewriteMessageIndex is part of the SDK's internal API surface and is not intended for external use.
 	RewriteMessageIndex *int64 `json:"rewriteMessageIndex,omitempty"`
+	// Part kinds of the first rewritten message, for example text, image, or tool_call
+	// Internal: RewritePartKinds is part of the SDK's internal API surface and is not intended for external use.
+	RewritePartKinds []string `json:"rewritePartKinds,omitzero"`
+	// Part kinds the first rewritten message had in the previous request
+	// Internal: RewritePreviousPartKinds is part of the SDK's internal API surface and is not intended for external use.
+	RewritePreviousPartKinds []string `json:"rewritePreviousPartKinds,omitzero"`
+	// Role of the first rewritten message, when its position is exact
+	// Internal: RewriteRole is part of the SDK's internal API surface and is not intended for external use.
+	RewriteRole *string `json:"rewriteRole,omitempty"`
 	// Shape of the history rewrite, for example whether the history grew or shrank
 	// Internal: RewriteShape is part of the SDK's internal API surface and is not intended for external use.
 	RewriteShape *string `json:"rewriteShape,omitempty"`
 	// Subsystems that announced a history rewrite before this call, for example compaction or truncation
 	// Internal: RewriteSource is part of the SDK's internal API surface and is not intended for external use.
 	RewriteSource []string `json:"rewriteSource,omitzero"`
+	// Estimated prompt tokens before the earliest possible rewrite position
+	// Internal: RewriteTokenOffset is part of the SDK's internal API surface and is not intended for external use.
+	RewriteTokenOffset *int64 `json:"rewriteTokenOffset,omitempty"`
 	// Cached prefix tokens lost since the prior call
 	ShortfallTokens int64 `json:"shortfallTokens"`
 	// Number of cached prefix tokens that survived
@@ -2285,6 +2318,22 @@ func (*SessionAutoTierRecommendationData) sessionEventData() {}
 func (*SessionAutoTierRecommendationData) Type() SessionEventType {
 	return SessionEventTypeSessionAutoTierRecommendation
 }
+
+// Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.
+// Experimental: SessionFeedbackNudgeData is part of an experimental API and may change or be removed.
+type SessionFeedbackNudgeData struct {
+	// User aborts after the first frustrated message.
+	AbortCount int64 `json:"abortCount"`
+	// Failed or abandoned task outcomes after the first frustrated message.
+	FailedTaskCount int64 `json:"failedTaskCount"`
+	// User messages the sentiment judge classified as frustrated with high confidence.
+	FrustratedMessageCount int64 `json:"frustratedMessageCount"`
+	// User-initiated model switches after the first frustrated message.
+	ModelSwitchCount int64 `json:"modelSwitchCount"`
+}
+
+func (*SessionFeedbackNudgeData) sessionEventData()      {}
+func (*SessionFeedbackNudgeData) Type() SessionEventType { return SessionEventTypeSessionFeedbackNudge }
 
 // MCP App view called a tool on a connected MCP server (SEP-1865)
 type MCPAppToolCallCompleteData struct {

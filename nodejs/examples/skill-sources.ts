@@ -26,6 +26,13 @@ export async function inspectSessionSkillSources(
     return result;
 }
 
+export async function toggleSessionSkill(session: CopilotSession, name: string): Promise<void> {
+    await session.rpc.skills.disable({ name });
+    console.log(`${name}: disabled`);
+    await session.rpc.skills.enable({ name });
+    console.log(`${name}: enabled`);
+}
+
 /** Preview mounted plugins and their MCP configuration without starting servers. */
 export async function inspectPluginSources(
     client: CopilotClient,

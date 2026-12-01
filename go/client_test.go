@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -321,7 +322,7 @@ func connectRuntimeProcess(t *testing.T, client *Client, helperTest, env string)
 		<-done
 	})
 	transport := jsonrpc2.NewClient(stdin, stdout)
-	transport.SetProcessDone(client.processDone, client.processErrorPtr)
+	transport.SetProcessDone(client.processDone, client.processErrorPtr, 0)
 	client.client, client.RPC, client.internalRPC = transport, rpc.NewServerRPC(transport), rpc.NewInternalServerRPC(transport)
 	client.setupNotificationHandler()
 	transport.Start()
@@ -1229,7 +1230,7 @@ func TestClient_StopDrainsShutdownResponseAfterProcessExit(t *testing.T) {
 				rpcClient, server, _ := newRuntimeShutdownRpcPair(t)
 				done := make(chan struct{})
 				processErr := errors.New("CLI process exited unexpectedly")
-				rpcClient.SetProcessDone(done, &processErr)
+				rpcClient.SetProcessDone(done, &processErr, 0)
 				client := &Client{
 					process:         &exec.Cmd{},
 					client:          rpcClient,
@@ -1337,56 +1338,50 @@ func TestClient_StopStartsIndependentDetachesWithinSharedDeadline(t *testing.T) 
 }
 
 func TestClient_StopShutsDownRuntimeWhenSessionDetachNeverAnswers(t *testing.T) {
-	previousTimeout := runtimeShutdownTimeout
-	runtimeShutdownTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { runtimeShutdownTimeout = previousTimeout })
-
-	rpcClient, server, shutdownCalled := newRuntimeShutdownRpcPair(t)
-	t.Cleanup(server.Stop)
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	server.SetRequestHandler("session.detach", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
-		<-release
-		return []byte(`{"success":true}`), nil
-	})
-	sessions := make(map[string]*Session)
-	for _, id := range []string{"session-1", "session-2"} {
-		sessions[id] = newSession(id, rpcClient, "", false)
-	}
-	client := &Client{
-		process:     &exec.Cmd{},
-		client:      rpcClient,
-		RPC:         rpc.NewServerRPC(rpcClient),
-		sessions:    sessions,
-		processDone: make(chan struct{}),
-	}
-	close(client.processDone)
-
-	stopped := make(chan error, 1)
-	go func() { stopped <- client.Stop() }()
-	var err error
-	select {
-	case err = <-stopped:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Stop did not return while session.detach went unanswered")
-	}
-
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Stop error = %v, want a session.detach deadline error", err)
-	}
-	for _, id := range []string{"session-1", "session-2"} {
-		if !strings.Contains(err.Error(), "failed to disconnect session "+id) {
-			t.Errorf("Stop error = %v, want a disconnect failure for %s", err, id)
+	// The bubble's clock passes the shared deadline only once every goroutine
+	// is blocked, so the deadline that expires the detaches cannot also expire
+	// the runtime.shutdown request that follows them.
+	synctest.Test(t, func(t *testing.T) {
+		rpcClient, server, shutdownCalled := newRuntimeShutdownRpcPair(t)
+		t.Cleanup(server.Stop)
+		release := make(chan struct{})
+		t.Cleanup(func() { close(release) })
+		server.SetRequestHandler("session.detach", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+			<-release
+			return []byte(`{"success":true}`), nil
+		})
+		sessions := make(map[string]*Session)
+		for _, id := range []string{"session-1", "session-2"} {
+			sessions[id] = newSession(id, rpcClient, "", false)
 		}
-	}
-	select {
-	case <-shutdownCalled:
-	default:
-		t.Fatal("Stop did not request runtime.shutdown")
-	}
-	if len(client.sessions) != 0 {
-		t.Fatal("Stop did not clear sessions")
-	}
+		client := &Client{
+			process:     &exec.Cmd{},
+			client:      rpcClient,
+			RPC:         rpc.NewServerRPC(rpcClient),
+			sessions:    sessions,
+			processDone: make(chan struct{}),
+		}
+		close(client.processDone)
+
+		err := client.Stop()
+
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Stop error = %v, want a session.detach deadline error", err)
+		}
+		for _, id := range []string{"session-1", "session-2"} {
+			if !strings.Contains(err.Error(), "failed to disconnect session "+id) {
+				t.Errorf("Stop error = %v, want a disconnect failure for %s", err, id)
+			}
+		}
+		select {
+		case <-shutdownCalled:
+		default:
+			t.Fatal("Stop did not request runtime.shutdown")
+		}
+		if len(client.sessions) != 0 {
+			t.Fatal("Stop did not clear sessions")
+		}
+	})
 }
 
 func TestClient_StopClosesTransportWhenSessionDetachWriteStalls(t *testing.T) {
@@ -3996,6 +3991,56 @@ func TestClient_CreateSessionFailureClosesRegisteredSession(t *testing.T) {
 	}
 }
 
+func TestClient_UnopenedSessionFSProviderValidatesCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		caps *SessionFSCapabilities
+		want string
+	}{
+		{"binary", &SessionFSCapabilities{Binary: true}, "SessionFSBinaryProvider"},
+		{"range", &SessionFSCapabilities{ReadFileRange: true}, "SessionFSReadFileRangeProvider"},
+		{"sqlite", &SessionFSCapabilities{Sqlite: true}, "SessionFSSqliteProvider"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport, runtime, _ := newRuntimeShutdownRpcPair(t)
+			t.Cleanup(transport.Stop)
+			t.Cleanup(runtime.Stop)
+			var resolved []string
+			client := &Client{
+				client:   transport,
+				sessions: make(map[string]*Session),
+				options: *(&ClientOptions{
+					Mode:      ModeCodingAgent,
+					SessionFS: &SessionFSConfig{Capabilities: tc.caps},
+					ResolveSessionFSProvider: func(sessionID string) SessionFSProvider {
+						resolved = append(resolved, sessionID)
+						return noSQLiteSessionFSProvider{}
+					},
+				}).normalize(),
+			}
+			client.setupNotificationHandler()
+			_, err := runtime.Request(t.Context(), "canvas.close", map[string]any{
+				"sessionId": "unopened", "instanceId": "canvas", "canvasId": "canvas", "extensionId": "extension",
+			})
+			if err == nil || !strings.Contains(err.Error(), "No canvas handler") {
+				t.Fatalf("canvas error = %v", err)
+			}
+			if len(resolved) != 0 {
+				t.Fatalf("canvas activated filesystem resolver: %v", resolved)
+			}
+			_, err = runtime.Request(t.Context(), "sessionFs.readFile", map[string]any{
+				"sessionId": "unopened", "path": "/file",
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("read error = %v, want %s", err, tc.want)
+			}
+			if !slices.Equal(resolved, []string{"unopened"}) {
+				t.Fatalf("resolved = %v", resolved)
+			}
+		})
+	}
+}
+
 func TestClient_CreateSessionInitializationFailureClosesRegisteredSession(t *testing.T) {
 	rpcClient, server, _ := newRuntimeShutdownRpcPair(t)
 	t.Cleanup(server.Stop)
@@ -4328,7 +4373,7 @@ func TestClient_CreateSessionDeletesCloudSessionWhenBinaryProviderValidationFail
 	_, err := client.CreateSession(t.Context(), &CreateSessionOptions{Cloud: &CloudSessionOptions{
 		Repository: &CloudSessionRepository{Owner: "github", Name: "copilot-sdk", Branch: "main"},
 	}, Permissions: SessionPermissionOptions{OnRequest: PermissionHandler.ApproveAll}, State: SessionStateOptions{CreateSessionFSProvider: func(*Session) SessionFSProvider {
-		return nil
+		return noSQLiteSessionFSProvider{}
 	}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "does not implement SessionFSBinaryProvider") {

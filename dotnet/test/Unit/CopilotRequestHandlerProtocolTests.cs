@@ -15,7 +15,8 @@ namespace Microsoft.Copilot.Test.Unit;
 
 public sealed class CopilotRequestHandlerProtocolTests
 {
-    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(5);
+    // A backstop against a hang, never a measurement.
+    private static readonly TimeSpan s_hangBackstop = TimeSpan.FromMinutes(1);
 
     [Fact]
     public async Task FramesAfterRequestFinished_AreIgnored()
@@ -29,7 +30,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         await peer.AcknowledgeAsync(end);
 
         var pending = peer.PendingRequests();
-        var deadline = DateTime.UtcNow + s_timeout;
+        var deadline = DateTime.UtcNow + s_hangBackstop;
         while (pending.Count != 0 && DateTime.UtcNow < deadline)
         {
             await Task.Delay(10);
@@ -86,7 +87,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         foreach (var id in ids)
         {
             await peer.SendMessageAsync("reused-socket", "message", id);
-            var message = await handler.Messages.Reader.ReadAsync().AsTask().WaitAsync(s_timeout);
+            var message = await handler.Messages.Reader.ReadAsync().AsTask().WaitAsync(s_hangBackstop);
             Assert.Equal(id, message.AgentInvocationId);
             Assert.Equal("message", message.GetText());
             Assert.False(message.IsBinary);
@@ -110,7 +111,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         {
             ["Content-Type"] = ["application/json"],
         });
-        Assert.Equal("application/json", await handler.ContentType.Task.WaitAsync(s_timeout));
+        Assert.Equal("application/json", await handler.ContentType.Task.WaitAsync(s_hangBackstop));
 
         await peer.AcknowledgeAsync(await peer.NextMethodAsync());
         var end = await peer.NextMethodAsync();
@@ -128,7 +129,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         {
             await peer.BeginRequestAsync();
             await peer.AcknowledgeAsync(await peer.NextMethodAsync());
-            await content.Started.Task.WaitAsync(s_timeout);
+            await content.Started.Task.WaitAsync(s_hangBackstop);
 
             await peer.CancelRequestAsync();
             var error = await peer.NextMethodAsync();
@@ -185,7 +186,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         Assert.True(end.GetProperty("params").GetProperty("end").GetBoolean());
         Assert.False(end.GetProperty("params").TryGetProperty("error", out _));
         await peer.AcknowledgeAsync(end);
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
     }
 
     [Fact]
@@ -214,7 +215,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         Assert.True(error.GetProperty("params").GetProperty("end").GetBoolean());
         Assert.Equal("upstream failed", error.GetProperty("params").GetProperty("error").GetProperty("message").GetString());
         await peer.AcknowledgeAsync(error);
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
     }
 
     [Fact]
@@ -233,7 +234,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         var error = await peer.NextMethodAsync();
         Assert.True(error.GetProperty("params").GetProperty("end").GetBoolean());
         Assert.Equal("cancelled", error.GetProperty("params").GetProperty("error").GetProperty("code").GetString());
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
         await peer.AcknowledgeAsync(error);
     }
 
@@ -245,13 +246,13 @@ public sealed class CopilotRequestHandlerProtocolTests
 
         await peer.BeginRequestAsync();
         await peer.AcknowledgeAsync(await peer.NextMethodAsync());
-        await source.ReadStarted.WaitAsync(s_timeout);
+        await source.ReadStarted.WaitAsync(s_hangBackstop);
 
         await peer.CancelRequestAsync();
         var error = await peer.NextMethodAsync();
         Assert.True(error.GetProperty("params").GetProperty("end").GetBoolean());
         Assert.Equal("cancelled", error.GetProperty("params").GetProperty("error").GetProperty("code").GetString());
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
         await peer.AcknowledgeAsync(error);
     }
 
@@ -265,7 +266,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         await using var peer = await ProtocolPeer.StartAsync(new CopilotRequestHandler());
 
         await peer.BeginRequestAsync(url: $"http://127.0.0.1:{port}/chat/completions");
-        using var connection = await upstream.AcceptTcpClientAsync().WaitAsync(s_timeout);
+        using var connection = await upstream.AcceptTcpClientAsync().WaitAsync(s_hangBackstop);
         var upstreamStream = connection.GetStream();
         await ReadRequestHeadAsync(upstreamStream);
         // Cross HttpClient's former 100-second deadline using only the public protocol.
@@ -281,7 +282,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         Assert.True(error.GetProperty("params").GetProperty("end").GetBoolean());
         Assert.Equal("cancelled", error.GetProperty("params").GetProperty("error").GetProperty("code").GetString());
         await peer.AcknowledgeAsync(error);
-        Assert.Equal(0, await upstreamStream.ReadAsync(new byte[1]).AsTask().WaitAsync(s_timeout));
+        Assert.Equal(0, await upstreamStream.ReadAsync(new byte[1]).AsTask().WaitAsync(s_hangBackstop));
     }
 
     [Fact]
@@ -296,7 +297,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         var first = await peer.NextMethodAsync();
 
         await peer.RejectAsync(first, "write rejected");
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
         var error = await peer.NextMethodAsync();
         Assert.Contains(
             "write rejected",
@@ -317,7 +318,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         Assert.Equal("first"u8.ToArray(), Data(await peer.NextMethodAsync()));
 
         peer.CloseConnection();
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
     }
 
     [Fact]
@@ -328,10 +329,10 @@ public sealed class CopilotRequestHandlerProtocolTests
 
         await peer.BeginRequestAsync();
         await peer.AcknowledgeAsync(await peer.NextMethodAsync());
-        await source.ReadStarted.WaitAsync(s_timeout);
+        await source.ReadStarted.WaitAsync(s_hangBackstop);
 
         peer.CloseConnection();
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
     }
 
     [Theory]
@@ -345,8 +346,8 @@ public sealed class CopilotRequestHandlerProtocolTests
 
         await peer.BeginRequestAsync();
         await peer.AcknowledgeAsync(await peer.NextMethodAsync());
-        await source.ReadStarted.WaitAsync(s_timeout);
-        var context = await handler.ReceivedContext.Task.WaitAsync(s_timeout);
+        await source.ReadStarted.WaitAsync(s_hangBackstop);
+        var context = await handler.ReceivedContext.Task.WaitAsync(s_hangBackstop);
 
         var releaseCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stoppingThreadId = Environment.CurrentManagedThreadId;
@@ -376,9 +377,9 @@ public sealed class CopilotRequestHandlerProtocolTests
         finally
         {
             releaseCancellation.TrySetResult();
-            await stopping.WaitAsync(s_timeout);
+            await stopping.WaitAsync(s_hangBackstop);
         }
-        await source.Disposed.WaitAsync(s_timeout);
+        await source.Disposed.WaitAsync(s_hangBackstop);
     }
 
     private static string? Method(JsonElement message) =>
@@ -399,7 +400,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         var buffer = new byte[1024];
         while (!received.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
         {
-            var read = await stream.ReadAsync(buffer).AsTask().WaitAsync(s_timeout);
+            var read = await stream.ReadAsync(buffer).AsTask().WaitAsync(s_hangBackstop);
             Assert.NotEqual(0, read);
             received.Append(Encoding.ASCII.GetString(buffer, 0, read));
         }
@@ -539,10 +540,10 @@ public sealed class CopilotRequestHandlerProtocolTests
             _items.Writer.WriteAsync(new ReadItem(Data: null, Error: null, End: true));
 
         internal Task WaitForReadsAsync(int expected) =>
-            _progress.WaitForAsync(() => ReadCount >= expected, s_timeout);
+            _progress.WaitForAsync(() => ReadCount >= expected, s_hangBackstop);
 
         internal Task WaitForBytesAsync(int expected) =>
-            _progress.WaitForAsync(() => BytesRead >= expected, s_timeout);
+            _progress.WaitForAsync(() => BytesRead >= expected, s_hangBackstop);
 
         public override int Read(byte[] buffer, int offset, int count) =>
             throw new NotSupportedException();
@@ -651,10 +652,10 @@ public sealed class CopilotRequestHandlerProtocolTests
                 Models = new ClientModelOptions { RequestHandler = handler }
             });
             var startTask = client.StartAsync();
-            var tcpClient = await listener.AcceptTcpClientAsync().WaitAsync(s_timeout);
+            var tcpClient = await listener.AcceptTcpClientAsync().WaitAsync(s_hangBackstop);
             var stream = tcpClient.GetStream();
 
-            var connect = await ReadFrameAsync(stream, CancellationToken.None).WaitAsync(s_timeout);
+            var connect = await ReadFrameAsync(stream, CancellationToken.None).WaitAsync(s_hangBackstop);
             Assert.Equal("connect", Method(connect));
             await WriteResultAsync(
                 stream,
@@ -669,7 +670,7 @@ public sealed class CopilotRequestHandlerProtocolTests
                 },
                 CancellationToken.None);
 
-            var setProvider = await ReadFrameAsync(stream, CancellationToken.None).WaitAsync(s_timeout);
+            var setProvider = await ReadFrameAsync(stream, CancellationToken.None).WaitAsync(s_hangBackstop);
             Assert.Equal("llmInference.setProvider", Method(setProvider));
             await WriteResultAsync(
                 stream,
@@ -682,7 +683,7 @@ public sealed class CopilotRequestHandlerProtocolTests
                 },
                 CancellationToken.None);
 
-            await startTask.WaitAsync(s_timeout);
+            await startTask.WaitAsync(s_hangBackstop);
             return new ProtocolPeer(client, tcpClient);
         }
 
@@ -759,7 +760,7 @@ public sealed class CopilotRequestHandlerProtocolTests
         internal async Task<JsonElement> NextMethodAsync(CancellationToken cancellationToken = default)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(s_timeout);
+            timeout.CancelAfter(s_hangBackstop);
             while (true)
             {
                 var message = await _messages.Reader.ReadAsync(timeout.Token);
@@ -779,7 +780,7 @@ public sealed class CopilotRequestHandlerProtocolTests
 
         internal async Task ExpectSuccessfulResponseAsync(int id)
         {
-            using var timeout = new CancellationTokenSource(s_timeout);
+            using var timeout = new CancellationTokenSource(s_hangBackstop);
             while (true)
             {
                 var response = await _messages.Reader.ReadAsync(timeout.Token);

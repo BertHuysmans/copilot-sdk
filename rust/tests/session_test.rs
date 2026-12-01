@@ -2076,6 +2076,42 @@ async fn send_forwards_client_turn_id_only_when_set() {
 }
 
 #[tokio::test]
+async fn send_forwards_agent_authored_only_when_marked() {
+    let (session, mut server) = create_session_pair().await;
+    let session = Arc::new(session);
+
+    let handle = tokio::spawn({
+        let session = session.clone();
+        async move {
+            session
+                .send(MessageOptions::new("relayed").with_agent_authored(true))
+                .await
+        }
+    });
+    let request = server.read_request().await;
+    assert_eq!(request["params"]["agentAuthored"], true);
+    server.respond(&request, serde_json::json!({})).await;
+    timeout(TIMEOUT, handle).await.unwrap().unwrap().unwrap();
+
+    let handle = tokio::spawn({
+        let session = session.clone();
+        async move {
+            session
+                .send(MessageOptions::new("plain").with_agent_authored(false))
+                .await
+        }
+    });
+    let request = server.read_request().await;
+    assert!(
+        request["params"].get("agentAuthored").is_none(),
+        "agentAuthored should be omitted when unmarked, got: {}",
+        request["params"]
+    );
+    server.respond(&request, serde_json::json!({})).await;
+    timeout(TIMEOUT, handle).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn typed_replay_read_preserves_checkpoint_metadata() {
     use copilot_sdk::rpc::{EventLogReadRequest, EventsReadView};
 

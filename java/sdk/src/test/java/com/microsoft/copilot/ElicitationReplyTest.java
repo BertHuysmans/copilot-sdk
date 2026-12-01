@@ -60,6 +60,9 @@ class ElicitationReplyTest {
             return CompletableFuture.completedFuture(null);
         });
         session = new CopilotSession(SESSION_ID, rpc);
+        // Handlers run inline, so every reply a dispatch produces from completed
+        // futures has been sent when dispatch returns.
+        session.setExecutor(Runnable::run);
     }
 
     @Test
@@ -205,7 +208,7 @@ class ElicitationReplyTest {
         ObjectNode reply = replies.poll(5, TimeUnit.SECONDS);
         assertNotNull(reply, "No reply for " + requestId);
         assertEquals(requestId, reply.path("requestId").asText());
-        assertNull(replies.poll(200, TimeUnit.MILLISECONDS), "More than one reply for " + requestId);
+        assertNull(replies.poll(), "More than one reply for " + requestId);
         return reply;
     }
 

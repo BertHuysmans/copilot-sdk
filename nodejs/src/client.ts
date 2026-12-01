@@ -1104,6 +1104,9 @@ export class CopilotClient {
         lock: Promise.resolve(),
     };
     private sessionLifecycleHandlers: Set<SessionLifecycleHandler> = new Set();
+    private extensionHostStateHandlers = new Set<{
+        handler: (sessionId: string) => void | Promise<void>;
+    }>();
     private typedLifecycleHandlers: Map<
         SessionLifecycleEventType,
         Set<(event: SessionLifecycleEvent) => void>
@@ -2874,6 +2877,7 @@ export class CopilotClient {
                         Object.values(config.hooks?.handlers).some(Boolean)
                     ),
                     enableRepositoryHooks: config.hooks?.enableRepositoryHooks,
+                    enableHostHooks: config.hooks?.enableHostHooks,
                     directories: config.hooks?.directories,
                 },
                 workingDirectory: config.workingDirectory,
@@ -3409,6 +3413,7 @@ export class CopilotClient {
                         Object.values(config.hooks?.handlers).some(Boolean)
                     ),
                     enableRepositoryHooks: config.hooks?.enableRepositoryHooks,
+                    enableHostHooks: config.hooks?.enableHostHooks,
                     directories: config.hooks?.directories,
                 },
                 workingDirectory: config.workingDirectory,
@@ -4039,6 +4044,10 @@ export class CopilotClient {
     /**
      * List available models with their metadata.
      *
+     * The returned `auto` model carries no routing tiers. Its Auto routing
+     * preferences, including the Copilot Fusion tiers, are in the `auto`
+     * metadata of `client.rpc.models.list({})`.
+     *
      * If an `onListModels` handler was provided in the client options,
      * it is called instead of querying the CLI server.
      *
@@ -4589,6 +4598,48 @@ export class CopilotClient {
         return () => {
             this.sessionLifecycleHandlers.delete(wildcardHandler);
         };
+    }
+
+    /**
+     * Observes extension-state changes on the original SDK runtime controller.
+     * Subscribe before calling {@link setExtensionHostStateNotificationsEnabled}.
+     * Subscription does not start the client or enable runtime notifications.
+     * Only the original SDK-owned runtime controller can enable notifications.
+     * IDE hosts use the session ID to refresh canonical extension status.
+     * Delivery awaits asynchronous observers in notification and registration order,
+     * outside the RPC reader. Observer errors do not stop later deliveries.
+     * The returned function removes only this observer.
+     *
+     * @example
+     * ```typescript
+     * const unsubscribe = client.onExtensionHostStateChanged((sessionId) => {
+     *     console.log(`Refresh extensions for ${sessionId}`);
+     * });
+     * await client.setExtensionHostStateNotificationsEnabled(true);
+     * unsubscribe();
+     * ```
+     */
+    onExtensionHostStateChanged(handler: (sessionId: string) => void | Promise<void>): () => void {
+        const subscription = { handler };
+        this.extensionHostStateHandlers.add(subscription);
+        return () => {
+            this.extensionHostStateHandlers.delete(subscription);
+        };
+    }
+
+    /**
+     * Enables or disables extension-state notifications on the original SDK-owned runtime controller.
+     * Subscribe with {@link onExtensionHostStateChanged} before enabling notifications.
+     * Starts the client if needed and preserves other application callbacks.
+     * The runtime rejects callers that do not own the original controller.
+     * Disabling notifications does not remove observers or cancel queued deliveries.
+     * Resolves when the runtime accepts the change.
+     */
+    async setExtensionHostStateNotificationsEnabled(enabled: boolean): Promise<void> {
+        const connection = await this.getStartedConnection();
+        await createInternalServerRpc(connection).host.callbacks.registerApplication({
+            extensionHostStateChanged: enabled,
+        });
     }
 
     private static normalizeEnvironment(
@@ -5221,6 +5272,31 @@ export class CopilotClient {
         // same connection. These methods carry no implicit sessionId dispatch
         // — the runtime calls into a single handler for the whole connection.
         registerClientGlobalApiHandlers(connection, this.clientGlobalHandlers);
+        const notificationConnection = connection;
+        const notificationLifetime = this.sessionInitializationLifetime.signal;
+        let extensionHostStateDelivery = Promise.resolve();
+        this.connection.onNotification(
+            "runtimeHost.extensionHostStateChanged",
+            ({ sessionId }: { sessionId: string }) => {
+                const handlers = [...this.extensionHostStateHandlers];
+                extensionHostStateDelivery = extensionHostStateDelivery.then(async () => {
+                    for (const subscription of handlers) {
+                        if (
+                            this.connection !== notificationConnection ||
+                            notificationLifetime.aborted
+                        ) {
+                            return;
+                        }
+                        if (!this.extensionHostStateHandlers.has(subscription)) continue;
+                        try {
+                            await subscription.handler(sessionId);
+                        } catch (error) {
+                            console.error("Extension-state observer failed", error);
+                        }
+                    }
+                });
+            }
+        );
         if (this.options.entra?.tokenProvider) {
             registerEntraTokenProvider(this.connection, this.options.entra.tokenProvider);
         }

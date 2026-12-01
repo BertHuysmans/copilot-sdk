@@ -255,7 +255,8 @@ type clientOptions struct {
 	// When provided, the client registers as the session filesystem provider
 	// on connection, routing session-scoped file I/O through per-session
 	// handlers.
-	SessionFS *SessionFSConfig
+	SessionFS                *SessionFSConfig
+	ResolveSessionFSProvider func(sessionID string) SessionFSProvider
 	// RequestHandler registers a connection-level LLM inference callback. When
 	// non-nil, the client registers as the inference provider on connect, and
 	// the runtime routes its model-layer HTTP and WebSocket traffic through
@@ -2042,13 +2043,21 @@ type sessionOptions struct {
 	// .github/hooks/ and trusted repository-configured roots. It does not control
 	// explicit HookDirectories or Hooks callbacks.
 	EnableFileHooks *bool
+	// EnableHostHooks, when non-nil and false, stops user hooks ($COPILOT_HOME/hooks/*.json and
+	// hooks in $COPILOT_HOME/settings.json) and plugin hooks, including their startup prompts and
+	// hooks in discovered user and plugin custom agents. Managed-policy hooks, callback hooks,
+	// explicit hook directories, and repository hooks keep running. Nil means true.
+	EnableHostHooks *bool
 	// SessionLifecycleMode controls local session end hooks.
 	// Empty inherits the host default, which is interactive for SDK-owned hosts.
 	// Ignored for cloud sessions. Not persisted; supply it again on cold resume.
 	SessionLifecycleMode SessionLifecycleMode
 	// EnableHostGitOperations, when non-nil, controls git operations on the host
-	// filesystem (branch detection, file status, commit history). When false, no
-	// git context is surfaced in the system prompt.
+	// filesystem (branch detection, file status, commit history). When false, the
+	// runtime skips host repository operations for the session and omits git
+	// context from the system prompt. Shell commands can still use git, and
+	// organization policy lookups such as content exclusion can still identify
+	// the repository.
 	EnableHostGitOperations *bool
 	// EnableSessionStore, when non-nil, controls the cross-session store for search
 	// and retrieval. When false, session content is not written to or read from the
@@ -3043,6 +3052,11 @@ type resumeOptions struct {
 	// .github/hooks/ and trusted repository-configured roots. It does not control
 	// explicit HookDirectories or Hooks callbacks.
 	EnableFileHooks *bool
+	// EnableHostHooks, when non-nil and false, stops user hooks ($COPILOT_HOME/hooks/*.json and
+	// hooks in $COPILOT_HOME/settings.json) and plugin hooks, including their startup prompts and
+	// hooks in discovered user and plugin custom agents. Managed-policy hooks, callback hooks,
+	// explicit hook directories, and repository hooks keep running. Nil means true.
+	EnableHostHooks *bool
 	// SessionLifecycleMode controls local session end hooks on cold resume.
 	// Empty inherits the host default, which is interactive for SDK-owned hosts.
 	// Ignored for resident and cloud sessions. Not persisted.
@@ -3833,6 +3847,7 @@ type createSessionRequest struct {
 	OrganizationCustomInstructions     *string                        `json:"organizationCustomInstructions,omitempty"`
 	EnableOnDemandInstructionDiscovery *bool                          `json:"enableOnDemandInstructionDiscovery,omitempty"`
 	EnableFileHooks                    *bool                          `json:"enableFileHooks,omitempty"`
+	EnableHostHooks                    *bool                          `json:"enableHostHooks,omitempty"`
 	SessionLifecycleMode               SessionLifecycleMode           `json:"sessionLifecycleMode,omitempty"`
 	EnableHostGitOperations            *bool                          `json:"enableHostGitOperations,omitempty"`
 	EnableSessionStore                 *bool                          `json:"enableSessionStore,omitempty"`
@@ -3942,6 +3957,7 @@ type resumeSessionRequest struct {
 	OrganizationCustomInstructions     *string                        `json:"organizationCustomInstructions,omitempty"`
 	EnableOnDemandInstructionDiscovery *bool                          `json:"enableOnDemandInstructionDiscovery,omitempty"`
 	EnableFileHooks                    *bool                          `json:"enableFileHooks,omitempty"`
+	EnableHostHooks                    *bool                          `json:"enableHostHooks,omitempty"`
 	SessionLifecycleMode               SessionLifecycleMode           `json:"sessionLifecycleMode,omitempty"`
 	EnableHostGitOperations            *bool                          `json:"enableHostGitOperations,omitempty"`
 	EnableSessionStore                 *bool                          `json:"enableSessionStore,omitempty"`

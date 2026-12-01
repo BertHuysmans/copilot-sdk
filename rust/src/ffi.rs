@@ -1361,7 +1361,7 @@ pub(crate) struct FfiHost {
 
 pub(crate) struct FfiHostTarget<'a> {
     pub auth_owner: Option<Arc<dyn crate::InProcessAuthOwner>>,
-    pub configuration: Option<crate::RuntimeHostConfiguration>,
+    pub configuration: Option<serde_json::Value>,
     pub server_id: Option<u32>,
     pub library_path: Option<&'a Path>,
     pub session_binding: Option<crate::InProcessSessionBinding>,
@@ -1934,7 +1934,7 @@ fn path_for_child_process(path: PathBuf) -> PathBuf {
         result.extend_from_slice(unc_path);
         result
     } else {
-        stripped.to_vec()
+        return PathBuf::from(OsString::from_wide(stripped));
     };
     PathBuf::from(OsString::from_wide(&normalized))
 }

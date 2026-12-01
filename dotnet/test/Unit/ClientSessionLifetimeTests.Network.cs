@@ -261,17 +261,19 @@ public sealed partial class ClientSessionLifetimeTests
         server.ResponseFactory = NetworkSetProviderResponse;
         var timeout = TimeSpan.FromSeconds(5);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var observedCancellation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var client = new CopilotClient(new CopilotClientOptions
         {
             Mode = CopilotClientMode.CodingAgent,
             Runtime = RuntimeConnection.ForTcp(server.Host, server.Port),
             // Simulates a lookup that blocks (for example on a credential prompt) until cancelled before returning
-            // a task, then answers anyway.
+            // a task, then answers anyway. Only cancellation releases it (the client's disposal if the test fails), so
+            // it never answers before the runtime cancels the request.
             Network = AllNetworkCallbacks(cancellationToken =>
             {
                 started.SetResult(cancellationToken.IsCancellationRequested);
-                observedCancellation.SetResult(cancellationToken.WaitHandle.WaitOne(timeout));
+                cancellationToken.WaitHandle.WaitOne();
+                observedCancellation.SetResult();
                 return Task.FromResult<string?>("late");
             })
         });
@@ -284,7 +286,7 @@ public sealed partial class ClientSessionLifetimeTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => lookup.WaitAsync(timeout));
 
         Assert.False(cancelledBeforeRuntimeCancel);
-        Assert.True(await observedCancellation.Task.WaitAsync(timeout));
+        await observedCancellation.Task.WaitAsync(timeout);
         Assert.Equal(("Request cancelled", -32800), (error.Message, ErrorCode(error)));
     }
 

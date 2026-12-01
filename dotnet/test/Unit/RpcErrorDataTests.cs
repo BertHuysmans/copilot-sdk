@@ -63,6 +63,57 @@ public sealed class RpcErrorDataTests
 
 #if NET
     [Theory]
+    [InlineData(true, -32800, "Request cancelled", null, true)]
+    [InlineData(true, -32800, "Request cancelled; transport completion: cleanup failed", null, false)]
+    [InlineData(true, -32800, "Request cancelled", """{"detail":"cleanup failed"}""", false)]
+    [InlineData(true, -32800, "Request cancelled", "null", false)]
+    [InlineData(false, -32800, "Request cancelled", null, false)]
+    [InlineData(true, -32000, "Request cancelled", null, false)]
+    [InlineData(true, -32800, "start failed", null, false)]
+    public async Task Host_Transport_Start_Preserves_Cancellation_And_Other_Errors(
+        bool cancel, int errorCode, string message, string? data, bool cleanCancellation)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var dataMember = data is null ? "" : ",\"data\":" + data;
+        await using var server = new FakeCopilotServer("host.transports.start",
+            $$"""{"code":{{errorCode}},"message":"{{message}}"{{dataMember}}}""",
+            beforeError: () =>
+            {
+                if (cancel)
+                {
+                    cancellation.Cancel();
+                }
+            });
+        await using var client = new CopilotClient(new CopilotClientOptions
+        {
+            Mode = CopilotClientMode.CodingAgent,
+            Runtime = RuntimeConnection.ForTcp(server.Host, server.Port)
+        });
+        await client.StartAsync();
+        var start = client.Rpc.Host.Transports.StartAsync(
+            Rpc.HostTransportProtocol.JsonRpc, Rpc.HostTransportKind.Tcp, cancellationToken: cancellation.Token);
+        if (cleanCancellation)
+        {
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+            Assert.True(start.IsCanceled);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<RemoteRpcException>(() => start.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(errorCode, error.ErrorCode);
+            Assert.Equal(message, error.Message);
+            Assert.Equal(data is not null, error.ErrorData.HasValue);
+            if (data is not null)
+            {
+                Assert.Equal(data, error.ErrorData!.Value.GetRawText());
+            }
+            Assert.True(start.IsFaulted);
+        }
+        Assert.Equal("pong", (await client.PingAsync().WaitAsync(TimeSpan.FromSeconds(5))).Message);
+    }
+
+    [Theory]
     [MemberData(nameof(ErrorPayloads))]
     public async Task Session_Create_Preserves_Remote_Error_And_Data(string? data, JsonValueKind? kind)
     {
@@ -116,11 +167,13 @@ public sealed class RpcErrorDataTests
         private readonly Task _serverTask;
         private readonly string _method;
         private readonly string? _error;
+        private readonly Action? _beforeError;
 
-        public FakeCopilotServer(string method, string? error)
+        public FakeCopilotServer(string method, string? error, Action? beforeError = null)
         {
             _method = method;
             _error = error;
+            _beforeError = beforeError;
             _listener.Start();
             _serverTask = RunAsync();
         }
@@ -170,6 +223,7 @@ public sealed class RpcErrorDataTests
                     {
                         return;
                     }
+                    _beforeError?.Invoke();
                     response = $$"""{"jsonrpc":"2.0","id":{{id.GetRawText()}},"error":{{_error}}}""";
                 }
                 else

@@ -107,6 +107,51 @@ Model IDs remain unchanged. Cancellation tokens are optional and last.
 
 ### CopilotClient
 
+#### Observe extension state
+
+An IDE host can refresh extension status when the runtime reports a change.
+Only the original SDK controller of an owned in-process runtime can enable these notifications.
+Subscribe before you enable notifications.
+The subscription alone does not connect the client or send a registration request.
+The boolean setter preserves other application callbacks.
+Runtime registration errors propagate to the caller.
+Disposal removes only that subscription, even when two subscriptions use the same delegate.
+Disposal skips queued callbacks that have not started.
+Disabling notifications does not cancel deliveries already queued.
+
+This example creates a session with an explicit extension opt-out.
+The runtime reports that change, and the host reads the canonical extension list.
+`ExtensionHostStateE2ETests` exercises this public workflow against the real runtime.
+
+```csharp
+#pragma warning disable MCPSDK001
+using Microsoft.Copilot;
+
+await using var client = new CopilotClient(new CopilotClientOptions
+{
+    Mode = CopilotClientMode.CodingAgent,
+    Runtime = RuntimeConnection.ForInProcess()
+});
+var changed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+using var subscription = client.OnExtensionHostStateChanged(async id =>
+{
+    await client.PingAsync(id);
+    changed.TrySetResult(id);
+});
+await client.SetExtensionHostStateNotificationsEnabledAsync(true);
+await using var session = await client.CreateSessionAsync(new CreateSessionOptions
+{
+    EnableConfigDiscovery = false,
+    Extensions = new() { Enabled = false },
+    Permissions = new() { OnRequest = PermissionHandler.ApproveAll }
+});
+Console.WriteLine($"Changed session: {await changed.Task}");
+var state = await session.Rpc.Extensions.ListAsync();
+Console.WriteLine($"Extensions after opt-out: {state.Extensions.Count}");
+await client.SetExtensionHostStateNotificationsEnabledAsync(false);
+#pragma warning restore MCPSDK001
+```
+
 #### Constructor
 
 <!-- docs-validate: skip -->
@@ -140,6 +185,7 @@ new CopilotClient(CopilotClientOptions options)
 - `GitHub.UseLoggedInUser` - Whether to use logged-in user for authentication (default: true, but false when `GitHub.Token` is provided). Cannot be used with `RuntimeConnection.ForTcp(...)`.
 - `Observability.Telemetry` - OpenTelemetry configuration for the runtime process. Providing this enables telemetry — no separate flag needed. See [Telemetry](#telemetry) below.
 - `SessionFs` - Custom session filesystem provider configuration. To serve provider-only images to the `view` tool, set `Capabilities.Binary` to `true` and return a provider implementing `ISessionFsBinaryProvider` (`ReadFileBytesAsync` and `WriteFileBytesAsync`) from `CreateSessionOptions.State.CreateSessionFsProvider`. Image reads do not fall back to local files. Binary reads and writes are limited to 50,330,880 raw bytes (approximately 48 MiB); larger results return a filesystem error before encoding or decoding.
+- `ResolveSessionFsProvider` (`Func<string, SessionFsProvider>`) - Resolves filesystem callbacks for unopened sessions, including fork destinations. Requires `SessionFs`. For example, use `ResolveSessionFsProvider = id => new MyProvider(id)`. The resolver and `State.CreateSessionFsProvider` must use the same storage for each ID. Other callback groups do not use this resolver.
 - `Installations.ConfirmationHandler` - Experimental connection-global human review for `installations.confirm`. Receives the typed request and one cancellation token that is cancelled when the request is retired or the connection closes, and returns an explicit decision. Does not enable installation capabilities.
 - `Network` - Experimental network callbacks supplied by the SDK host as a `NetworkConfig` with optional `Scope`, `ResolveProxy`, `AuthenticateNegotiate` and `AuthenticateBasic`. Registered during `StartAsync()` before sessions can be created. See "Network callbacks" below.
 
@@ -1512,6 +1558,7 @@ await session.SendAsync(new MessageOptions
 ### Bring Your Own Key (BYOK)
 
 Use a custom API provider:
+
 ```csharp
 using Microsoft.Copilot;
 #pragma warning disable MCPSDK001 // Named providers are experimental.

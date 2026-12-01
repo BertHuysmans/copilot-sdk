@@ -159,16 +159,13 @@ public class CopilotClientTest {
         var rpc = mock(JsonRpcClient.class);
         setConnectionFuture(client, rpc, null);
         var session = new CopilotSession("force-stop-session", rpc);
+        // Tools run inline, so every admitted invocation has run when dispatchEvent
+        // returns.
+        session.setExecutor(Runnable::run);
         var toolFuture = new CompletableFuture<Object>();
-        var started = new CountDownLatch(1);
-        var lateStarted = new CountDownLatch(1);
         var invocations = new AtomicInteger();
         session.registerTools(List.of(ToolDefinition.create("blocked_tool", "Blocks", Map.of(), invocation -> {
-            if (invocations.incrementAndGet() == 1) {
-                started.countDown();
-            } else {
-                lateStarted.countDown();
-            }
+            invocations.incrementAndGet();
             return toolFuture;
         })));
         Field sessionsField = CopilotClient.class.getDeclaredField("sessions");
@@ -182,11 +179,11 @@ public class CopilotClientTest {
                 .toolName("blocked_tool").providerId(null).arguments(Map.of()).workingDirectory(null).traceparent(null)
                 .tracestate(null).build());
         session.dispatchEvent(requested);
-        assertTrue(started.await(1, TimeUnit.SECONDS));
+        assertEquals(1, invocations.get());
 
         client.forceStop().get();
 
-        assertThrows(CancellationException.class, () -> toolFuture.get(1, TimeUnit.SECONDS));
+        assertThrows(CancellationException.class, toolFuture::get);
         assertTrue(sessions.isEmpty());
 
         var lateRequest = new ExternalToolRequestedEvent();
@@ -195,7 +192,7 @@ public class CopilotClientTest {
                 .toolCallId("tool-call-after-force-stop").toolName("blocked_tool").providerId(null).arguments(Map.of())
                 .workingDirectory(null).traceparent(null).tracestate(null).build());
         session.dispatchEvent(lateRequest);
-        assertFalse(lateStarted.await(100, TimeUnit.MILLISECONDS));
+        assertEquals(1, invocations.get(), "A tool request after force stop must not be invoked");
     }
 
     @ParameterizedTest
@@ -824,9 +821,7 @@ public class CopilotClientTest {
             var provisional = trackedSession(client, resident.getSessionId());
             synchronized (provisional) {
                 stopping.start();
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while (stopping.getState() != Thread.State.BLOCKED && !stopped.isDone()
-                        && System.nanoTime() < deadline) {
+                while (stopping.getState() != Thread.State.BLOCKED && !stopped.isDone()) {
                     Thread.sleep(1);
                 }
                 assertEquals(Thread.State.BLOCKED, stopping.getState(),
@@ -864,12 +859,10 @@ public class CopilotClientTest {
             var resuming = client.resumeSession("tracked-session", new ResumeSessionOptions()
                     .setPermissions(new SessionPermissionOptions().setOnRequest(PermissionHandler.APPROVE_ALL)));
             stopping = client.stop();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (client.getState() != ConnectionState.DISCONNECTED && System.nanoTime() < deadline) {
+            // Cleanup must detach the old startup before installing its replacement.
+            while (client.getState() != ConnectionState.DISCONNECTED) {
                 Thread.sleep(1);
             }
-            assertEquals(ConnectionState.DISCONNECTED, client.getState(),
-                    "Cleanup must detach the old startup before installing its replacement");
             var nextRpc = mock(JsonRpcClient.class);
             setConnectionFuture(client, nextRpc, null);
             when(nextRpc.invoke(eq("session.create"), any(), eq(CreateSessionResponse.class))).thenReturn(

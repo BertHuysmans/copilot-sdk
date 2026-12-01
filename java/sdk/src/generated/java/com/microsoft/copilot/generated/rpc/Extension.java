@@ -44,18 +44,6 @@ public record Extension(
     public Extension {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param id the {@code id} property
-     * @param name the {@code name} property
-     * @param source the {@code source} property
-     * @param status the {@code status} property
-     * @param pid the {@code pid} property
-     */
-    public Extension(String id, String name, ExtensionSource source, ExtensionStatus status, Long pid) {
-        this(id, name, source, status, pid, null, null);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

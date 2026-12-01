@@ -281,6 +281,11 @@ type SessionHookOptions struct {
 	// .github/hooks/ and trusted repository-configured roots. It does not control
 	// explicit HookDirectories or Hooks callbacks.
 	EnableRepositoryHooks *bool
+	// EnableHostHooks, when non-nil and false, stops user hooks ($COPILOT_HOME/hooks/*.json and
+	// hooks in $COPILOT_HOME/settings.json) and plugin hooks, including their startup prompts and
+	// hooks in discovered user and plugin custom agents. Managed-policy hooks, callback hooks,
+	// explicit hook directories, and repository hooks keep running. Nil means true.
+	EnableHostHooks *bool
 	// Handlers configures hook handlers for session lifecycle events
 	Handlers *SessionHooks
 	// Directories contains explicit discovery-only file-hook roots, separate from Hooks callbacks.
@@ -294,8 +299,11 @@ type SessionHookOptions struct {
 // SessionGitOptions configures session git.
 type SessionGitOptions struct {
 	// EnableHostGitOperations, when non-nil, controls git operations on the host
-	// filesystem (branch detection, file status, commit history). When false, no
-	// git context is surfaced in the system prompt.
+	// filesystem (branch detection, file status, commit history). When false, the
+	// runtime skips host repository operations for the session and omits git
+	// context from the system prompt. Shell commands can still use git, and
+	// organization policy lookups such as content exclusion can still identify
+	// the repository.
 	EnableHostGitOperations *bool
 	// CoauthorEnabled, when non-nil, controls whether the agent is instructed to
 	// include a Co-authored-by trailer in commit messages. Subagents inherit this
@@ -726,6 +734,11 @@ type ClientOptions struct {
 	// on connection, routing session-scoped file I/O through per-session
 	// handlers.
 	SessionFS *SessionFSConfig
+	// ResolveSessionFSProvider resolves filesystem callbacks for sessions that
+	// have no local handle, including a fork's runtime-assigned destination.
+	// It requires SessionFS. The resolver must return the same backing storage
+	// as CreateSessionFSProvider for a given session ID.
+	ResolveSessionFSProvider func(sessionID string) SessionFSProvider
 	// ClientInfo declares the integrating application's identity, forwarded to the
 	// runtime on the `server.connect` handshake. Declaring it lets the
 	// telemetry the runtime emits on this connection be attributed to a
@@ -770,6 +783,7 @@ func (options *ClientOptions) normalize() *clientOptions {
 		UseLoggedInUser:                 options.GitHub.UseLoggedInUser,
 		OnListModels:                    options.Models.OnListModels,
 		SessionFS:                       options.SessionFS,
+		ResolveSessionFSProvider:        options.ResolveSessionFSProvider,
 		RequestHandler:                  options.Models.RequestHandler,
 		OnGitHubTelemetry:               options.GitHub.OnTelemetry,
 		Telemetry:                       options.Observability.Telemetry,
@@ -890,6 +904,7 @@ func (options *CreateSessionOptions) normalize() *sessionOptions {
 		OrganizationCustomInstructions:     options.Instructions.OrganizationText,
 		EnableOnDemandInstructionDiscovery: options.Instructions.OnDemandDiscovery,
 		EnableFileHooks:                    options.Hooks.EnableRepositoryHooks,
+		EnableHostHooks:                    options.Hooks.EnableHostHooks,
 		EnableHostGitOperations:            options.Git.EnableHostGitOperations,
 		EnableSessionStore:                 options.State.EnableCrossSessionStore,
 		EnableSkills:                       options.Skills.Enabled,
@@ -1112,6 +1127,7 @@ func (options *ResumeSessionOptions) normalize() *resumeOptions {
 		OrganizationCustomInstructions:     options.Instructions.OrganizationText,
 		EnableOnDemandInstructionDiscovery: options.Instructions.OnDemandDiscovery,
 		EnableFileHooks:                    options.Hooks.EnableRepositoryHooks,
+		EnableHostHooks:                    options.Hooks.EnableHostHooks,
 		EnableHostGitOperations:            options.Git.EnableHostGitOperations,
 		EnableSessionStore:                 options.State.EnableCrossSessionStore,
 		EnableSkills:                       options.Skills.Enabled,
@@ -1284,6 +1300,7 @@ var sessionWireGroups = map[string][]string{
 	"organizationCustomInstructions":     {"instructions", "organizationText"},
 	"enableOnDemandInstructionDiscovery": {"instructions", "onDemandDiscovery"},
 	"enableFileHooks":                    {"hooks", "enableRepositoryHooks"},
+	"enableHostHooks":                    {"hooks", "enableHostHooks"},
 	"enableHostGitOperations":            {"git", "enableHostGitOperations"},
 	"enableSessionStore":                 {"state", "enableCrossSessionStore"},
 	"enableSkills":                       {"skills", "enabled"},

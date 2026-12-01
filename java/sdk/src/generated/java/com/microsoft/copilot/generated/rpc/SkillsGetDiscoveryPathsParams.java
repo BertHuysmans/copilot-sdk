@@ -46,17 +46,6 @@ public record SkillsGetDiscoveryPathsParams(
     public SkillsGetDiscoveryPathsParams {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param skillDirectories the {@code skillDirectories} property
-     * @param projectPaths the {@code projectPaths} property
-     * @param ignoredSkillsLocations the {@code ignoredSkillsLocations} property
-     * @param excludeHostSkills the {@code excludeHostSkills} property
-     */
-    public SkillsGetDiscoveryPathsParams(List<String> skillDirectories, List<String> projectPaths, List<String> ignoredSkillsLocations, Boolean excludeHostSkills) {
-        this(null, null, skillDirectories, projectPaths, ignoredSkillsLocations, excludeHostSkills);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

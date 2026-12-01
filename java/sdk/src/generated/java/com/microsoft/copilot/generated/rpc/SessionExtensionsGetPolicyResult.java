@@ -44,16 +44,6 @@ public record SessionExtensionsGetPolicyResult(
     public SessionExtensionsGetPolicyResult { $explicitNulls = $explicitNulls == null ? java.util.Set.of() : java.util.Set.copyOf($explicitNulls); }
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param standalone the {@code standalone} property
-     * @param enforcementVersion the {@code enforcementVersion} property
-     * @param eligiblePluginEntries the {@code eligiblePluginEntries} property
-     */
-    public SessionExtensionsGetPolicyResult(StandaloneExtensionAdmission standalone, Long enforcementVersion, List<EligiblePluginExtensionEntry> eligiblePluginEntries) {
-        this(null, standalone, enforcementVersion, eligiblePluginEntries, java.util.Set.of());
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

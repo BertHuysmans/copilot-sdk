@@ -19,7 +19,7 @@ External tool definitions accept an optional `exposure` mode. Set it to `explici
 
 External tool definitions accept an optional `onlyOverridesBuiltInTool` flag. When a same-named built-in is enabled for the session and the executing model, the tool replaces it, as with `overridesBuiltInTool`; otherwise the tool is ignored instead of being registered as an ordinary tool. Hosts that don't know which model will run can register replacements for model-specific built-ins, such as `apply_patch` and `edit`, side by side.
 
-**Source break:** `ProtocolExternalToolDefinition` gains a field, as does Go's `copilot.Tool`. Go positional literals of either type and exhaustive Rust struct literals of the experimental `ProtocolExternalToolDefinition` must account for it; keyed Go literals and Rust literals using `..Default::default()` are unaffected. Java retains the previous `ProtocolExternalToolDefinition` constructor, and Python appends the new field after the existing positional parameters.
+**Source break:** `ProtocolExternalToolDefinition` gains a field, as does Go's `copilot.Tool`. Go positional literals of either type, exhaustive Rust struct literals of the experimental `ProtocolExternalToolDefinition`, and direct Java canonical constructor calls must account for it; keyed Go literals, Rust literals using `..Default::default()`, and Java `ProtocolExternalToolDefinition.builder()` callers are unaffected. Python appends the new field after the existing positional parameters.
 
 ### Feature: skill catalog diagnostics in session events
 
@@ -29,7 +29,7 @@ The `session.skills_loaded` event includes optional `errors` and `warnings` arra
 
 **Go source break:** `rpc.SessionSkillsLoadedData` gains `Errors` and `Warnings` fields. Change positional literals from `rpc.SessionSkillsLoadedData{skills}` to keyed literals such as `rpc.SessionSkillsLoadedData{Skills: skills}`. Existing keyed literals need no change.
 
-**Java source break:** Java 21+ record patterns must include all three components. Replace `SessionSkillsLoadedEventData(var skills)` with `SessionSkillsLoadedEventData(var skills, var warnings, var errors)`. The existing one-argument constructor remains available; this does not preserve record-pattern source compatibility.
+**Java source break:** `SessionSkillsLoadedEventData` gains `warnings` and `errors` components. Java 21+ record patterns must include all three components (replace `SessionSkillsLoadedEventData(var skills)` with `SessionSkillsLoadedEventData(var skills, var warnings, var errors)`), and direct positional constructor callers must switch to `SessionSkillsLoadedEventData.builder()` or the current canonical constructor.
 
 ### Bugfix: Java session event handlers no longer block the connection reader
 

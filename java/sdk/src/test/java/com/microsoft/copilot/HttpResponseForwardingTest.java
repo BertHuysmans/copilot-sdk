@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -112,14 +113,25 @@ class HttpResponseForwardingTest {
 
             flow.ack(first);
             PendingCall combined = flow.nextData();
-            assertArrayEquals(expected, data(combined));
+            ByteArrayOutputStream received = new ByteArrayOutputStream();
+            received.writeBytes(data(combined));
+            // The reader buffers each fragment before reading the next, so only the last
+            // fragment's copy can still race this acknowledgment.
+            assertTrue(received.size() >= HttpResponseReader.CHUNK_SIZE - 1024,
+                    "Read-ahead fragments must coalesce into one data RPC");
+            assertArrayEquals(Arrays.copyOf(expected, received.size()), received.toByteArray());
             assertEquals(1, flow.caller.outstandingData.get());
 
             flow.source.finish();
             flow.ack(combined);
-            PendingCall last = flow.nextData();
-            assertArrayEquals(bytes("last"), data(last));
-            flow.ack(last);
+            byte[] all = Arrays.copyOf(expected, expected.length + 4);
+            System.arraycopy(bytes("last"), 0, all, expected.length, 4);
+            while (received.size() < all.length) {
+                PendingCall call = flow.nextData();
+                received.writeBytes(data(call));
+                flow.ack(call);
+            }
+            assertArrayEquals(all, received.toByteArray());
 
             PendingCall end = flow.next("llmInference.httpResponseChunk");
             assertTrue(chunk(end).end());
@@ -172,6 +184,7 @@ class HttpResponseForwardingTest {
             flow.ack(error);
             flow.awaitComplete();
             assertTrue(flow.source.closed.get());
+            flow.assertOrderedAfterAcks();
         }
     }
 
@@ -199,6 +212,7 @@ class HttpResponseForwardingTest {
             flow.ack(error);
             flow.awaitComplete();
             assertTrue(flow.source.closed.get());
+            flow.assertOrderedAfterAcks();
         }
     }
 
@@ -304,11 +318,16 @@ class HttpResponseForwardingTest {
         private final BlockingQueue<PendingCall> calls = new LinkedBlockingQueue<>();
         private final AtomicInteger outstandingData = new AtomicInteger();
         private final AtomicInteger maximumOutstandingData = new AtomicInteger();
+        private final AtomicBoolean terminalWhileDataOutstanding = new AtomicBoolean();
 
         @Override
         public <T> CompletableFuture<T> invoke(String method, Object params, Class<T> resultType) {
             CompletableFuture<Object> result = new CompletableFuture<>();
             CompletableFuture<Object> acknowledged = result;
+            if (params instanceof LlmInferenceHttpResponseChunkParams chunk && chunk.end()
+                    && outstandingData.get() > 0) {
+                terminalWhileDataOutstanding.set(true);
+            }
             if (params instanceof LlmInferenceHttpResponseChunkParams chunk && !chunk.end()) {
                 int outstanding = outstandingData.incrementAndGet();
                 maximumOutstandingData.accumulateAndGet(outstanding, Math::max);
@@ -364,8 +383,8 @@ class HttpResponseForwardingTest {
             return call;
         }
 
-        PendingCall poll() throws InterruptedException {
-            return caller.calls.poll(100, TimeUnit.MILLISECONDS);
+        PendingCall poll() {
+            return caller.calls.poll();
         }
 
         void ack(PendingCall call) {
@@ -378,6 +397,17 @@ class HttpResponseForwardingTest {
 
         void awaitComplete() throws Exception {
             task.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        /**
+         * The immediate {@link #poll()} checks can run before a misordered frame is
+         * sent; the caller records every frame as it is sent, so these checks see one
+         * sent at any point of the completed exchange.
+         */
+        void assertOrderedAfterAcks() {
+            assertEquals(1, caller.maximumOutstandingData.get(), "No data RPC may overtake the outstanding write");
+            assertFalse(caller.terminalWhileDataOutstanding.get(),
+                    "The terminal frame must follow the data acknowledgment");
         }
 
         @Override

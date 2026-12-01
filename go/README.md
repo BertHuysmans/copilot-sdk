@@ -151,6 +151,78 @@ tool name is `<server-key>-<tool-name>`. For `Tools.AvailableTools` and
 `mcp:<server-key>-<tool-name>`. For `Agents.Definitions[].Tools` and
 `Agents.Default.ExcludedTools`, use `<server-key>-<tool-name>` directly.
 
+## Observe extension state
+
+An IDE host can observe canonical extension status through its original in-process controller.
+Subscribe before you enable notifications. The subscription method does not contact the runtime.
+Each subscription has its own removal function, even when two subscriptions use the same handler.
+Observers run in registration order. Removal skips queued callbacks but does not stop a callback that already started.
+The runtime rejects registration from other controllers.
+Pass `false` to disable these notifications without changing other application callbacks.
+
+Save this example as `observer.go`. Run `go run observer.go ./observer-data` with a matching `COPILOT_CLI_PATH`.
+Public session creation initializes real extension state and causes a notification without a model request.
+The observer uses the session ID to identify the changed session.
+
+<!-- extension-state-observer-example -->
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	copilot "github.com/microsoft/copilot-sdk/go/v2"
+)
+
+func main() {
+	if len(os.Args) != 2 {
+		log.Fatal("usage: go run observer.go <data-directory>")
+	}
+	ctx := context.Background()
+	client := copilot.NewClient(&copilot.ClientOptions{
+		Mode:    copilot.ModeCodingAgent,
+		Runtime: copilot.InProcessConnection{BaseDirectory: os.Args[1]},
+	})
+	defer func() {
+		if err := client.Stop(); err != nil {
+			client.ForceStop()
+			log.Print(err)
+		}
+	}()
+	const sessionID = "extension-state-example"
+	changed := make(chan string, 1)
+	unsubscribe := client.OnExtensionHostStateChanged(func(id string) {
+		if id == sessionID {
+			select {
+			case changed <- id:
+			default:
+			}
+		}
+	})
+	defer unsubscribe()
+	if err := client.SetExtensionHostStateNotificationsEnabled(ctx, true); err != nil {
+		log.Fatal(err)
+	}
+	if _, err := client.CreateSession(ctx, &copilot.CreateSessionOptions{
+		SessionID:             sessionID,
+		ConfigDirectory:       os.Args[1],
+		EnableConfigDiscovery: copilot.Bool(false),
+		Extensions:            copilot.SessionExtensionOptions{Enabled: copilot.Bool(false)},
+		Permissions:           copilot.SessionPermissionOptions{OnRequest: copilot.PermissionHandler.ApproveAll},
+	}); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Extension state changed for session %s\n", <-changed)
+	if err := client.SetExtensionHostStateNotificationsEnabled(ctx, false); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
 ## Untyped JSON numbers
 
 Only `ContentExclusionValidatePoliciesResult` decodes untyped JSON numbers as `json.Number` to preserve policy values without precision loss.
@@ -600,6 +672,7 @@ Event types: `SessionLifecycleCreated`, `SessionLifecycleDeleted`, `SessionLifec
 - `GitHub.UseLoggedInUser` (\*bool): Whether to use logged-in user for authentication (default: true, but false when `GitHub.Token` is provided). Cannot be used with `TCPConnection`.
 - `Observability.Telemetry` (\*TelemetryConfig): OpenTelemetry configuration for the runtime. Providing this enables telemetry — no separate flag needed. See [Telemetry](#telemetry) below.
 - `SessionFS` (\*SessionFSConfig): Custom session filesystem provider configuration. For the `view` tool to read provider-only images, set `Capabilities.Binary` and return a provider implementing `SessionFSBinaryProvider` (`ReadFileBytes` and `WriteFileBytes`) from `State.CreateSessionFSProvider`. Image reads do not fall back to local files. Binary reads and writes are limited to 50,330,880 bytes before encoding or decoding.
+- `ResolveSessionFSProvider` (`func(string) SessionFSProvider`): Resolves filesystem callbacks for unopened sessions, including fork destinations. Requires `SessionFS`. For example, use `ResolveSessionFSProvider: func(id string) copilot.SessionFSProvider { return NewProvider(id) }`. The resolver and `State.CreateSessionFSProvider` must use the same storage for each ID. Other callback groups do not use this resolver.
 
 **CreateSessionOptions:**
 

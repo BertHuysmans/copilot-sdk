@@ -496,6 +496,9 @@ impl Drop for Release {
     }
 }
 
+// Rust SDK tests have no per-test timeout; this only turns a hang into a failure.
+const HANG_TIMEOUT: Duration = Duration::from_secs(60);
+
 fn assert_submission_does_not_wait_for_native_close(shutdown_phase: bool) {
     let peer = Peer::new();
     let (entered, observed) = blocking::channel();
@@ -509,7 +512,7 @@ fn assert_submission_does_not_wait_for_native_close(shutdown_phase: bool) {
     let release = Release(Some(release));
     let shared = peer.shared.clone();
     let closing = std::thread::spawn(move || shared.close());
-    let entered = observed.recv_timeout(Duration::from_secs(5));
+    let entered = observed.recv_timeout(HANG_TIMEOUT);
     if entered.is_err() {
         drop(release);
         closing.join().unwrap();
@@ -521,7 +524,7 @@ fn assert_submission_does_not_wait_for_native_close(shutdown_phase: bool) {
         let failed = client.begin_call("during-close", None).is_err();
         let _ = finished.send(failed);
     });
-    let before_release = result.recv_timeout(Duration::from_secs(5));
+    let before_release = result.recv_timeout(HANG_TIMEOUT);
     drop(release);
     closing.join().unwrap();
     submitting.join().unwrap();

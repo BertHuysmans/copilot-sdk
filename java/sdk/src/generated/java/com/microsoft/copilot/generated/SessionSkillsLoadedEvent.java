@@ -50,14 +50,6 @@ public final class SessionSkillsLoadedEvent extends SessionEvent {
         public SessionSkillsLoadedEventData {}
 
         /**
-         * Creates a record without optional runtime metadata.
-         * @param skills the {@code skills} property
-         */
-        public SessionSkillsLoadedEventData(List<SkillsLoadedSkill> skills) {
-            this(skills, null, null);
-        }
-
-        /**
          * Returns a named builder.
          * @return a new builder
          * @since 2.0.0

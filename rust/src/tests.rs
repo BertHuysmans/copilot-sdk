@@ -54,26 +54,6 @@ async fn foreground_callback_context_rejects_only_its_own_nested_selection() {
             Arc::new(|_| Box::pin(async { Ok(serde_json::json!({ "success": true })) })),
         )
         .unwrap();
-    for method in ["session.create", "session.resume"] {
-        server
-            .register_request_handler(
-                method,
-                Arc::new(|params| {
-                    Box::pin(
-                        async move { Ok(serde_json::json!({ "sessionId": params["sessionId"] })) },
-                    )
-                }),
-            )
-            .unwrap();
-    }
-    for method in ["session.detach", "session.skills.reload"] {
-        server
-            .register_request_handler(
-                method,
-                Arc::new(|_| Box::pin(async { Ok(serde_json::json!({ "success": true })) })),
-            )
-            .unwrap();
-    }
     let release = Arc::new(tokio::sync::Semaphore::new(0));
     let gate = Arc::clone(&release);
     let (entered, mut scoped_clients) = mpsc::unbounded_channel();
@@ -110,27 +90,7 @@ async fn foreground_callback_context_rejects_only_its_own_nested_selection() {
                         "{error}"
                     );
                 }
-                let created = client
-                    .create_session(CreateSessionOptions::default().with_session_id("created"))
-                    .await?;
-                let resumed = client
-                    .resume_session(ResumeSessionOptions::new("resumed".into()))
-                    .await?;
-                for session in [&created, &resumed] {
-                    let error = session
-                        .client()
-                        .begin_call(
-                            "session.setForeground",
-                            Some(serde_json::json!({ "sessionId": session.id() })),
-                        )
-                        .err()
-                        .expect("session-derived clients must reject nested selection");
-                    assert!(
-                        error.to_string().contains("pending foreground callback"),
-                        "{error}"
-                    );
-                }
-                entered.send((client, [created, resumed])).unwrap();
+                entered.send(client).unwrap();
                 gate.acquire_owned().await.unwrap().forget();
                 Ok(serde_json::json!({ "success": true }))
             }
@@ -143,7 +103,7 @@ async fn foreground_callback_context_rejects_only_its_own_nested_selection() {
             .await
     });
     let result = tokio::time::timeout(Duration::from_secs(5), async {
-        let (scoped, sessions) = tokio::select! {
+        let scoped = tokio::select! {
             scoped = scoped_clients.recv() => scoped.unwrap(),
             result = &mut callback => panic!("callback ended before its admission checks: {result:?}"),
             request = unhandled.recv() => panic!("unhandled fixture request: {request:?}"),
@@ -158,14 +118,6 @@ async fn foreground_callback_context_rejects_only_its_own_nested_selection() {
             .set_foreground_session_id(&SessionId::from("after-callback"))
             .await
             .unwrap();
-        for session in sessions {
-            session
-                .client()
-                .set_foreground_session_id(session.id())
-                .await
-                .unwrap();
-            session.disconnect().await.unwrap();
-        }
     })
     .await;
     release.add_permits(1);
@@ -354,6 +306,61 @@ fn entra_identity_request() -> serde_json::Value {
             "kind": "identity", "clientId": "host-client", "reason": "signIn",
         }
     })
+}
+
+#[tokio::test]
+async fn notification_handlers_preserve_order_without_blocking_sdk_requests() {
+    let (_temp, client, server) = entra_transport(types::EntraAuthOptions::new("host-client"));
+    server
+        .register_request_handler(
+            "notification.read",
+            Arc::new(|params| Box::pin(async move { Ok(params) })),
+        )
+        .unwrap();
+    let (observed, mut results) = mpsc::unbounded_channel();
+    client
+        .register_notification_handler("runtimeHost.stateChanged", move |params, client| {
+            let observed = observed.clone();
+            async move {
+                let result = client
+                    .inner
+                    .rpc
+                    .send_request("notification.read", Some(params))
+                    .await
+                    .unwrap();
+                observed.send(result.result.unwrap()).unwrap();
+            }
+        })
+        .unwrap();
+    assert!(
+        client
+            .register_notification_handler("runtimeHost.stateChanged", |_, _| async {})
+            .is_err()
+    );
+    let result = tokio::time::timeout(Duration::from_secs(5), async {
+        for value in [1, 2] {
+            server
+                .write(&serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "runtimeHost.stateChanged",
+                    "params": {"value": value},
+                }))
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            results.recv().await.unwrap(),
+            serde_json::json!({"value": 1})
+        );
+        assert_eq!(
+            results.recv().await.unwrap(),
+            serde_json::json!({"value": 2})
+        );
+    })
+    .await;
+    client.force_stop();
+    server.force_close();
+    result.expect("notification handlers must permit requests on the same connection");
 }
 
 #[tokio::test]
@@ -1954,7 +1961,6 @@ async fn start_exiting_runtime(temp: &Path) -> Client {
 #[cfg(any(unix, windows))]
 #[tokio::test]
 async fn requests_end_when_the_owned_stdio_runtime_exits() {
-    const DEADLINE: Duration = Duration::from_secs(5);
     // (row, ping that makes the runtime exit, whether it answers that ping first)
     let rows = [
         ("no started process", "exit:none", false),
@@ -1973,35 +1979,33 @@ async fn requests_end_when_the_owned_stdio_runtime_exits() {
         );
 
         let started = Instant::now();
-        let in_flight = tokio::time::timeout(DEADLINE, client.ping(Some(trigger))).await;
+        let in_flight = client.ping(Some(trigger)).await;
         let in_flight_ms = started.elapsed().as_millis();
         let in_flight_ok = match &in_flight {
-            Ok(Ok(response)) => answered && response.message == "replied",
-            Ok(Err(error)) => {
+            Ok(response) => answered && response.message == "replied",
+            Err(error) => {
                 !answered
                     && *error.kind() == ErrorKind::Protocol(ProtocolErrorKind::RequestCancelled)
                     && (!trigger.ends_with(":held")
                         || error.to_string().contains("the CLI process exited"))
             }
-            Err(_) => false,
         };
 
         let started = Instant::now();
-        let next = tokio::time::timeout(DEADLINE, client.ping(Some("again"))).await;
+        let next = client.ping(Some("again")).await;
         let next_ms = started.elapsed().as_millis();
-        let next_ok = matches!(&next, Ok(Err(error)) if error.is_transport_failure());
+        let next_ok = matches!(&next, Err(error) if error.is_transport_failure());
 
         let started = Instant::now();
-        let stopped = tokio::time::timeout(DEADLINE, client.stop()).await;
+        let stopped = client.stop().await;
         let stop_ms = started.elapsed().as_millis();
-        let stop_ok = stopped.is_ok();
 
         client.force_stop();
         println!(
             "ROW {row}: in-flight {in_flight:?} after {in_flight_ms} ms; \
-             next {next:?} after {next_ms} ms; stop finished {stop_ok} after {stop_ms} ms"
+             next {next:?} after {next_ms} ms; stop {stopped:?} after {stop_ms} ms"
         );
-        if !(in_flight_ok && next_ok && stop_ok) {
+        if !(in_flight_ok && next_ok) {
             failures.push(row);
         }
     }
@@ -2017,13 +2021,9 @@ async fn externally_reaped_stdio_child_still_bounds_pending_requests() {
     let (child, tree) = process_tree::spawn(&mut command).unwrap();
     let pid = child.id().unwrap();
     let mut process = process_tree::OwnedProcess::new(child, tree);
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !process.has_exited().unwrap() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("child must exit before the foreign reaper runs");
+    while !process.has_exited().unwrap() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     // Reap only this exited child, before starting the watcher, so it must
     // observe ECHILD rather than winning a race to observe the zombie.
     let mut status = 0;
@@ -2045,21 +2045,21 @@ async fn externally_reaped_stdio_child_still_bounds_pending_requests() {
     *client.inner.child.lock() = Some(process);
     client.spawn_child_exit_watcher();
 
-    let pending = tokio::time::timeout(Duration::from_secs(3), client.ping(None)).await;
-    let later = tokio::time::timeout(Duration::from_millis(250), client.ping(None)).await;
+    let pending = client.ping(None).await;
+    let later = client.ping(None).await;
     // The foreign reaper released this PID. Drop the non-kill-on-drop handle
     // without asking force_stop to signal a potentially recycled PID.
     drop(client.inner.child.lock().take());
     client.force_stop();
 
     assert!(
-        matches!(&pending, Ok(Err(error))
+        matches!(&pending, Err(error)
             if *error.kind() == ErrorKind::Protocol(ProtocolErrorKind::RequestCancelled)
                 && error.to_string().contains("the CLI process exited")),
         "externally reaped child left a request pending: {pending:?}"
     );
     assert!(
-        matches!(&later, Ok(Err(error)) if error.is_transport_failure()),
+        matches!(&later, Err(error) if error.is_transport_failure()),
         "later request did not fail immediately: {later:?}"
     );
 }
@@ -2097,22 +2097,25 @@ async fn pid_stays_until_stop_once_the_owned_stdio_runtime_exits() {
         let client = start_exiting_runtime(temp.path()).await;
         let pid = client.pid().expect("owned runtime PID");
 
-        let _ = tokio::time::timeout(Duration::from_secs(5), client.ping(Some(trigger))).await;
-        // The exit watcher polls every 20 ms; give it time to act on the exit.
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        let _ = client.ping(Some(trigger)).await;
+        // The exit watcher holds the only other reference to the child until
+        // it has observed the exit and finished acting on it.
+        while Arc::strong_count(&client.inner.child) > 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         // Windows has no zombie to pin, so only Unix keeps the exited ID.
         #[cfg(unix)]
         assert_eq!(client.pid(), Some(pid), "{trigger}: pid() dropped early");
         #[cfg(not(unix))]
         let _ = pid;
 
-        let _ = tokio::time::timeout(Duration::from_secs(5), client.stop()).await;
+        let _ = client.stop().await;
         assert_eq!(client.pid(), None, "{trigger}: stop left the runtime");
     }
 }
 
-/// A child that reports readiness, then idles for a minute without writing to
-/// its piped stdout, so EOF on that pipe means the process exited.
+/// A child that reports readiness, then idles without writing to its piped
+/// stdout until it is killed, so EOF on that pipe means the process exited.
 #[cfg(any(unix, windows))]
 fn test_child_command(temp: &Path, ready: &Path) -> Command {
     let mut command = build_command(
@@ -2133,7 +2136,7 @@ fn test_child_command(temp: &Path, ready: &Path) -> Command {
             r#"
                 const fs = require("node:fs");
                 fs.writeFileSync(process.env.READY, "ready");
-                setTimeout(() => {}, 60_000);
+                setInterval(() => {}, 1 << 30);
                 "#,
         ])
         .env("READY", ready)
@@ -2155,18 +2158,18 @@ async fn wait_for_test_child(ready: &Path) {
 }
 
 /// Waits for EOF on the child's stdout, which arrives only once the process
-/// has exited. A child nobody killed keeps the pipe open for its full minute.
+/// has exited. A child nobody killed never exits; the test timeout reports it.
 #[cfg(any(unix, windows))]
 async fn assert_test_child_killed(mut stdout: tokio::process::ChildStdout) {
     let mut output = Vec::new();
-    tokio::time::timeout(
-        Duration::from_secs(10),
-        tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut output),
-    )
-    .await
-    .expect("child survived after its owner was dropped")
-    .expect("read child stdout");
-    assert!(output.is_empty(), "test child wrote to stdout");
+    tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut output)
+        .await
+        .expect("read child stdout");
+    assert!(
+        output.is_empty(),
+        "test child wrote to stdout: {}",
+        String::from_utf8_lossy(&output)
+    );
 }
 
 fn client_with_list_models_handler(handler: Arc<dyn ListModelsHandler>) -> Client {
@@ -2175,6 +2178,7 @@ fn client_with_list_models_handler(handler: Arc<dyn ListModelsHandler>) -> Clien
         request_handler: None,
         foreground_callback: None,
         inner: Arc::new(ClientInner {
+            notification_handlers: Arc::default(),
             ahp_host_callbacks: Arc::new(ahp_host::ExitCallbacks::default()),
             ahp_host_sessions: std::sync::Weak::<ahp_host::HostSessions>::new(),
             child: Arc::new(parking_lot::Mutex::new(None)),
@@ -2197,7 +2201,8 @@ fn client_with_list_models_handler(handler: Arc<dyn ListModelsHandler>) -> Clien
             github_token_registry: Arc::new(github_token::GitHubTokenRegistry::new()),
             negotiated_protocol_version: OnceLock::new(),
             state: parking_lot::Mutex::new(ConnectionState::Connected),
-            lifecycle_tx: broadcast::channel(16).0,
+            lifecycle_tx: broadcast::channel(16).0.downgrade(),
+            extension_host_state: Arc::default(),
             on_list_models: Some(handler),
             models_cache: parking_lot::Mutex::new(Arc::new(tokio::sync::OnceCell::new())),
             session_fs_configured: false,

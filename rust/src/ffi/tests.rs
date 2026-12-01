@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::*;
 
@@ -306,8 +306,7 @@ fn callback_state_is_retained_until_connection_close_succeeds() {
     ));
 
     TEST_ALLOW_CLOSE.store(true, Ordering::SeqCst);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline && TEST_SHUTDOWN_CALLS.load(Ordering::SeqCst) == 0 {
+    while TEST_SHUTDOWN_CALLS.load(Ordering::SeqCst) == 0 {
         std::thread::sleep(Duration::from_millis(10));
     }
 

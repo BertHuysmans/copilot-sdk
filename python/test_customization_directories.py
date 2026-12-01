@@ -139,7 +139,11 @@ async def test_customization_roots_preserved_on_create_and_resume(monkeypatch, r
         session = await client.create_session(
             working_directory="request-cwd",
             enable_config_discovery=False,
-            hooks={"enable_repository_hooks": False, "directories": hooks},
+            hooks={
+                "enable_repository_hooks": False,
+                "enable_host_hooks": False,
+                "directories": hooks,
+            },
             skills={"directories": skills},
             agents={"directories": agents},
             instructions={"directories": instructions},
@@ -148,7 +152,11 @@ async def test_customization_roots_preserved_on_create_and_resume(monkeypatch, r
             session.session_id,
             working_directory="resume-cwd",
             enable_config_discovery=False,
-            hooks={"enable_repository_hooks": False, "directories": hooks},
+            hooks={
+                "enable_repository_hooks": False,
+                "enable_host_hooks": False,
+                "directories": hooks,
+            },
             skills={"directories": skills},
             agents={"directories": agents},
             instructions={"directories": instructions},
@@ -167,6 +175,7 @@ async def test_customization_roots_preserved_on_create_and_resume(monkeypatch, r
                     assert payload[group]["directories"] == expected
             assert payload["enableConfigDiscovery"] is False
             assert payload["hooks"]["enableRepositoryHooks"] is False
+            assert payload["hooks"]["enableHostHooks"] is False
             assert "additionalDirectories" not in payload.get("filesystem", {})
             assert "definitions" not in payload.get("agents", {})
             assert "hasHandlers" not in payload.get("hooks", {})

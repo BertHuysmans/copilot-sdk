@@ -460,8 +460,7 @@ class ShellAuthenticationTest {
             invokeHandler("shellAuthentication.request", "1", secretRequest("s1", "secret-1"));
             assertEquals("HUNTER2-FAKE-0001", readResponse().get("result").get("value").asText());
             // The response is logged right after it is written.
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (logged.stream().noneMatch(message -> message.startsWith("Sent: ")) && System.nanoTime() < deadline) {
+            while (logged.stream().noneMatch(message -> message.startsWith("Sent: "))) {
                 Thread.sleep(1);
             }
         } finally {
@@ -491,11 +490,11 @@ class ShellAuthenticationTest {
         // lock that retirement holds, then sees the session closed.
         synchronized (session) {
             admitting.start();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (admitting.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.State state;
+            while ((state = admitting.getState()) != Thread.State.BLOCKED && state != Thread.State.TERMINATED) {
                 Thread.sleep(1);
             }
-            assertEquals(Thread.State.BLOCKED, admitting.getState(), "admission did not wait for the session lock");
+            assertEquals(Thread.State.BLOCKED, state, "admission did not wait for the session lock");
             session.forceStopLocally();
         }
 

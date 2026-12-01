@@ -182,7 +182,7 @@ public class SessionRequestBuilderTest {
             }
             var create = SessionRequestBuilder.buildCreateRequest(
                     new CreateSessionOptions().setWorkingDirectory("request-cwd").setEnableConfigDiscovery(false)
-                            .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false)
+                            .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false).setEnableHostHooks(false)
                                     .setDirectories(directories.get("hookDirectories")))
                             .setSkills(new SessionSkillOptions().setDirectories(directories.get("skillDirectories")))
                             .setAgents(new SessionAgentOptions().setDirectories(directories.get("agentDirectories")))
@@ -191,7 +191,7 @@ public class SessionRequestBuilderTest {
                     "created");
             var resume = SessionRequestBuilder.buildResumeRequest("resumed", new ResumeSessionOptions()
                     .setWorkingDirectory("resume-cwd").setEnableConfigDiscovery(false)
-                    .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false)
+                    .setHooks(new SessionHookOptions().setEnableRepositoryHooks(false).setEnableHostHooks(false)
                             .setDirectories(directories.get("hookDirectories")))
                     .setSkills(new SessionSkillOptions().setDirectories(directories.get("skillDirectories")))
                     .setAgents(new SessionAgentOptions().setDirectories(directories.get("agentDirectories")))
@@ -210,6 +210,7 @@ public class SessionRequestBuilderTest {
                 }
                 assertFalse(wire.path("enableConfigDiscovery").asBoolean(true));
                 assertFalse(wire.path("hooks").path("enableRepositoryHooks").asBoolean(true));
+                assertFalse(wire.path("hooks").path("enableHostHooks").asBoolean(true));
                 assertFalse(wire.path("filesystem").has("additionalDirectories"));
                 assertFalse(wire.path("agents").has("definitions"));
                 assertFalse(wire.path("hooks").path("hasHandlers").asBoolean());

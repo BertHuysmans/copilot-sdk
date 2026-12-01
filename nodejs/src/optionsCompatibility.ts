@@ -100,7 +100,12 @@ const legacyHooks = [
     "onSubagentStop",
 ] as const satisfies readonly (keyof SessionHooks)[];
 
-const hookOptionKeys = ["handlers", "directories", "enableRepositoryHooks"] as const;
+const hookOptionKeys = [
+    "handlers",
+    "directories",
+    "enableRepositoryHooks",
+    "enableHostHooks",
+] as const;
 
 /** Private type-erasure compatibility, not an alternative public options API. */
 export function normalizeSessionOptions<T extends SessionOptionsBase>(options: T): T {

@@ -4491,8 +4491,10 @@ export interface SessionGitOptions {
     coauthorEnabled?: boolean;
     /**
      * When true, enables git operations on the host filesystem (branch detection,
-     * file status, commit history). When false, no git context is surfaced in
-     * the system prompt.
+     * file status, commit history). When false, the runtime skips host repository
+     * operations for the session and omits git context from the system prompt.
+     * Shell commands can still use git, and organization policy lookups such
+     * as content exclusion can still identify the repository.
      */
     enableHostGitOperations?: boolean;
 }
@@ -4628,6 +4630,15 @@ export interface SessionHookOptions {
      * or the `hooks` callback parameter.
      */
     enableRepositoryHooks?: boolean;
+    /**
+     * When false, stops user hooks (`$COPILOT_HOME/hooks/*.json` and `hooks` in
+     * `$COPILOT_HOME/settings.json`) and plugin hooks, including their startup prompts
+     * and hooks in discovered user and plugin custom agents. Managed-policy hooks,
+     * `hooks.handlers`, `hooks.directories`, and repository hooks keep running.
+     * Defaults to true. Can be changed on a live session through `session.rpc.options.update`;
+     * re-enabling reloads them without replaying `sessionStart` hooks or startup prompts.
+     */
+    enableHostHooks?: boolean;
 }
 
 /** Event delivery and streaming. Register onEvent before issuing create/resume. */

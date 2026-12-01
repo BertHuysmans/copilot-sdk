@@ -12,6 +12,27 @@ use copilot_sdk::rpc::{
 use copilot_sdk::session_events::{AssistantTurnStartData, RecommendedAutoTier};
 
 #[test]
+fn host_requests_preserve_public_struct_update_syntax() {
+    let request = copilot_sdk::rpc::HostTransportStartRequest {
+        protocol: copilot_sdk::rpc::HostTransportProtocol::JsonRpc,
+        transport: copilot_sdk::rpc::HostTransportKind::Tcp,
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_value(request).unwrap(),
+        serde_json::json!({ "protocol": "json-rpc", "transport": "tcp" })
+    );
+    let configuration = copilot_sdk::RuntimeHostConfiguration {
+        working_directory: Some("/host-directory".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_value(configuration).unwrap(),
+        serde_json::json!({ "workingDirectory": "/host-directory" })
+    );
+}
+
+#[test]
 fn assistant_turn_start_keeps_public_struct_update_syntax() {
     let event = AssistantTurnStartData {
         turn_id: "turn-1".into(),

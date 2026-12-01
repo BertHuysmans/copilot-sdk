@@ -6,7 +6,6 @@
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Mutex, mpsc as std_mpsc};
-use std::time::Duration;
 
 use super::*;
 use crate::Client;
@@ -107,9 +106,9 @@ fn async_stop_keeps_current_thread_executor_responsive_during_native_shutdown() 
             })
     });
 
-    let started = started_rx.recv_timeout(Duration::from_secs(5));
+    let started = started_rx.recv();
     tick_tx.send(()).unwrap();
-    let progress = progress_rx.recv_timeout(Duration::from_secs(5));
+    let progress = progress_rx.recv();
     release_tx.send(()).unwrap();
     let errors = worker.join().unwrap();
     *SHUTDOWN_GATE.lock().unwrap() = None;

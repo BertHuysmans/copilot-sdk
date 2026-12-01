@@ -26,6 +26,10 @@ import com.microsoft.copilot.CopilotSession;
 import com.microsoft.copilot.E2ETestContext;
 import com.microsoft.copilot.generated.AssistantMessageEvent;
 import com.microsoft.copilot.generated.SessionIdleEvent;
+import com.microsoft.copilot.generated.rpc.HostTransportKind;
+import com.microsoft.copilot.generated.rpc.HostTransportProtocol;
+import com.microsoft.copilot.generated.rpc.HostTransportsStartParams;
+import com.microsoft.copilot.generated.rpc.HostTransportsStopParams;
 import com.microsoft.copilot.rpc.CopilotClientOptions;
 import com.microsoft.copilot.rpc.MessageOptions;
 import com.microsoft.copilot.rpc.PermissionHandler;
@@ -75,6 +79,28 @@ class InProcessTransportIT {
     static void teardown() throws Exception {
         if (ctx != null) {
             ctx.close();
+        }
+    }
+
+    @Test
+    void shouldStartRuntimeTransportFromOriginalSdkConnection() throws Exception {
+        var options = new CopilotClientOptions().setMode(CopilotClientMode.CODING_AGENT)
+                .setRuntime(RuntimeConnection.forInProcess());
+        try (var client = ctx.createClient(options)) {
+            client.start().get(30, TimeUnit.SECONDS);
+            var transports = client.getRpc().host.transports;
+            var started = transports
+                    .start(HostTransportsStartParams.builder().protocol(HostTransportProtocol.JSON_RPC)
+                            .transport(HostTransportKind.TCP).hostname("127.0.0.1").port(0L).build())
+                    .get(30, TimeUnit.SECONDS);
+            try {
+                assertNotNull(started.transportId());
+                assertNotNull(started.address());
+                assertEquals("pong: controller", client.ping("controller").get(30, TimeUnit.SECONDS).message());
+            } finally {
+                transports.stop(HostTransportsStopParams.builder().transportId(started.transportId()).build()).get(30,
+                        TimeUnit.SECONDS);
+            }
         }
     }
 

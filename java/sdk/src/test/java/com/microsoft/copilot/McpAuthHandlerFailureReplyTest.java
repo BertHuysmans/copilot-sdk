@@ -91,6 +91,8 @@ class McpAuthHandlerFailureReplyTest {
     @Test
     void mcpAuthHandlerFatalErrorIsRethrownWithoutAReply() throws Exception {
         var called = new CountDownLatch(1);
+        // The handler task runs inline, so it has finished when dispatch returns.
+        session.setExecutor(Runnable::run);
         session.registerMcpAuthHandler((request, invocation) -> {
             called.countDown();
             throw new NoClassDefFoundError("class failed to load");
@@ -98,8 +100,8 @@ class McpAuthHandlerFailureReplyTest {
 
         dispatch("fatal");
 
-        assertTrue(called.await(5, TimeUnit.SECONDS), "handler was not called");
-        assertNull(replies.poll(500, TimeUnit.MILLISECONDS), "a fatal error must not be answered");
+        assertEquals(0, called.getCount(), "handler was not called");
+        assertNull(replies.poll(), "a fatal error must not be answered");
     }
 
     private void dispatch(String row) throws Exception {

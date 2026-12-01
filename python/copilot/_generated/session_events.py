@@ -147,6 +147,8 @@ class SessionEventType(Enum):
     SESSION_MODEL_DESELECTED = "session.model_deselected"
     # Experimental: this event is part of an experimental API and may change or be removed.
     SESSION_AUTO_TIER_RECOMMENDATION = "session.auto_tier_recommendation"
+    # Experimental: this event is part of an experimental API and may change or be removed.
+    SESSION_FEEDBACK_NUDGE = "session.feedback_nudge"
     SESSION_AUTO_TIER_SWITCH_FAILED = "session.auto_tier_switch_failed"
     SESSION_MODE_CHANGED = "session.mode_changed"
     SESSION_MODE_NOTICE_DELIVERED = "session.mode_notice_delivered"
@@ -2598,6 +2600,38 @@ class SessionCompletionReceiptData:
         result["successfulToolCount"] = to_int(self.successful_tool_count)
         if self.final_tool is not None:
             result["finalTool"] = from_union([from_none, lambda x: to_class(CompletionReceiptFinalTool, x)], self.final_tool)
+        return result
+
+
+# Experimental: this type is part of an experimental API and may change or be removed.
+@dataclass
+class SessionFeedbackNudgeData:
+    "Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received."
+    abort_count: int
+    failed_task_count: int
+    frustrated_message_count: int
+    model_switch_count: int
+
+    @staticmethod
+    def from_dict(obj: Any) -> "SessionFeedbackNudgeData":
+        assert isinstance(obj, dict)
+        abort_count = from_int(obj.get("abortCount"))
+        failed_task_count = from_int(obj.get("failedTaskCount"))
+        frustrated_message_count = from_int(obj.get("frustratedMessageCount"))
+        model_switch_count = from_int(obj.get("modelSwitchCount"))
+        return SessionFeedbackNudgeData(
+            abort_count=abort_count,
+            failed_task_count=failed_task_count,
+            frustrated_message_count=frustrated_message_count,
+            model_switch_count=model_switch_count,
+        )
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["abortCount"] = to_int(self.abort_count)
+        result["failedTaskCount"] = to_int(self.failed_task_count)
+        result["frustratedMessageCount"] = to_int(self.frustrated_message_count)
+        result["modelSwitchCount"] = to_int(self.model_switch_count)
         return result
 
 
@@ -10612,15 +10646,35 @@ class PromptCacheBreakData:
     # Internal: this field is an internal SDK API and is not part of the public surface.
     _cache_config_changed_fields: list[str] | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
+    _excess_tokens: int | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
     _model_from: str | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
     _model_to: str | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_changed_fields: list[str] | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_explains_shortfall: bool | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_index_exact: bool | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_index_lower_bound: int | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_is_insertion: bool | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
     _rewrite_message_index: int | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_part_kinds: list[str] | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_previous_part_kinds: list[str] | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_role: str | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
     _rewrite_shape: str | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
     _rewrite_source: list[str] | None = None
+    # Internal: this field is an internal SDK API and is not part of the public surface.
+    _rewrite_token_offset: int | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
     _system_segments_changed: list[str] | None = None
     # Internal: this field is an internal SDK API and is not part of the public surface.
@@ -10653,11 +10707,21 @@ class PromptCacheBreakData:
         _agent_name = from_union([from_none, from_str], obj.get("agentName"))
         _before_request = obj.get("beforeRequest")
         _cache_config_changed_fields = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("cacheConfigChangedFields"))
+        _excess_tokens = from_union([from_none, from_int], obj.get("excessTokens"))
         _model_from = from_union([from_none, from_str], obj.get("modelFrom"))
         _model_to = from_union([from_none, from_str], obj.get("modelTo"))
+        _rewrite_changed_fields = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("rewriteChangedFields"))
+        _rewrite_explains_shortfall = from_union([from_none, from_bool], obj.get("rewriteExplainsShortfall"))
+        _rewrite_index_exact = from_union([from_none, from_bool], obj.get("rewriteIndexExact"))
+        _rewrite_index_lower_bound = from_union([from_none, from_int], obj.get("rewriteIndexLowerBound"))
+        _rewrite_is_insertion = from_union([from_none, from_bool], obj.get("rewriteIsInsertion"))
         _rewrite_message_index = from_union([from_none, from_int], obj.get("rewriteMessageIndex"))
+        _rewrite_part_kinds = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("rewritePartKinds"))
+        _rewrite_previous_part_kinds = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("rewritePreviousPartKinds"))
+        _rewrite_role = from_union([from_none, from_str], obj.get("rewriteRole"))
         _rewrite_shape = from_union([from_none, from_str], obj.get("rewriteShape"))
         _rewrite_source = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("rewriteSource"))
+        _rewrite_token_offset = from_union([from_none, from_int], obj.get("rewriteTokenOffset"))
         _system_segments_changed = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("systemSegmentsChanged"))
         _tools_added = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("toolsAdded"))
         _tools_added_raw = from_union([from_none, lambda x: from_list(from_str, x)], obj.get("toolsAddedRaw"))
@@ -10678,11 +10742,21 @@ class PromptCacheBreakData:
             _agent_name=_agent_name,
             _before_request=_before_request,
             _cache_config_changed_fields=_cache_config_changed_fields,
+            _excess_tokens=_excess_tokens,
             _model_from=_model_from,
             _model_to=_model_to,
+            _rewrite_changed_fields=_rewrite_changed_fields,
+            _rewrite_explains_shortfall=_rewrite_explains_shortfall,
+            _rewrite_index_exact=_rewrite_index_exact,
+            _rewrite_index_lower_bound=_rewrite_index_lower_bound,
+            _rewrite_is_insertion=_rewrite_is_insertion,
             _rewrite_message_index=_rewrite_message_index,
+            _rewrite_part_kinds=_rewrite_part_kinds,
+            _rewrite_previous_part_kinds=_rewrite_previous_part_kinds,
+            _rewrite_role=_rewrite_role,
             _rewrite_shape=_rewrite_shape,
             _rewrite_source=_rewrite_source,
+            _rewrite_token_offset=_rewrite_token_offset,
             _system_segments_changed=_system_segments_changed,
             _tools_added=_tools_added,
             _tools_added_raw=_tools_added_raw,
@@ -10710,16 +10784,36 @@ class PromptCacheBreakData:
             result["beforeRequest"] = self._before_request
         if self._cache_config_changed_fields is not None:
             result["cacheConfigChangedFields"] = from_union([from_none, lambda x: from_list(from_str, x)], self._cache_config_changed_fields)
+        if self._excess_tokens is not None:
+            result["excessTokens"] = from_union([from_none, to_int], self._excess_tokens)
         if self._model_from is not None:
             result["modelFrom"] = from_union([from_none, from_str], self._model_from)
         if self._model_to is not None:
             result["modelTo"] = from_union([from_none, from_str], self._model_to)
+        if self._rewrite_changed_fields is not None:
+            result["rewriteChangedFields"] = from_union([from_none, lambda x: from_list(from_str, x)], self._rewrite_changed_fields)
+        if self._rewrite_explains_shortfall is not None:
+            result["rewriteExplainsShortfall"] = from_union([from_none, from_bool], self._rewrite_explains_shortfall)
+        if self._rewrite_index_exact is not None:
+            result["rewriteIndexExact"] = from_union([from_none, from_bool], self._rewrite_index_exact)
+        if self._rewrite_index_lower_bound is not None:
+            result["rewriteIndexLowerBound"] = from_union([from_none, to_int], self._rewrite_index_lower_bound)
+        if self._rewrite_is_insertion is not None:
+            result["rewriteIsInsertion"] = from_union([from_none, from_bool], self._rewrite_is_insertion)
         if self._rewrite_message_index is not None:
             result["rewriteMessageIndex"] = from_union([from_none, to_int], self._rewrite_message_index)
+        if self._rewrite_part_kinds is not None:
+            result["rewritePartKinds"] = from_union([from_none, lambda x: from_list(from_str, x)], self._rewrite_part_kinds)
+        if self._rewrite_previous_part_kinds is not None:
+            result["rewritePreviousPartKinds"] = from_union([from_none, lambda x: from_list(from_str, x)], self._rewrite_previous_part_kinds)
+        if self._rewrite_role is not None:
+            result["rewriteRole"] = from_union([from_none, from_str], self._rewrite_role)
         if self._rewrite_shape is not None:
             result["rewriteShape"] = from_union([from_none, from_str], self._rewrite_shape)
         if self._rewrite_source is not None:
             result["rewriteSource"] = from_union([from_none, lambda x: from_list(from_str, x)], self._rewrite_source)
+        if self._rewrite_token_offset is not None:
+            result["rewriteTokenOffset"] = from_union([from_none, to_int], self._rewrite_token_offset)
         if self._system_segments_changed is not None:
             result["systemSegmentsChanged"] = from_union([from_none, lambda x: from_list(from_str, x)], self._system_segments_changed)
         if self._tools_added is not None:
@@ -18941,7 +19035,7 @@ class WorkspaceFileChangedOperation(Enum):
     UPDATE = "update"
 
 
-SessionEventData = SessionSandboxStateChangedData | IdeConnectionChangedData | IdeSelectionChangedData | IdeAddFileReferenceData | IdeElicitationCompleteData | SessionJournalLinkData | SessionStartData | SessionResumeData | SessionRemoteSteerableChangedData | SessionErrorData | SessionIdleData | SessionAutopilotStoppedData | SessionTitleChangedData | SessionScheduleCreatedData | SessionScheduleCancelledData | SessionScheduleRearmedData | SessionAutopilotObjectiveChangedData | SessionInfoData | SessionIndexedSearchData | SessionWarningData | SessionModelChangeData | SessionModelDeselectedData | SessionAutoTierRecommendationData | SessionAutoTierSwitchFailedData | SessionModeChangedData | SessionModeNoticeDeliveredData | SessionSessionLimitsChangedData | SessionPermissionsChangedData | SessionPlanChangedData | SessionTodosChangedData | SessionWorkspaceFileChangedData | SessionHandoffData | SessionTruncationData | SessionSnapshotRewindData | SessionShutdownData | SessionUsageCheckpointData | SessionQuotaObservationData | SessionSensitivityLabelObservationData | SessionContextChangedData | SessionUsageInfoData | SessionContextClearedData | SessionCompactionStartData | SessionCompactionSummarizedData | SessionCompactionCompleteData | SessionTaskCompleteData | SessionCompletionReceiptData | SessionFusionRouteStartedData | SessionFusionRouteFailedData | SessionFusionResolvedData | SessionFusionCompletedData | SessionPermissionRecoveryData | UserMessageData | PendingMessagesModifiedData | AssistantTurnStartData | AssistantTurnRetryData | AgentInterruptedData | AssistantIntentData | AssistantFusionPhaseStartedData | AssistantFusionPhaseActivityData | AssistantFusionPhaseCompletedData | AssistantFusionPhaseFailedData | AssistantServerToolProgressData | AssistantReasoningData | AssistantReasoningDeltaData | AssistantToolCallDeltaData | AssistantStreamingDeltaData | AssistantMessageData | AssistantMessageStartData | AssistantMessageDeltaData | AssistantTurnEndData | AssistantIdleData | AssistantUsageData | PromptCacheBreakData | ModelCallFailureData | ModelCallFinalResultData | ModelCallFinishedData | ModelCallStartData | AbortData | ToolUserRequestedData | ToolExecutionStartData | ToolShellOutputData | ToolExecutionProgressData | ToolExecutionCompleteData | ToolSearchActivatedData | SkillInvokedData | SkillInvokedRefData | SkillContextDeliveredData | SkillContextDeliveredRefData | SandboxDecisionData | SubagentStartedData | SubagentConfiguredData | SubagentCompletedData | SubagentFailedData | SubagentSelectedData | SubagentDeselectedData | HookStartData | HookEndData | HookProgressData | SessionBinaryAssetData | SystemMessageData | InstructionUpdateData | SystemNotificationData | PermissionRequestedData | PermissionCompletedData | PermissionCarriedForwardData | PermissionMessageAuthorizationData | PermissionMessageAuthorizationReadData | PermissionMessageAuthorizationDegradedData | PermissionAssentDetectedData | PermissionContextualAuthorizationData | UserInputRequestedData | UserInputCompletedData | ElicitationRequestedData | ElicitationCompletedData | SamplingRequestedData | SamplingCompletedData | McpOauthRequiredData | McpOauthCompletedData | McpOauthRecoveryCompletedData | McpHeadersRefreshRequiredData | McpHeadersRefreshCompletedData | SessionCustomNotificationData | UiEphemeralQueryData | ExternalToolRequestedData | ExternalToolCompletedData | CommandQueuedData | CommandExecuteData | CommandCompletedData | AutoModeSwitchRequestedData | AutoModeSwitchCompletedData | AutoModeRecoveryConsentRequestedData | AutoModeRecoveryConsentCompletedData | AutoModeRecoveryOutcomeData | SessionLimitsExhaustedRequestedData | SessionLimitsExhaustedCompletedData | SessionAutoModeResolvedData | SessionManagedPluginProgressData | SessionManagedSettingsResolvedData | SessionManagedSettingsEnforcedData | CommandsChangedData | CapabilitiesChangedData | ExitPlanModeRequestedData | ExitPlanModeCompletedData | HumanResponseRecordedData | SessionToolsUpdatedData | SessionBackgroundTasksChangedData | WorkflowRunUpdatedData | WorkflowRunStartedData | WorkflowRunSettledData | SessionSkillsLoadedData | SessionCustomAgentsUpdatedData | SessionMcpServersLoadedData | SessionMcpServerStatusChangedData | SessionMcpServerToolsLoadedData | SessionMcpServerRemovedData | SessionMcpServerNeedsReconnectData | McpToolsListChangedData | McpResourcesListChangedData | McpPromptsListChangedData | SessionExtensionsLoadedData | SessionCanvasOpenedData | SessionCanvasRegistryChangedData | SessionCanvasClosedData | SessionCanvasUnavailableData | SessionCanvasRecordedData | SessionCanvasRemovedData | SessionExtensionsAttachmentsPushedData | McpAppToolCallCompleteData | RawSessionEventData | Data
+SessionEventData = SessionSandboxStateChangedData | IdeConnectionChangedData | IdeSelectionChangedData | IdeAddFileReferenceData | IdeElicitationCompleteData | SessionJournalLinkData | SessionStartData | SessionResumeData | SessionRemoteSteerableChangedData | SessionErrorData | SessionIdleData | SessionAutopilotStoppedData | SessionTitleChangedData | SessionScheduleCreatedData | SessionScheduleCancelledData | SessionScheduleRearmedData | SessionAutopilotObjectiveChangedData | SessionInfoData | SessionIndexedSearchData | SessionWarningData | SessionModelChangeData | SessionModelDeselectedData | SessionAutoTierRecommendationData | SessionFeedbackNudgeData | SessionAutoTierSwitchFailedData | SessionModeChangedData | SessionModeNoticeDeliveredData | SessionSessionLimitsChangedData | SessionPermissionsChangedData | SessionPlanChangedData | SessionTodosChangedData | SessionWorkspaceFileChangedData | SessionHandoffData | SessionTruncationData | SessionSnapshotRewindData | SessionShutdownData | SessionUsageCheckpointData | SessionQuotaObservationData | SessionSensitivityLabelObservationData | SessionContextChangedData | SessionUsageInfoData | SessionContextClearedData | SessionCompactionStartData | SessionCompactionSummarizedData | SessionCompactionCompleteData | SessionTaskCompleteData | SessionCompletionReceiptData | SessionFusionRouteStartedData | SessionFusionRouteFailedData | SessionFusionResolvedData | SessionFusionCompletedData | SessionPermissionRecoveryData | UserMessageData | PendingMessagesModifiedData | AssistantTurnStartData | AssistantTurnRetryData | AgentInterruptedData | AssistantIntentData | AssistantFusionPhaseStartedData | AssistantFusionPhaseActivityData | AssistantFusionPhaseCompletedData | AssistantFusionPhaseFailedData | AssistantServerToolProgressData | AssistantReasoningData | AssistantReasoningDeltaData | AssistantToolCallDeltaData | AssistantStreamingDeltaData | AssistantMessageData | AssistantMessageStartData | AssistantMessageDeltaData | AssistantTurnEndData | AssistantIdleData | AssistantUsageData | PromptCacheBreakData | ModelCallFailureData | ModelCallFinalResultData | ModelCallFinishedData | ModelCallStartData | AbortData | ToolUserRequestedData | ToolExecutionStartData | ToolShellOutputData | ToolExecutionProgressData | ToolExecutionCompleteData | ToolSearchActivatedData | SkillInvokedData | SkillInvokedRefData | SkillContextDeliveredData | SkillContextDeliveredRefData | SandboxDecisionData | SubagentStartedData | SubagentConfiguredData | SubagentCompletedData | SubagentFailedData | SubagentSelectedData | SubagentDeselectedData | HookStartData | HookEndData | HookProgressData | SessionBinaryAssetData | SystemMessageData | InstructionUpdateData | SystemNotificationData | PermissionRequestedData | PermissionCompletedData | PermissionCarriedForwardData | PermissionMessageAuthorizationData | PermissionMessageAuthorizationReadData | PermissionMessageAuthorizationDegradedData | PermissionAssentDetectedData | PermissionContextualAuthorizationData | UserInputRequestedData | UserInputCompletedData | ElicitationRequestedData | ElicitationCompletedData | SamplingRequestedData | SamplingCompletedData | McpOauthRequiredData | McpOauthCompletedData | McpOauthRecoveryCompletedData | McpHeadersRefreshRequiredData | McpHeadersRefreshCompletedData | SessionCustomNotificationData | UiEphemeralQueryData | ExternalToolRequestedData | ExternalToolCompletedData | CommandQueuedData | CommandExecuteData | CommandCompletedData | AutoModeSwitchRequestedData | AutoModeSwitchCompletedData | AutoModeRecoveryConsentRequestedData | AutoModeRecoveryConsentCompletedData | AutoModeRecoveryOutcomeData | SessionLimitsExhaustedRequestedData | SessionLimitsExhaustedCompletedData | SessionAutoModeResolvedData | SessionManagedPluginProgressData | SessionManagedSettingsResolvedData | SessionManagedSettingsEnforcedData | CommandsChangedData | CapabilitiesChangedData | ExitPlanModeRequestedData | ExitPlanModeCompletedData | HumanResponseRecordedData | SessionToolsUpdatedData | SessionBackgroundTasksChangedData | WorkflowRunUpdatedData | WorkflowRunStartedData | WorkflowRunSettledData | SessionSkillsLoadedData | SessionCustomAgentsUpdatedData | SessionMcpServersLoadedData | SessionMcpServerStatusChangedData | SessionMcpServerToolsLoadedData | SessionMcpServerRemovedData | SessionMcpServerNeedsReconnectData | McpToolsListChangedData | McpResourcesListChangedData | McpPromptsListChangedData | SessionExtensionsLoadedData | SessionCanvasOpenedData | SessionCanvasRegistryChangedData | SessionCanvasClosedData | SessionCanvasUnavailableData | SessionCanvasRecordedData | SessionCanvasRemovedData | SessionExtensionsAttachmentsPushedData | McpAppToolCallCompleteData | RawSessionEventData | Data
 
 
 @dataclass
@@ -18994,6 +19088,7 @@ class SessionEvent:
             case SessionEventType.SESSION_MODEL_CHANGE: data = SessionModelChangeData.from_dict(data_obj)
             case SessionEventType.SESSION_MODEL_DESELECTED: data = SessionModelDeselectedData.from_dict(data_obj)
             case SessionEventType.SESSION_AUTO_TIER_RECOMMENDATION: data = SessionAutoTierRecommendationData.from_dict(data_obj)
+            case SessionEventType.SESSION_FEEDBACK_NUDGE: data = SessionFeedbackNudgeData.from_dict(data_obj)
             case SessionEventType.SESSION_AUTO_TIER_SWITCH_FAILED: data = SessionAutoTierSwitchFailedData.from_dict(data_obj)
             case SessionEventType.SESSION_MODE_CHANGED: data = SessionModeChangedData.from_dict(data_obj)
             case SessionEventType.SESSION_MODE_NOTICE_DELIVERED: data = SessionModeNoticeDeliveredData.from_dict(data_obj)
@@ -19560,6 +19655,7 @@ __all__ = [
     "SessionEventType",
     "SessionExtensionsAttachmentsPushedData",
     "SessionExtensionsLoadedData",
+    "SessionFeedbackNudgeData",
     "SessionFusionCompletedData",
     "SessionFusionResolvedData",
     "SessionFusionRouteFailedData",

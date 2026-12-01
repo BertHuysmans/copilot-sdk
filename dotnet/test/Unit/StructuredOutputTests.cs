@@ -737,8 +737,8 @@ public sealed partial class ClientSessionLifetimeTests
         using var slowHandler = session.On<AssistantMessageEvent>(_ =>
         {
             handlerEntered.TrySetResult();
-            // A slow handler holds the idle event in the session's dispatch queue.
-            release.Wait(TimeSpan.FromSeconds(10));
+            // A slow handler holds the idle event in the session's dispatch queue until the test releases it.
+            release.Wait();
         });
         try
         {

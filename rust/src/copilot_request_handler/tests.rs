@@ -257,13 +257,9 @@ async fn finish_request(dispatcher: &Arc<CopilotRequestDispatcher>, request_id: 
         serde_json::json!({"data": "", "end": true}),
     )
     .await;
-    timeout(Duration::from_secs(5), async {
-        while !dispatcher.pending.lock().is_empty() {
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-    })
-    .await
-    .expect("the finished request should be removed");
+    while !dispatcher.pending.lock().is_empty() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
 }
 
 #[tokio::test]
@@ -284,7 +280,8 @@ async fn frames_after_request_finished_are_ignored() {
     assert!(dispatcher.pending.lock().is_empty());
 
     start_request(&dispatcher, "finished").await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // A start that ran the handler again would keep its exchange pending until
+    // after the handler call, so an empty map proves the call count is final.
     assert!(dispatcher.pending.lock().is_empty());
     assert_eq!(
         handler.calls.load(std::sync::atomic::Ordering::SeqCst),

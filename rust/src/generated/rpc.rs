@@ -31,6 +31,16 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
         "session.extensions.inspectService",
         &["extensions", "inspectService"],
     ),
+    ("session.extensions.configure", &["extensions", "configure"]),
+    (
+        "session.extensions.getHostState",
+        &["extensions", "getHostState"],
+    ),
+    (
+        "session.extensions.setManagementTools",
+        &["extensions", "setManagementTools"],
+    ),
+    ("session.extensions.shutdown", &["extensions", "shutdown"]),
     ("session.extensions.getPolicy", &["extensions", "getPolicy"]),
     ("session.extensions.list", &["extensions", "list"]),
     ("session.extensions.enable", &["extensions", "enable"]),
@@ -101,6 +111,7 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
         &["model", "generateBranchSlug"],
     ),
     ("session.model.getCurrent", &["model", "getCurrent"]),
+    ("session.model.resolveDefault", &["model", "resolveDefault"]),
     (
         "session.model.startupAdmission",
         &["model", "startupAdmission"],
@@ -311,6 +322,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
         &["remote", "attachMissionControl"],
     ),
     ("session.remote.waitForStart", &["remote", "waitForStart"]),
+    (
+        "session.remote.getFrontendUrl",
+        &["remote", "getFrontendUrl"],
+    ),
     ("session.remote.enable", &["remote", "enable"]),
     ("session.remote.disable", &["remote", "disable"]),
     (
@@ -404,6 +419,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
     (
         "session.gitHubAuth.resolveCurrentAuthInfo",
         &["gitHubAuth", "resolveCurrentAuthInfo"],
+    ),
+    (
+        "session.gitHubAuth.resolveCurrentState",
+        &["gitHubAuth", "resolveCurrentState"],
     ),
     (
         "session.gitHubAuth.getAllAuthAvailable",
@@ -6553,7 +6572,7 @@ impl<'a> ClientRpcGlobalState<'a> {
             .await
     }
 
-    /// Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.
+    /// Records one top-level key in the host's machine-wide state, the counterpart to `globalState.load`. A host calls this to remember that it has shown an onboarding step, asked a one-off question, or completed a migration, so the next run can skip it. Only the named key is replaced and the rest of the document is preserved, which lets two writers record different flags without overwriting each other; passing no value removes the key instead. Only the keys a host records itself are writable: `appTipShown`, `askedSetupTerminals`, `autoFeedbackLastPromptedAt`, `feedbackNudgeLastShownAt`, `firstLaunchAt`, `recentModelIds`, `sandboxCredentialProxyCaDeclined` and `sandboxOnboardingShown`. Every other key is refused, including `installedPlugins`, the stored credentials, `trustedFolders`, the staff flags and the signed-in accounts. Plugin enablement must use the plugin APIs, which apply repository and managed-policy checks.
     ///
     /// Wire method: `globalState.writeKey`.
     ///
@@ -6920,6 +6939,179 @@ impl<'a> ClientRpcHost<'a> {
             .await
     }
 
+    /// Applies supplied session-default fields to this SDK-owned runtime host. Only its original native SDK owner can update defaults. Omitted fields and existing sessions stay unchanged. configDirectory is startup-only and is rejected here. Hosts can resolve policy through the runtime before configuring defaults and starting transports.
+    ///
+    /// Wire method: `host.configureSessionDefaults`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.
+    ///
+    /// Authentication remains with the live auth owner or the SDK's authentication configuration.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn configure_session_defaults(
+        &self,
+        params: RuntimeHostConfiguration,
+    ) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(
+                rpc_methods::HOST_CONFIGURESESSIONDEFAULTS,
+                Some(wire_params),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Validates explicit GitHub-account MCP server approvals and retains the native grants on this canonical host. Only the original runtime controller may call this method, before sessions use the policy. Returns the remaining explicit MCP configuration without exporting approval handles.
+    ///
+    /// Wire method: `host.prepareMcpGithubAuth`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.
+    ///
+    /// # Returns
+    ///
+    /// Remaining MCP configuration after the canonical runtime records GitHub-account approvals.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn prepare_mcp_github_auth(
+        &self,
+        params: HostPrepareMcpGitHubAuthRequest,
+    ) -> Result<HostPrepareMcpGitHubAuthResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::HOST_PREPAREMCPGITHUBAUTH, Some(wire_params))
+            .await
+    }
+
+    /// Supplies resolved application facts to a runtime started with applicationTelemetry enabled. Only the original SDK controller can configure this process pipeline. Configuration is accepted once, before telemetry initialization completes; credentials remain with the live runtime auth owner.
+    ///
+    /// Wire method: `host.configureTelemetry`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Application facts for the runtime-owned process telemetry pipeline.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn configure_telemetry(
+        &self,
+        params: HostTelemetryConfiguration,
+    ) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(rpc_methods::HOST_CONFIGURETELEMETRY, Some(wire_params))
+            .await?;
+        Ok(())
+    }
+
+    /// Publishes the original SDK controller's existing local foreground selection without requesting a UI switch. Null clears selection. Only the original runtime controller can publish, and the selected local session must belong to this host.
+    ///
+    /// Wire method: `host.setForegroundSession`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - The foreground selection already made by the original runtime controller.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn set_foreground_session(
+        &self,
+        params: HostSetForegroundSessionRequest,
+    ) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(rpc_methods::HOST_SETFOREGROUNDSESSION, Some(wire_params))
+            .await?;
+        Ok(())
+    }
+
+    /// Retains an existing local session for the original SDK controller independently of foreground selection. The runtime binds the lease to its session generation and controller connection. Controller disconnection releases the lease.
+    ///
+    /// Wire method: `host.retainSession`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - A session retained by the original runtime controller.
+    ///
+    /// # Returns
+    ///
+    /// A connection-owned session retention lease.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn retain_session(
+        &self,
+        params: HostRetainSessionRequest,
+    ) -> Result<HostRetainSessionResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::HOST_RETAINSESSION, Some(wire_params))
+            .await
+    }
+
+    /// Releases a retention lease only on its original SDK controller connection. Returns false for a foreign, unknown, or already released lease. Does not close the session.
+    ///
+    /// Wire method: `host.releaseSessionRetention`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Release a session retention lease from its original controller connection.
+    ///
+    /// # Returns
+    ///
+    /// Whether the caller released its session retention lease.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn release_session_retention(
+        &self,
+        params: HostReleaseSessionRetentionRequest,
+    ) -> Result<HostReleaseSessionRetentionResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::HOST_RELEASESESSIONRETENTION, Some(wire_params))
+            .await
+    }
+
     /// Changes remote creation admission on a host owned by this SDK connection without disconnecting clients. Acknowledgement means subsequent admissions use the new policy; already-admitted creation may complete.
     ///
     /// Wire method: `host.setSessionCreationPolicy`.
@@ -7143,6 +7335,36 @@ impl<'a> ClientRpcHostCallbacks<'a> {
             .await?;
         Ok(())
     }
+
+    /// Updates application callback capabilities only on the original SDK runtime controller. Omitted flags preserve their current values; false disables the selected callback. This registration does not change foreground or spawn callbacks. The runtime retains session and process ownership.
+    ///
+    /// Wire method: `host.callbacks.registerApplication`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Application callbacks from the original SDK-owned runtime controller.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn register_application(
+        &self,
+        params: HostApplicationCallbacksRegisterRequest,
+    ) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(
+                rpc_methods::HOST_CALLBACKS_REGISTERAPPLICATION,
+                Some(wire_params),
+            )
+            .await?;
+        Ok(())
+    }
 }
 
 /// `host.transports.*` RPCs.
@@ -7175,10 +7397,20 @@ impl<'a> ClientRpcHostTransports<'a> {
         &self,
         params: HostTransportStartRequest,
     ) -> Result<HostTransportStartResult, Error> {
-        let wire_params = serde_json::to_value(params)?;
         self.client
-            .call_typed(rpc_methods::HOST_TRANSPORTS_START, Some(wire_params))
+            .start_host_transport(params, tokio_util::sync::CancellationToken::new())
             .await
+    }
+
+    /// Cancels this operation without closing other transports.
+    /// A canceled start waits for its response and stops any returned listener.
+    /// Dropping this future also cleans up a late successful start.
+    pub async fn start_with_cancellation(
+        &self,
+        params: HostTransportStartRequest,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Result<HostTransportStartResult, Error> {
+        self.client.start_host_transport(params, cancellation).await
     }
 
     /// Stops a transport owned by this SDK connection and waits for its connections to finish cleanup. Does not stop the runtime host or other transports.
@@ -7231,6 +7463,15 @@ impl<'a> ClientRpcHostTransports<'a> {
         self.client
             .call_typed(rpc_methods::HOST_TRANSPORTS_WAIT, Some(wire_params))
             .await
+    }
+
+    /// Cancels this operation without closing other transports.
+    pub async fn wait_with_cancellation(
+        &self,
+        params: HostTransportRequest,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Result<HostEmptyResult, Error> {
+        self.client.wait_host_transport(params, cancellation).await
     }
 }
 
@@ -13873,7 +14114,7 @@ impl<'a> ClientRpcSessions<'a> {
             .await
     }
 
-    /// Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. Pages have a soft 1 MiB serialized event-array budget including resolved binary assets; one oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.
+    /// Reads a page of durable events directly from a local session's persisted journal without creating, resuming, or activating the session. The first read pins the currently opened journal generation and its byte-length boundary; opaque cursor continuations remain on that generation across runtime-owned compaction, truncation, and rewrite operations, which replace the live path atomically, and events appended after the boundary are excluded. For cold hydration, await the first successful page before activation and establish lossless live-event buffering before resume; merge subsequent live events by ID, preserving persisted order and letting live payloads win. Continuations are process-local, single-use capabilities bound to the originating session and storage context and must be paged sequentially; concurrent or repeated use of the same cursor expires that duplicate read rather than reading the generation twice. A complete snapshot has cursorStatus 'ok' and hasMore false. Snapshots expire after five idle minutes, with at most eight retained per process and idle-only eviction under pressure; completion and cancelled-worker exit release their handles. No transcript copy is created, but retained handles may keep replaced files' disk blocks alive until release. A recorded built-in ask_user response, its direct durable session.binary_asset children, and any intervening ancestry-transparent receipts are returned as one chronological reconstruction unit; the children are otherwise private. When that unit is the page's first item it may exceed the requested event count or soft 1 MiB serialized event-array budget so the response is never exposed without its image records, but a later unit is deferred after the budget is exhausted. One other oversized event is returned alone to guarantee progress. Working memory also includes a record/lookahead and asset resolution; resolving the first binary reference may scan the full pinned generation to build a bounded offset index. If the snapshot expires, is evicted, is cancelled before a continuation is established, or becomes unreadable after an observable unsupported in-place shortening, the continuation returns cursorStatus 'expired' with an empty terminal page and never falls back to a different generation. A missing or initially unreadable journal is an RPC error. Persisted history excludes ephemeral events and may omit payloads that are reconstructed only for an active session; use the active session event stream for post-resume live events.
     ///
     /// Wire method: `sessions.readPersistedEvents`.
     ///
@@ -20360,6 +20601,111 @@ impl<'a> SessionRpcExtensions<'a> {
             .await
     }
 
+    /// Installs the canonical extension service for a local session through the host's registered extension launch provider. Preserves startup barriers, trust source restrictions, disabled overrides, launch gates, and unchanged activations. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Network clients and extensions cannot configure the host service.
+    ///
+    /// Wire method: `session.extensions.configure`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Host-owned extension installation inputs. The runtime retains the service, process policy, and connection lifecycle.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn configure(&self, params: ExtensionsConfigureRequest) -> Result<(), Error> {
+        let mut wire_params = serde_json::to_value(params)?;
+        wire_params["sessionId"] = serde_json::Value::String(self.session.id().to_string());
+        let _: serde::de::IgnoredAny = self
+            .session
+            .client()
+            .call_typed(rpc_methods::SESSION_EXTENSIONS_CONFIGURE, Some(wire_params))
+            .await?;
+        Ok(())
+    }
+
+    /// Reads canonical extension opt-out and startup state for an existing local session. Only the original runtime controller or its trusted in-process session host may query this state. A failed or canceled resume preserves the preceding explicit opt-out.
+    ///
+    /// Wire method: `session.extensions.getHostState`.
+    ///
+    /// # Returns
+    ///
+    /// Canonical extension policy and readiness for an existing local session.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn get_host_state(&self) -> Result<ExtensionsHostState, Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_EXTENSIONS_GETHOSTSTATE,
+                Some(wire_params),
+            )
+            .await
+    }
+
+    /// Changes the live management gate on the canonical extension service without restarting its processes. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. A session without an installed service remains unchanged.
+    ///
+    /// Wire method: `session.extensions.setManagementTools`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - The live extension management gate for the current session service.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn set_management_tools(
+        &self,
+        params: ExtensionsSetManagementToolsRequest,
+    ) -> Result<(), Error> {
+        let mut wire_params = serde_json::to_value(params)?;
+        wire_params["sessionId"] = serde_json::Value::String(self.session.id().to_string());
+        let _: serde::de::IgnoredAny = self
+            .session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_EXTENSIONS_SETMANAGEMENTTOOLS,
+                Some(wire_params),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Stops the canonical extension service and waits for its process and contribution cleanup. Available only to the original SDK-owned runtime controller or the trusted in-process CLI host. Does not close the session or its host.
+    ///
+    /// Wire method: `session.extensions.shutdown`.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn shutdown(&self) -> Result<(), Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        let _: serde::de::IgnoredAny = self
+            .session
+            .client()
+            .call_typed(rpc_methods::SESSION_EXTENSIONS_SHUTDOWN, Some(wire_params))
+            .await?;
+        Ok(())
+    }
+
     /// Returns the runtime-derived extension policy for the session's actual project and managed-settings context. managedAllowedSources reports only the effective managed policy; it does not include user enablement, session source selection, plugin activation, discovered entries, or launch approval. A null managedAllowedSources value means policy is unresolved, while omission means the runtime does not support this report. enforcementVersion 1 means this runtime enforces strictPluginOnlyCustomization for executable extensions. Hosts executing independent extension targets must deny standalone targets unless standalone is allowed; plugin_only requires runtime-verified eligible plugin provenance, not a caller-supplied source label or transport bridge. pending is not confirmed absence. Older runtimes return method-not-found and must not be represented as enforcing this restriction. Re-read on managed-settings changes; a snapshot is not a launch authorization token.
     ///
     /// Wire method: `session.extensions.getPolicy`.
@@ -20791,6 +21137,40 @@ impl<'a> SessionRpcGitHubAuth<'a> {
             .await
     }
 
+    /// Resolves the session's existing credential manager and frozen environment without applying credentials or changing the foreground binding. Returns its exact credential-source selection identity and credential-free metadata together, or null after sign-out. Joins existing account resolution on a cache miss. An optional timeout bounds this lookup, not shared account work.
+    ///
+    /// Wire method: `session.gitHubAuth.resolveCurrentState`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Options for resolving the session credential owner's current identity without applying credentials.
+    ///
+    /// # Returns
+    ///
+    /// The resolved credential-owner state, or null when no account is available.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn resolve_current_state(
+        &self,
+        params: SessionGitHubAuthResolveCurrentStateParams,
+    ) -> Result<SessionAuthStateResult, Error> {
+        let mut wire_params = serde_json::to_value(params)?;
+        wire_params["sessionId"] = serde_json::Value::String(self.session.id().to_string());
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_GITHUBAUTH_RESOLVECURRENTSTATE,
+                Some(wire_params),
+            )
+            .await
+    }
+
     /// Gets all authentication accounts available to the internal session host.
     ///
     /// Wire method: `session.gitHubAuth.getAllAuthAvailable`.
@@ -20996,7 +21376,7 @@ pub(crate) struct SessionRpcGitHub<'a> {
 }
 
 impl<'a> SessionRpcGitHub<'a> {
-    /// Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session and research export errors without returning credentials.
+    /// Creates a secret GitHub gist with the bound session's renewable credential owner and existing account restrictions. Preserves session, research, and debug export errors without returning credentials.
     ///
     /// Wire method: `session.github.createSecretGist`.
     ///
@@ -24489,6 +24869,37 @@ impl<'a> SessionRpcModel<'a> {
         self.session
             .client()
             .call_typed(rpc_methods::SESSION_MODEL_GETCURRENT, Some(wire_params))
+            .await
+    }
+
+    /// Resolves a default model from fresh host settings, the host environment, and the caller's exact catalog snapshot, without retaining the current model or reasoning override. Does not fetch models, read the session catalog cache, or mutate selection. Requires a trusted host because the request supplies a settings context.
+    ///
+    /// Wire method: `session.model.resolveDefault`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Host inputs for resolving the default model without retaining an agent's selection.
+    ///
+    /// # Returns
+    ///
+    /// Default selection facts. Resolution does not change the session or persisted settings.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn resolve_default(
+        &self,
+        params: SessionModelResolveDefaultParams,
+    ) -> Result<ModelResolveDefaultResult, Error> {
+        let mut wire_params = serde_json::to_value(params)?;
+        wire_params["sessionId"] = serde_json::Value::String(self.session.id().to_string());
+        self.session
+            .client()
+            .call_typed(rpc_methods::SESSION_MODEL_RESOLVEDEFAULT, Some(wire_params))
             .await
     }
 
@@ -28265,6 +28676,66 @@ impl<'a> SessionRpcRemote<'a> {
         self.session
             .client()
             .call_typed(rpc_methods::SESSION_REMOTE_WAITFORSTART, Some(wire_params))
+            .await
+    }
+
+    /// Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.
+    ///
+    /// Wire method: `session.remote.getFrontendUrl`.
+    ///
+    /// # Returns
+    ///
+    /// The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn get_frontend_url(&self) -> Result<RemoteGetFrontendUrlResult, Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_REMOTE_GETFRONTENDURL,
+                Some(wire_params),
+            )
+            .await
+    }
+
+    /// Gets this session's runtime-registered Mission Control task URL, or null without an attachment. SDK clients can display task links without reconstructing service-specific URLs.
+    ///
+    /// Wire method: `session.remote.getFrontendUrl`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Reads a registered task link. A trusted in-process CLI host can select its live local attachment.
+    ///
+    /// # Returns
+    ///
+    /// The runtime-registered task link for this session. The URL is null when no Mission Control attachment exists.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn get_frontend_url_with_params(
+        &self,
+        params: RemoteGetFrontendUrlRequest,
+    ) -> Result<RemoteGetFrontendUrlResult, Error> {
+        let mut wire_params = serde_json::to_value(params)?;
+        wire_params["sessionId"] = serde_json::Value::String(self.session.id().to_string());
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_REMOTE_GETFRONTENDURL,
+                Some(wire_params),
+            )
             .await
     }
 

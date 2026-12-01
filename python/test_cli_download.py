@@ -309,13 +309,13 @@ def test_cli_alias_waits_with_an_unreadable_lock_file(tmp_path, monkeypatch):
                 future = executor.submit(_cli_download.download_cli, "1.2.3")
                 future.add_done_callback(lambda _: waiting.set())
                 try:
-                    assert waiting.wait(10), "Installer never reached the held directory lock"
+                    waiting.wait()
                     if future.done():
                         future.result()
                     assert not (install_dir / "copilot").exists()
                 finally:
                     flock(holder, fcntl.LOCK_UN)
-                cli = future.result(timeout=10)
+                cli = future.result()
         finally:
             os.close(holder)
             lock_path.chmod(0o600)
@@ -340,7 +340,7 @@ def test_concurrent_staging_materializes_one_complete_bundle(tmp_path, repair):
     fetch_barrier = Barrier(2)
 
     def concurrent_fetch(url: str, *, timeout: int) -> bytes:
-        fetch_barrier.wait(timeout=10)
+        fetch_barrier.wait()
         return fetch(url, timeout=timeout)
 
     with (
@@ -350,6 +350,9 @@ def test_concurrent_staging_materializes_one_complete_bundle(tmp_path, repair):
         ThreadPoolExecutor(max_workers=2) as executor,
     ):
         futures = [executor.submit(_cli_download.ensure_runtime_wrapper, version) for _ in range(2)]
+        for future in futures:
+            # An installer that fails before its fetch must not strand its partner.
+            future.add_done_callback(lambda done: done.exception() and fetch_barrier.abort())
         wrappers = [future.result() for future in futures]
 
     install_dir = cache_dir / "prebuilds" / runtime_platform
@@ -401,13 +404,13 @@ def test_windows_cold_install_waits_for_the_bundle_lock(tmp_path, lock_contents)
             future = executor.submit(_cli_download.ensure_runtime_wrapper, version)
             future.add_done_callback(lambda _: waiting.set())
             try:
-                assert waiting.wait(10), "Installer never reached the held bundle lock"
+                waiting.wait()
                 if future.done():
                     future.result()
                 assert not install_dir.exists()
             finally:
                 locking(holder.fileno(), msvcrt.LK_UNLCK, 1)
-            wrapper = future.result(timeout=10)
+            wrapper = future.result()
 
     assert wrapper == str(install_dir / "copilot-runtime.exe")
     assert (install_dir / "copilot-runtime.exe").read_bytes() == b"wrapper"

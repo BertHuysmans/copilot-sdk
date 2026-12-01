@@ -367,13 +367,13 @@ impl Drop for EventSubscription {
 /// Drop the value to unsubscribe; there is no separate cancel handle.
 #[must_use = "dropping the subscription unsubscribes"]
 pub struct LifecycleSubscription {
-    inner: BroadcastStream<SessionLifecycleEvent>,
+    inner: Option<BroadcastStream<SessionLifecycleEvent>>,
 }
 
 impl LifecycleSubscription {
-    pub(crate) fn new(rx: Receiver<SessionLifecycleEvent>) -> Self {
+    pub(crate) fn new(rx: Option<Receiver<SessionLifecycleEvent>>) -> Self {
         Self {
-            inner: BroadcastStream::new(rx),
+            inner: rx.map(BroadcastStream::new),
         }
     }
 
@@ -384,7 +384,8 @@ impl LifecycleSubscription {
     /// - `Ok(event)` for the next delivered event.
     /// - [`RecvErrorKind::Lagged`] if the subscriber fell behind; call again
     ///   to continue from the next available event.
-    /// - [`RecvErrorKind::Closed`] once the producer is gone.
+    /// - [`RecvErrorKind::Closed`] once the producer is gone and all buffered
+    ///   events have been drained.
     ///
     /// # Cancel safety
     ///
@@ -404,7 +405,10 @@ impl Stream for LifecycleSubscription {
     type Item = Result<SessionLifecycleEvent, Lagged>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        match Pin::new(&mut self.inner).poll_next(cx) {
+        let Some(inner) = self.inner.as_mut() else {
+            return Poll::Ready(None);
+        };
+        match Pin::new(inner).poll_next(cx) {
             Poll::Ready(Some(Ok(event))) => Poll::Ready(Some(Ok(event))),
             Poll::Ready(Some(Err(BroadcastStreamRecvError::Lagged(n)))) => {
                 Poll::Ready(Some(Err(Lagged(n))))

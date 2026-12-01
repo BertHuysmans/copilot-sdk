@@ -16,14 +16,14 @@ import (
 // server → client stream.
 type receiveBuffer struct {
 	mu     sync.Mutex
-	cond   *sync.Cond
+	cond   *receiveCondition
 	buf    []byte
 	closed bool
 }
 
 func newReceiveBuffer() *receiveBuffer {
 	rb := &receiveBuffer{}
-	rb.cond = sync.NewCond(&rb.mu)
+	rb.cond = newReceiveCondition(&rb.mu)
 	return rb
 }
 
@@ -51,7 +51,9 @@ func (rb *receiveBuffer) Read(p []byte) (int, error) {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
 	for len(rb.buf) == 0 && !rb.closed {
-		rb.cond.Wait()
+		if err := rb.cond.Wait(); err != nil {
+			return 0, err
+		}
 	}
 	if len(rb.buf) == 0 {
 		return 0, io.EOF
@@ -70,6 +72,5 @@ func (rb *receiveBuffer) Close() error {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
 	rb.closed = true
-	rb.cond.Broadcast()
-	return nil
+	return rb.cond.Close()
 }

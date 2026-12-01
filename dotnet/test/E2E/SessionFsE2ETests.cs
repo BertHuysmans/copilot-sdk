@@ -20,6 +20,58 @@ public class SessionFsE2ETests(E2ETestFixture fixture, ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task Should_Fork_Provider_Storage_Through_Cloned_Options_Without_A_Destination_Session_Handle()
+    {
+        var providerRoot = CreateProviderRoot();
+        try
+        {
+            var resolved = new System.Collections.Concurrent.ConcurrentBag<string>();
+            Directory.CreateDirectory(providerRoot);
+            await using var client = Ctx.CreateClient(options: new CopilotClientOptions
+            {
+                Mode = CopilotClientMode.CodingAgent,
+                Runtime = RuntimeConnection.ForSpawnedStdio(),
+                SessionFs = SessionFsConfig,
+                ResolveSessionFsProvider = sessionId =>
+                {
+                    resolved.Add(sessionId);
+                    return new TestSessionFsHandler(sessionId, providerRoot);
+                },
+            }.Clone());
+            var source = await Ctx.CreateSessionAsync(client, new CreateSessionOptions
+            {
+                Permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll },
+                State = new SessionStateOptions
+                {
+                    CreateSessionFsProvider = s => new TestSessionFsHandler(s.SessionId, providerRoot),
+                },
+            });
+            await source.Rpc.History.ImportConversationAsync([
+                new HistoryImportConversationEventUserMessage
+                {
+                    Data = new HistoryImportUserMessage { Content = "provider history" },
+                },
+            ]);
+            var path = $"{SessionFsConfig.SessionStatePath}/files/provider-fork.txt";
+            var original = GetStoredPath(providerRoot, source.SessionId, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(original)!);
+            await File.WriteAllTextAsync(original, "provider fork witness\n");
+            var fork = await client.Rpc.Sessions.ForkAsync(source.SessionId);
+
+            Assert.NotEqual(source.SessionId, fork.SessionId);
+            Assert.Contains(fork.SessionId, resolved);
+            Assert.Equal("provider fork witness\n", await ReadAllTextSharedAsync(
+                GetStoredPath(providerRoot, fork.SessionId, path)));
+            Assert.Equal("provider fork witness\n", await ReadAllTextSharedAsync(original));
+            await source.DisposeAsync();
+        }
+        finally
+        {
+            await TryDeleteDirectoryAsync(providerRoot);
+        }
+    }
+
+    [Fact]
     // BYOK test models do not advertise vision; only the CAPI test model forwards
     // the provider image to the model, which this replay capture verifies.
     [Trait(E2ETestTraits.Backend, E2ETestTraits.CapiOnly)]

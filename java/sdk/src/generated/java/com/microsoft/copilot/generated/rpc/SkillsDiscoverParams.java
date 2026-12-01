@@ -54,17 +54,6 @@ public record SkillsDiscoverParams(
     public SkillsDiscoverParams { $explicitNulls = $explicitNulls == null ? java.util.Set.of() : java.util.Set.copyOf($explicitNulls); }
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param projectPaths the {@code projectPaths} property
-     * @param skillDirectories the {@code skillDirectories} property
-     * @param ignoredSkillsLocations the {@code ignoredSkillsLocations} property
-     * @param excludeHostSkills the {@code excludeHostSkills} property
-     */
-    public SkillsDiscoverParams(List<String> projectPaths, List<String> skillDirectories, List<String> ignoredSkillsLocations, Boolean excludeHostSkills) {
-        this(null, null, null, null, null, projectPaths, skillDirectories, ignoredSkillsLocations, excludeHostSkills, java.util.Set.of());
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

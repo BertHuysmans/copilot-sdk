@@ -25,7 +25,9 @@ public record SessionUpdateHookOptions(
     /** Explicit discovery-only file-hook roots, separate from callback hooks and filesystem grants. Available without enableConfigDiscovery or enableFileHooks, which controls repository-origin hooks only; hook/managed disables still apply. Relative SDK paths resolve once when supplied against the request's effective workingDirectory; retained roots do not move on cwd changes. Null and omission are equivalent; [] clears only the explicit SDK contribution. */
     @JsonProperty("directories") List<String> directories,
     /** Whether to enable repository-origin file hooks from `.github/hooks/` and trusted repository-configured roots. Does not control explicit hookDirectories or SDK callback hooks. */
-    @JsonProperty("enableRepositoryHooks") Boolean enableRepositoryHooks
+    @JsonProperty("enableRepositoryHooks") Boolean enableRepositoryHooks,
+    /** Whether to run host-discovered user and plugin hooks. False stops them at the next hook event; true reloads them from disk without replaying sessionStart hooks or startup prompts. Does not control managed-policy hooks, hooks of plugins that managed policy requires, SDK callback hooks, explicit hook directories, or repository hooks. */
+    @JsonProperty("enableHostHooks") Boolean enableHostHooks
 ) {
 
     /**
@@ -49,6 +51,7 @@ public record SessionUpdateHookOptions(
         private Builder() {}
         private List<String> directories;
         private Boolean enableRepositoryHooks;
+        private Boolean enableHostHooks;
 
         /**
          * Sets the {@code directories} property.
@@ -73,13 +76,24 @@ public record SessionUpdateHookOptions(
         }
 
         /**
+         * Sets the {@code enableHostHooks} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder enableHostHooks(Boolean value) {
+            this.enableHostHooks = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
          * @since 2.0.0
          */
         public SessionUpdateHookOptions build() {
-            return new SessionUpdateHookOptions(directories, enableRepositoryHooks);
+            return new SessionUpdateHookOptions(directories, enableRepositoryHooks, enableHostHooks);
         }
     }
 }

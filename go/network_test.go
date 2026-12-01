@@ -26,6 +26,7 @@ type networkServer struct {
 	port             int
 	connected        chan *jsonrpc2.Client
 	sessionRequested chan struct{}
+	releaseConnect   chan struct{}
 	failing          chan struct{}
 	mux              sync.Mutex
 	requests         []string
@@ -35,8 +36,8 @@ type networkServer struct {
 
 // newNetworkServer starts a fake runtime that records network callback
 // registrations, later startup registrations, and session creation. With
-// holdConnect, the connect response waits until a session is requested or a
-// timeout elapses.
+// holdConnect, the connect response waits until a session is requested or the
+// test closes releaseConnect.
 func newNetworkServer(t *testing.T, holdConnect bool) *networkServer {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -47,6 +48,7 @@ func newNetworkServer(t *testing.T, holdConnect bool) *networkServer {
 		port:             listener.Addr().(*net.TCPAddr).Port,
 		connected:        make(chan *jsonrpc2.Client, 1),
 		sessionRequested: make(chan struct{}),
+		releaseConnect:   make(chan struct{}),
 		failing:          make(chan struct{}),
 	}
 	accepted := make(chan *jsonrpc2.Client, 1)
@@ -61,7 +63,8 @@ func newNetworkServer(t *testing.T, holdConnect bool) *networkServer {
 			if holdConnect {
 				select {
 				case <-s.sessionRequested:
-				case <-time.After(500 * time.Millisecond):
+				case <-s.releaseConnect:
+				case <-server.ConnectionClosed():
 				}
 			}
 			return []byte(`{"ok":true,"protocolVersion":4,"version":"test"}`), nil
@@ -375,13 +378,37 @@ func TestClient_Network(t *testing.T) {
 		server := newNetworkServer(t, true)
 		client := NewClient(&ClientOptions{Mode: ModeCodingAgent, Network: &NetworkConfig{AuthenticateNegotiate: authenticateNegotiate}, Runtime: TCPConnection{Host: "127.0.0.1", Port: server.port}})
 		t.Cleanup(client.ForceStop)
+		acquired := make(chan struct{})
+		client.testHookTransportAcquired = sync.OnceFunc(func() { close(acquired) })
 
 		started := make(chan error, 1)
 		go func() { started <- client.Start(t.Context()) }()
 		// The transport exists once connect arrives; startup is held until a
-		// session is requested or the server's timeout elapses.
+		// session is requested or the test releases it.
 		<-server.connected
-		if _, err := client.CreateSession(t.Context(), nil); err != nil {
+		admission := &connectionQueryAdmissionContext{Context: t.Context(), entered: make(chan struct{})}
+		created := make(chan error, 1)
+		go func() {
+			_, err := client.CreateSession(admission, nil)
+			created <- err
+		}()
+		// A session requested without waiting releases connect itself, and the
+		// recorded order below rejects it.
+		select {
+		case <-admission.entered:
+			// A request using the transport also consults Done; distinguish that
+			// from waiting for the startup without acquiring the transport.
+			select {
+			case <-acquired:
+				t.Fatal("CreateSession acquired the transport before the connect reply")
+			default:
+			}
+		case <-server.sessionRequested:
+		case <-time.After(10 * time.Second):
+			t.Fatal("CreateSession neither waited for startup nor requested a session")
+		}
+		close(server.releaseConnect)
+		if err := <-created; err != nil {
 			t.Fatalf("CreateSession failed: %v", err)
 		}
 		if err := <-started; err != nil {

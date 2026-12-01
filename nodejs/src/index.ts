@@ -125,6 +125,7 @@ export type {
     FolderTrustAddTrustedParams,
     PermissionsFolderTrustAddTrustedResult,
 } from "./generated/rpc.js";
+export type { RemoteGetFrontendUrlRequest, RemoteGetFrontendUrlResult } from "./generated/rpc.js";
 export type {
     ImportDiagnostic,
     McpSecretDeleteRequest,

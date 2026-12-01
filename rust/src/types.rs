@@ -3500,6 +3500,11 @@ pub struct SessionHookOptions {
     /// Enables repository-origin file hooks from `.github/hooks/` and trusted
     /// repository-configured roots, not explicit `hook_directories` or callback hooks.
     pub enable_repository_hooks: Option<bool>,
+    /// When `false`, stops user hooks (`$COPILOT_HOME/hooks/*.json` and `hooks` in
+    /// `$COPILOT_HOME/settings.json`) and plugin hooks, including their startup prompts and
+    /// hooks in discovered user and plugin custom agents. Managed-policy hooks, callback
+    /// hooks, explicit `directories`, and repository hooks keep running. Defaults to `true`.
+    pub enable_host_hooks: Option<bool>,
     /// Explicit discovery-only file-hook roots, separate from callback `hooks`.
     /// No general filesystem grant. Available without `enable_config_discovery` or
     /// `enable_file_hooks` (repository-origin hooks only), subject to hook/managed disables.
@@ -3536,6 +3541,12 @@ impl SessionHookOptions {
         self
     }
 
+    /// Set [`Self::enable_host_hooks`].
+    pub fn with_enable_host_hooks(mut self, value: bool) -> Self {
+        self.enable_host_hooks = Some(value);
+        self
+    }
+
     /// Set explicit discovery-only file-hook roots. See [`Self::directories`].
     pub fn with_directories<I, P>(mut self, paths: I) -> Self
     where
@@ -3550,7 +3561,9 @@ impl SessionHookOptions {
 #[derive(Clone, Default)]
 #[non_exhaustive]
 pub struct SessionGitOptions {
-    /// When true, allows host Git operations on resume.
+    /// Enables runtime Git operations on the host repository. When false, the
+    /// session omits Git context from its prompt. Shell commands can still use
+    /// Git, and organization policy lookups can still identify the repository.
     pub enable_host_git_operations: Option<bool>,
     /// Enable or disable Git coauthor trailers.
     pub coauthor_enabled: Option<bool>,
@@ -4367,6 +4380,7 @@ impl CreateSessionOptions {
             },
             hooks: crate::wire::SessionHookWire {
                 enable_repository_hooks: self.hooks.enable_repository_hooks,
+                enable_host_hooks: self.hooks.enable_host_hooks,
                 has_handlers: self.hooks.handlers.is_some(),
                 directories: self.hooks.directories,
             },
@@ -4927,6 +4941,7 @@ impl ResumeSessionOptions {
             },
             hooks: crate::wire::SessionHookWire {
                 enable_repository_hooks: self.hooks.enable_repository_hooks,
+                enable_host_hooks: self.hooks.enable_host_hooks,
                 has_handlers: self.hooks.handlers.is_some(),
                 directories: self.hooks.directories,
             },
@@ -5940,13 +5955,21 @@ impl Attachment {
         }
 
         match self {
-            Self::GitHubReference { number, title, .. } => Some(if title.trim().is_empty() {
-                format!("#{}", number)
-            } else {
-                title.trim().to_string()
-            }),
-            Self::ExtensionContext { title, .. } if !title.trim().is_empty() => {
-                Some(title.trim().to_string())
+            Self::GitHubReference { number, title, .. } => {
+                let title = title.trim();
+                Some(if title.is_empty() {
+                    format!("#{}", number)
+                } else {
+                    title.to_owned()
+                })
+            }
+            Self::ExtensionContext { title, .. } => {
+                let title = title.trim();
+                if title.is_empty() {
+                    self.derived_display_name()
+                } else {
+                    Some(title.to_owned())
+                }
             }
             _ => self.derived_display_name(),
         }
@@ -6204,6 +6227,16 @@ pub struct MessageOptions {
     /// value stamped on MCP calls is held in memory only and is not restored
     /// on resume.
     pub client_turn_id: Option<String>,
+    /// Marks a message an agent wrote that the host delivers in the user role.
+    ///
+    /// Only automatic permission decisions read the mark: they treat the text
+    /// as another agent's message, never as the user's own words. It can only
+    /// withhold human authority, never add it. `None` omits the field.
+    ///
+    /// Remote sessions, hosted by Mission Control or over AHP, do not carry
+    /// it: their transports deliver only the prompt, so there the message is
+    /// judged as it would be without the mark.
+    pub agent_authored: Option<bool>,
     /// Overrides the session's logical model-turn limit for this request. Not supported for immediate steering.
     pub max_tool_turns: Option<u32>,
 }
@@ -6224,6 +6257,7 @@ impl MessageOptions {
             tracestate: None,
             display_prompt: None,
             client_turn_id: None,
+            agent_authored: None,
             max_tool_turns: None,
         }
     }
@@ -6315,6 +6349,15 @@ impl MessageOptions {
     /// See [`client_turn_id`](Self::client_turn_id).
     pub fn with_client_turn_id(mut self, client_turn_id: impl Into<String>) -> Self {
         self.client_turn_id = Some(client_turn_id.into());
+        self
+    }
+
+    /// Mark the message as agent-written though delivered in the user role.
+    ///
+    /// See [`agent_authored`](Self::agent_authored). Passing `false` omits
+    /// the field, as when this is not called.
+    pub fn with_agent_authored(mut self, agent_authored: bool) -> Self {
+        self.agent_authored = agent_authored.then_some(true);
         self
     }
 }
@@ -6579,7 +6622,7 @@ impl SessionEvent {
     /// or schema mismatch). Prefer typed data accessors for specific
     /// event types where you need strongly-typed field access.
     pub fn typed_data<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
-        serde_json::from_value(self.data.clone()).ok()
+        T::deserialize(&self.data).ok()
     }
 
     /// Read the UI capabilities in a `capabilities.changed` event.
@@ -6740,7 +6783,7 @@ impl ToolInvocation {
     /// # }
     /// ```
     pub fn params<P: serde::de::DeserializeOwned>(&self) -> Result<P, crate::Error> {
-        serde_json::from_value(self.arguments.clone()).map_err(crate::Error::from)
+        P::deserialize(&self.arguments).map_err(crate::Error::from)
     }
 
     /// Returns the propagated [`TraceContext`] for this invocation, or

@@ -5273,7 +5273,15 @@ public sealed partial class ClientSessionLifetimeTests
         {
             do
             {
-                await RunConnectionAsync();
+                try
+                {
+                    await RunConnectionAsync();
+                }
+                catch (IOException error) when (acceptReconnect
+                    && error.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+                {
+                    Console.Error.WriteLine("The fake runtime peer reset its connection; the listener will accept a replacement.");
+                }
             }
             while (acceptReconnect && !_cts.IsCancellationRequested);
         }

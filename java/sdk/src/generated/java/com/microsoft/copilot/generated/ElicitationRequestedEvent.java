@@ -62,21 +62,6 @@ public final class ElicitationRequestedEvent extends SessionEvent {
         public ElicitationRequestedEventData {}
 
         /**
-         * Creates a text-only value using the existing v2 positional signature.
-         * @param requestId the requestId property
-         * @param toolCallId the toolCallId property
-         * @param elicitationSource the elicitationSource property
-         * @param elicitationSourceDisplayName the elicitationSourceDisplayName property
-         * @param message the message property
-         * @param mode the mode property
-         * @param requestedSchema the requestedSchema property
-         * @param url the url property
-         */
-        public ElicitationRequestedEventData(String requestId, String toolCallId, String elicitationSource, String elicitationSourceDisplayName, String message, ElicitationRequestedMode mode, ElicitationRequestedSchema requestedSchema, String url) {
-            this(requestId, toolCallId, elicitationSource, elicitationSourceDisplayName, message, mode, requestedSchema, url, null);
-        }
-
-        /**
          * Returns a named builder.
          * @return a new builder
          * @since 2.0.0

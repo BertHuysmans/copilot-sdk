@@ -175,3 +175,50 @@ func TestRequiredListNilLeavesCallerRequest(t *testing.T) {
 		t.Errorf("caller's SessionIDs = %#v, want nil", request.SessionIDs)
 	}
 }
+
+func TestDefaultModelCatalogWire(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		models []ModelDefaultResolutionCatalogEntry
+		want   string
+	}{
+		{name: "unavailable catalog", want: `[]`},
+		{name: "empty catalog", models: []ModelDefaultResolutionCatalogEntry{}, want: `[]`},
+		{
+			name: "captured provider order",
+			models: []ModelDefaultResolutionCatalogEntry{
+				{ID: "second", Name: "Second", ModelProviderID: wireString("p2")},
+				{ID: "first", Name: "First", ModelProviderID: wireString("p1")},
+			},
+			want: `[{"id":"second","modelProviderId":"p2","name":"Second"},{"id":"first","modelProviderId":"p1","name":"First"}]`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := &SessionModelResolveDefaultRequest{
+				Models: test.models,
+				SettingsContext: ModelPickerSettingsContext{
+					HomeDirectory: t.TempDir(),
+					Environment:   map[string]any{},
+				},
+			}
+			before, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := captureParams(t, "session.model.resolveDefault", func(ctx context.Context, srv *serverAPI, ses *sessionAPI) error {
+				_, err := NewInternalSessionRPC(ses.client, ses.sessionID).Model.ResolveDefault(ctx, request)
+				return err
+			})
+			if got, ok := wireField(t, raw, "models"); !ok || got != test.want {
+				t.Errorf("models = %s (present %v), want %s", got, ok, test.want)
+			}
+			after, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(before) {
+				t.Errorf("request changed from %s to %s", before, after)
+			}
+		})
+	}
+}

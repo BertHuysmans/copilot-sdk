@@ -39,6 +39,8 @@ All hooks are **optional**—register only the ones you need. Returning `null` (
 
 Repository hooks and settings require workspace trust. Ambient user hooks require `enableConfigDiscovery: true` (default: false), but not workspace trust.
 
+Set `hooks.enableHostHooks: false` to stop user hooks (`$COPILOT_HOME/hooks/*.json` and `hooks` in `$COPILOT_HOME/settings.json`) and plugin hooks, including their startup prompts and hooks in the user and plugin custom agents Copilot discovers. Managed-policy hooks, hooks of plugins that managed policy requires, `hooks.handlers`, `hooks.directories`, hooks in agents from `agents.directories`, and repository hooks keep running. You can change it on create, resume, or through `session.rpc.options.update`; re-enabling reloads those hooks without replaying `sessionStart` hooks or startup prompts.
+
 ## Repository hooks from additional directories
 
 Repository filesystem hooks are separate from the SDK callbacks described in

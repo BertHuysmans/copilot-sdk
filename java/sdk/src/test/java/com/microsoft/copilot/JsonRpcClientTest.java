@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -31,8 +32,8 @@ import java.util.logging.Logger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -58,6 +59,143 @@ import com.microsoft.copilot.generated.rpc.SessionMcpStartServerParams;
 class JsonRpcClientTest {
 
     private static final ObjectMapper MAPPER = JsonRpcClient.getObjectMapper();
+
+    private static final class ListenerDiagnostics extends Handler implements AutoCloseable {
+        private final LinkedBlockingQueue<LogRecord> records = new LinkedBlockingQueue<>();
+        private final Logger logger = Logger.getLogger(JsonRpcClient.class.getName());
+
+        private ListenerDiagnostics() {
+            logger.addHandler(this);
+        }
+
+        @Override
+        public void publish(LogRecord record) {
+            if (record.getMessage() != null && record.getMessage().startsWith("Canceled listener ")) {
+                records.add(record);
+            }
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+            logger.removeHandler(this);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,-32800,Request cancelled,false", "true,-32800,Request cancelled,false",
+            "false,-32800,Request cancelled; transport completion: fixture cleanup failed,true",
+            "true,-32800,Request cancelled; transport completion: fixture cleanup failed,true",
+            "false,-32000,Request cancelled,true"})
+    void abandonedTransportStartReportsFailure(boolean timeout, int code, String message, boolean warning)
+            throws Exception {
+        try (var diagnostics = new ListenerDiagnostics(); var pair = createSocketPair()) {
+            pair.serverSide.setSoTimeout(5000);
+            var start = pair.client.invoke("host.transports.start", Map.of(), JsonNode.class);
+            var request = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            if (timeout) {
+                assertTrue(start.completeExceptionally(new TimeoutException("Owner deadline")));
+            } else {
+                assertTrue(start.cancel(false));
+            }
+            var cancel = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("$/cancelRequest", cancel.path("method").asText());
+            assertEquals(request.get("id"), cancel.at("/params/id"));
+            writeRpcMessage(pair.serverSide.getOutputStream(), "{\"jsonrpc\":\"2.0\",\"id\":" + request.get("id")
+                    + ",\"error\":{\"code\":" + code + ",\"message\":\"" + message + "\"}}");
+            assertReaderResponsive(pair);
+            var records = diagnostics.records;
+            assertEquals(warning ? 1 : 0, records.size(), () -> "Startup diagnostics: " + records);
+            if (warning) {
+                var record = records.remove();
+                assertEquals("Canceled listener startup failed", record.getMessage());
+                assertEquals(Level.WARNING, record.getLevel());
+                var error = assertInstanceOf(JsonRpcException.class, record.getThrown());
+                assertEquals(code, error.getCode());
+                assertEquals(message, error.getMessage());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @AllowCopilotExperimental
+    void typedTransportWaitObservesExceptionalCancellation(boolean exceptional) throws Exception {
+        try (var pair = createSocketPair()) {
+            pair.serverSide.setSoTimeout(5000);
+            var rpc = new ServerRpc(pair.client.asRpcCaller());
+            var cancellation = new CompletableFuture<Void>();
+            var waiting = rpc.host.transports.wait(com.microsoft.copilot.generated.rpc.HostTransportsWaitParams
+                    .builder().transportId("live-listener").build(), cancellation);
+            var request = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("host.transports.wait", request.path("method").asText());
+            if (exceptional) {
+                cancellation.completeExceptionally(new IOException("Owner canceled"));
+            } else {
+                cancellation.cancel(false);
+            }
+            var cancel = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("$/cancelRequest", cancel.path("method").asText());
+            assertEquals(request.get("id"), cancel.at("/params/id"));
+            writeRpcMessage(pair.serverSide.getOutputStream(), "{\"jsonrpc\":\"2.0\",\"id\":" + request.get("id")
+                    + ",\"error\":{\"code\":-32800,\"message\":\"Wait canceled\"}}");
+            var error = assertThrows(ExecutionException.class, () -> waiting.get(5, TimeUnit.SECONDS));
+            assertTrue(error.getCause().getMessage().contains("Wait canceled"));
+            assertReaderResponsive(pair);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    @AllowCopilotExperimental
+    void typedTransportStartCleansUpLateSuccess(boolean failCleanup, boolean abandonFuture) throws Exception {
+        try (var diagnostics = new ListenerDiagnostics(); var pair = createSocketPair()) {
+            pair.serverSide.setSoTimeout(5000);
+            var rpc = new ServerRpc(pair.client.asRpcCaller());
+            var cancellation = new CompletableFuture<Void>();
+            var start = rpc.host.transports.start(
+                    com.microsoft.copilot.generated.rpc.HostTransportsStartParams.builder()
+                            .protocol(com.microsoft.copilot.generated.rpc.HostTransportProtocol.JSON_RPC)
+                            .transport(com.microsoft.copilot.generated.rpc.HostTransportKind.TCP).build(),
+                    cancellation);
+            var request = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("host.transports.start", request.path("method").asText());
+            if (abandonFuture) {
+                assertTrue(start.cancel(false));
+            } else {
+                cancellation.complete(null);
+            }
+            var cancel = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("$/cancelRequest", cancel.path("method").asText());
+            assertEquals(request.get("id"), cancel.at("/params/id"));
+            writeRpcMessage(pair.serverSide.getOutputStream(), "{\"jsonrpc\":\"2.0\",\"id\":" + request.get("id")
+                    + ",\"result\":{\"transportId\":\"only-the-new-listener\"}}");
+            var stop = MAPPER.readTree(readRpcMessage(pair.serverSide.getInputStream()));
+            assertEquals("host.transports.stop", stop.path("method").asText());
+            assertEquals("only-the-new-listener", stop.at("/params/transportId").asText());
+            writeRpcMessage(pair.serverSide.getOutputStream(),
+                    "{\"jsonrpc\":\"2.0\",\"id\":" + stop.get("id")
+                            + (failCleanup
+                                    ? ",\"error\":{\"code\":-32000,\"message\":\"listener cleanup failed\"}}"
+                                    : ",\"result\":{}}"));
+            Throwable error = assertInstanceOf(CancellationException.class,
+                    start.handle((value, failure) -> failure).get(5, TimeUnit.SECONDS));
+            assertReaderResponsive(pair);
+            assertEquals(failCleanup && abandonFuture ? 1 : 0, diagnostics.records.size());
+            if (failCleanup && abandonFuture) {
+                var record = diagnostics.records.remove();
+                assertEquals("Canceled listener cleanup failed", record.getMessage());
+                error = record.getThrown();
+            }
+            if (failCleanup) {
+                assertEquals(1, error.getSuppressed().length);
+                assertTrue(error.getSuppressed()[0].toString().contains("listener cleanup failed"));
+            }
+        }
+    }
 
     private static final class SettingsIntegerValue {
         private final BigInteger value;

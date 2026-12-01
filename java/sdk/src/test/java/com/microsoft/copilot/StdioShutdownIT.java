@@ -124,7 +124,7 @@ class StdioShutdownIT {
     void forceStopDoesNotWaitForGracefulCleanup() throws Exception {
         try (var fixture = new Fixture("force")) {
             fixture.client.start().get();
-            fixture.client.forceStop().get(5, TimeUnit.SECONDS);
+            fixture.client.forceStop().get();
             fixture.assertExited();
             assertFalse(Files.exists(fixture.marker));
         }
@@ -178,7 +178,7 @@ class StdioShutdownIT {
             var starting = fixture.client.start();
             fixture.awaitStarted();
             fixture.client.forceStop().get(30, TimeUnit.SECONDS);
-            assertThrows(ExecutionException.class, () -> starting.get(5, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, starting::get);
             fixture.assertExited();
         }
     }
@@ -331,10 +331,8 @@ class StdioShutdownIT {
          * Waits until the runtime, and its launcher and child when used, have started.
          */
         private void awaitStarted() throws Exception {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             for (var started : Stream.of(pid, launcherPid, descendantPid).filter(Objects::nonNull).toList()) {
                 while (!Files.isRegularFile(started) || Files.size(started) == 0) {
-                    assertTrue(System.nanoTime() < deadline, "The runtime must start");
                     Thread.sleep(20);
                 }
             }

@@ -401,7 +401,6 @@ async fn should_preserve_effective_tier_when_fast_activation_fails() {
                     "Fast Auto tier activation failure",
                     |event| event.parsed_type() == SessionEventType::SessionAutoTierSwitchFailed,
                 );
-                let mut model_changes = session.subscribe();
 
                 let staged = session
                     .set_auto_tier(Some(AutoTier::Fast))
@@ -421,18 +420,6 @@ async fn should_preserve_effective_tier_when_fast_activation_fails() {
                 assert_eq!(data.effective_auto_tier, Some(AutoTier::Efficiency));
                 assert_eq!(data.requested_auto_tier, Some(AutoTier::Fast));
                 assert_eq!(data.reason, AutoTierSwitchFailureReason::RequestFailed);
-
-                while let Ok(Ok(event)) =
-                    tokio::time::timeout(Duration::from_millis(25), model_changes.recv()).await
-                {
-                    assert!(
-                        event.parsed_type() != SessionEventType::SessionModelChange
-                            || !event
-                                .typed_data::<SessionModelChangeData>()
-                                .is_some_and(|data| data.auto_tier == Some(AutoTier::Fast)),
-                        "Fast tier committed after failed activation"
-                    );
-                }
 
                 let current = session
                     .rpc()
@@ -483,6 +470,22 @@ async fn should_preserve_effective_tier_when_fast_activation_fails() {
                         event.event.parsed_type() != SessionEventType::SessionAutoTierSwitchFailed
                     }),
                     "ephemeral failure event was replayed after cold resume"
+                );
+                // The stopped session's log holds every model change it committed,
+                // and the page must hold the whole log for an absence to be conclusive.
+                assert!(
+                    !persisted.has_more,
+                    "event log page did not cover the session"
+                );
+                assert!(
+                    !persisted.events.iter().any(|event| {
+                        event.event.parsed_type() == SessionEventType::SessionModelChange
+                            && event
+                                .event
+                                .typed_data::<SessionModelChangeData>()
+                                .is_some_and(|data| data.auto_tier == Some(AutoTier::Fast))
+                    }),
+                    "Fast tier committed after failed activation"
                 );
 
                 resumed

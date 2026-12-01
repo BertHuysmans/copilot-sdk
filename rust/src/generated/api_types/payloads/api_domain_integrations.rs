@@ -685,6 +685,49 @@ pub struct ExtensionManagedPolicy {
 }
 crate::record_serde::wire_record!(ExtensionManagedPolicy { eligible_plugin_entries: "eligiblePluginEntries", enforcement_version: "enforcementVersion", managed_allowed_sources: "managedAllowedSources" if is_none, standalone: "standalone" });
 
+/// Host-owned extension installation inputs. The runtime retains the service, process policy, and connection lifecycle.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExtensionsConfigureRequest {
+    /// Environment names excluded from inherited child environments.
+    pub blocked_env: Vec<String>,
+    /// Source-qualified extension identifiers disabled by the host.
+    pub disabled_ids: Vec<String>,
+    /// Whether disabled identifiers follow the persisted settings on subsequent reloads.
+    pub disabled_ids_from_settings: bool,
+    /// Whether this host offers the extension management tools to the model.
+    pub expose_management_tools: Option<bool>,
+    /// Configuration home used for extension discovery and logs.
+    pub home_directory: String,
+    /// Discovery sources allowed by workspace trust. Omit to permit every policy-eligible source.
+    pub include_sources: Option<Vec<String>>,
+    /// Existing runtime startup barrier to settle with this installation.
+    pub initial_startup_token: Option<String>,
+    /// Whether installation starts extension processes.
+    pub launch_processes: bool,
+    /// Whether extension management tools can change extension state.
+    pub management_tools_enabled: bool,
+    /// Project root used for extension discovery.
+    pub project_root: String,
+    /// Whether unchanged activations survive this installation.
+    pub retain_processes_if_unchanged: bool,
+    /// SDK module path supplied to extension children.
+    pub sdk_path: String,
+    /// Session state directory, when workspace storage is enabled.
+    pub session_state_path: Option<String>,
+    /// Settings file used to persist extension preferences.
+    pub settings_path: Option<String>,
+    /// Working directory used for extension discovery and child processes.
+    pub working_directory: String,
+}
+crate::record_serde::wire_record!(ExtensionsConfigureRequest { blocked_env: "blockedEnv", disabled_ids: "disabledIds", disabled_ids_from_settings: "disabledIdsFromSettings", expose_management_tools: "exposeManagementTools" if is_none, home_directory: "homeDirectory", include_sources: "includeSources" if is_none, initial_startup_token: "initialStartupToken" if is_none, launch_processes: "launchProcesses", management_tools_enabled: "managementToolsEnabled", project_root: "projectRoot", retain_processes_if_unchanged: "retainProcessesIfUnchanged", sdk_path: "sdkPath", session_state_path: "sessionStatePath" if is_none, settings_path: "settingsPath" if is_none, working_directory: "workingDirectory" });
+
 /// Source-qualified extension identifier to disable for the session.
 ///
 /// <div class="warning">
@@ -715,6 +758,25 @@ pub struct ExtensionsEnableRequest {
 }
 crate::record_serde::wire_record!(ExtensionsEnableRequest { id: "id" });
 
+/// Canonical extension policy and readiness for an existing local session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExtensionsHostState {
+    /// Configuration directory from the canonical session settings, when set.
+    pub config_dir: Option<String>,
+    /// Extension configuration, session negotiation, or initial extension startup remains active.
+    pub initial_startup_pending: bool,
+    /// An SDK create or resume explicitly disabled extensions for this session.
+    pub user_opted_out: bool,
+}
+crate::record_serde::wire_record!(ExtensionsHostState { config_dir: "configDir" if is_none, initial_startup_pending: "initialStartupPending", user_opted_out: "userOptedOut" });
+
 /// Session-owned extension source overrides. These do not enable extensions or activate plugins.
 ///
 /// <div class="warning">
@@ -729,10 +791,27 @@ pub struct ExtensionSources {
     pub plugins: Option<bool>,
     /// Discover project extensions when true; exclude them when false. Omission preserves existing discovery and trust checks.
     pub project: Option<bool>,
+    /// Permit session-owned extensions, including agent-authored extensions. Defaults to true; management and file authoring are unaffected.
+    pub session: Option<bool>,
     /// Discover personal extensions when true; exclude them when false. Omission preserves existing discovery.
     pub user: Option<bool>,
 }
-crate::record_serde::wire_record!(ExtensionSources { plugins: "plugins" if is_none, project: "project" if is_none, user: "user" if is_none });
+crate::record_serde::wire_record!(ExtensionSources { plugins: "plugins" if is_none, project: "project" if is_none, session: "session" if is_none, user: "user" if is_none });
+
+/// The live extension management gate for the current session service.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExtensionsSetManagementToolsRequest {
+    /// Whether extension management tools can change extension state.
+    pub enabled: bool,
+}
+crate::record_serde::wire_record!(ExtensionsSetManagementToolsRequest { enabled: "enabled" });
 
 /// The configuration-change alternative for the transportChoices entry at the same index. Only the selected alternative is applied; entries are not cumulative. The payload stays behind the runtime boundary.
 ///

@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Tag;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -18,7 +17,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterAll;
@@ -176,16 +174,20 @@ public class SessionEventsE2ETest {
                 }
             })) {
                 var response = session.sendAndWait(new MessageOptions().setPrompt("What is 100+200?"), 0);
+                // Read at completion, so a late premature completion still fails.
+                var listenerDoneAtCompletion = response.handle((value, error) -> idleCallbackCompleted.get());
                 try {
                     assertTrue(idleEntered.await(30, TimeUnit.SECONDS), "Root-idle listener should run");
-                    assertThrows(TimeoutException.class, () -> response.get(200, TimeUnit.MILLISECONDS),
+                    // Read barrier: lets an already-sent completion result arrive.
+                    client.ping("completion read barrier").get(30, TimeUnit.SECONDS);
+                    assertFalse(response.isDone(),
                             "sendAndWait must not complete while the earlier listener is blocked");
                 } finally {
                     releaseIdle.countDown();
                 }
                 assertNotNull(response.get(60, TimeUnit.SECONDS));
-                // No separate subscriber wait after sendAndWait completes.
-                assertTrue(idleCallbackCompleted.get(), "Root-idle listener should have finished");
+                assertTrue(listenerDoneAtCompletion.get(30, TimeUnit.SECONDS),
+                        "Root-idle listener should have finished before sendAndWait completed");
             }
 
             // Verify session.idle is emitted after assistant.message

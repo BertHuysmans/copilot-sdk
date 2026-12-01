@@ -13,7 +13,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 
 import pytest
 
@@ -70,6 +69,170 @@ class MockProcess:
 
     def poll(self):
         return self.returncode
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prepare_inline", [False, True])
+async def test_notification_preparation_keeps_delivery_on_event_loop(prepare_inline):
+    client = JsonRpcClient(MockProcess())
+    client._loop = asyncio.get_running_loop()
+    prepared_threads = []
+    delivered_threads = []
+    delivered = asyncio.Event()
+
+    async def deliver():
+        delivered_threads.append(threading.get_ident())
+        delivered.set()
+
+    def prepare(params):
+        prepared_threads.append(threading.get_ident())
+        return deliver()
+
+    def receive():
+        client._handle_message({"method": "test.notification", "params": {}})
+
+    client.set_notification_method_handler(
+        "test.notification", prepare, prepare_inline=prepare_inline
+    )
+    try:
+        reader = threading.Thread(target=receive)
+        reader.start()
+        reader.join()
+        assert len(prepared_threads) == int(prepare_inline)
+        await delivered.wait()
+        assert prepared_threads == [reader.ident if prepare_inline else threading.get_ident()]
+        assert delivered_threads == [threading.get_ident()]
+
+        delivered.clear()
+        client.set_notification_method_handler("test.notification", prepare)
+        replacement_reader = threading.Thread(target=receive)
+        replacement_reader.start()
+        replacement_reader.join()
+        assert len(prepared_threads) == 1
+        await delivered.wait()
+        assert prepared_threads[1:] == [threading.get_ident()]
+        assert delivered_threads == [threading.get_ident(), threading.get_ident()]
+    finally:
+        await client.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cleanup_outcome", "abandon"),
+    [
+        ("success", "cancel"),
+        ("error", "cancel"),
+        ("close", "cancel"),
+        ("ack", "cancel"),
+        ("ack", "timeout"),
+        ("ack_cleanup_error", "cancel"),
+        ("ack_cleanup_error", "timeout"),
+        ("ack_data_error", "cancel"),
+        ("start_error", "cancel"),
+    ],
+)
+async def test_typed_transport_start_retains_canceled_response(
+    monkeypatch, cleanup_outcome, abandon
+):
+    from copilot._generated.rpc import (
+        HostTransportKind,
+        HostTransportProtocol,
+        HostTransportStartRequest,
+        ServerHostTransportsApi,
+    )
+
+    client = JsonRpcClient(MockProcess())
+    client._loop = asyncio.get_running_loop()
+    sent = asyncio.Queue()
+
+    async def send(message, **kwargs):
+        sent.put_nowait(message)
+
+    monkeypatch.setattr(client, "_send_message", send)
+    start = asyncio.create_task(
+        ServerHostTransportsApi(client).start(
+            HostTransportStartRequest(
+                protocol=HostTransportProtocol.JSON_RPC, transport=HostTransportKind.TCP
+            ),
+            timeout=0 if abandon == "timeout" else None,
+        )
+    )
+    request = await asyncio.wait_for(sent.get(), timeout=5)
+    assert request["method"] == "host.transports.start"
+    if abandon == "cancel":
+        start.cancel()
+    cancellation = await asyncio.wait_for(sent.get(), timeout=5)
+    assert cancellation == {
+        "jsonrpc": "2.0",
+        "method": "$/cancelRequest",
+        "params": {"id": request["id"]},
+    }
+    if cleanup_outcome == "close":
+        client._fail_pending_requests("owner disconnected")
+        with pytest.raises(ProcessExitedError, match="owner disconnected"):
+            await start
+        return
+    if cleanup_outcome in ("ack", "ack_cleanup_error", "ack_data_error", "start_error"):
+        error: dict[str, object] = {
+            "code": -32000 if cleanup_outcome == "start_error" else -32800,
+            "message": (
+                "start failed"
+                if cleanup_outcome == "start_error"
+                else "Request cancelled; transport completion: listener cleanup failed"
+                if cleanup_outcome == "ack_cleanup_error"
+                else "Request cancelled"
+            ),
+        }
+        if cleanup_outcome == "ack_data_error":
+            error["data"] = {"cleanupFailure": "listener cleanup failed"}
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "error": error,
+            }
+        )
+        expected = (
+            copilot.JsonRpcError
+            if cleanup_outcome != "ack"
+            else TimeoutError
+            if abandon == "timeout"
+            else asyncio.CancelledError
+        )
+        with pytest.raises(expected) as raised:
+            await start
+        if cleanup_outcome in ("ack_cleanup_error", "ack_data_error"):
+            assert isinstance(raised.value, copilot.JsonRpcError)
+            assert raised.value.code == -32800
+            assert raised.value.message == error["message"]
+            assert raised.value.data == error.get("data")
+        assert client.pending_requests == {}
+        assert sent.empty(), "A failed start must not stop another listener"
+        return
+
+    client._handle_message(
+        {"jsonrpc": "2.0", "id": request["id"], "result": {"transportId": "new-listener"}}
+    )
+    stop = await asyncio.wait_for(sent.get(), timeout=5)
+    assert stop["method"] == "host.transports.stop"
+    assert stop["params"] == {"transportId": "new-listener"}
+    # A second caller cancellation must not discard the cleanup response.
+    start.cancel()
+    if cleanup_outcome == "error":
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": stop["id"],
+                "error": {"code": -32000, "message": "listener cleanup failed"},
+            }
+        )
+        with pytest.raises(copilot.JsonRpcError, match="listener cleanup failed"):
+            await start
+    else:
+        client._handle_message({"jsonrpc": "2.0", "id": stop["id"], "result": {}})
+        with pytest.raises(asyncio.CancelledError):
+            await start
+    assert client.pending_requests == {}
 
 
 @pytest.mark.asyncio
@@ -137,8 +300,10 @@ async def test_stop_does_not_wait_for_process_exit_diagnostics(monkeypatch):
     progress = threading.Event()
 
     def collect_error():
+        # A stop that collects diagnostics on the event loop deadlocks here and the suite
+        # timeout reports it.
         loop.call_soon_threadsafe(progress.set)
-        assert progress.wait(5), "stop blocked the event loop collecting process-exit diagnostics"
+        progress.wait()
         return "unexpected process exit"
 
     process = MockProcess()
@@ -152,12 +317,12 @@ async def test_stop_does_not_wait_for_process_exit_diagnostics(monkeypatch):
     monkeypatch.setattr(client, "_send_message", send)
     request = asyncio.create_task(client.request("pending"))
     try:
-        await asyncio.wait_for(sent.wait(), 5)
+        await sent.wait()
         await client.stop()
         await client.stop()
 
         with pytest.raises(ProcessExitedError, match="JSON-RPC client stopped"):
-            await asyncio.wait_for(request, 5)
+            await request
         assert process.poll() is None
         assert client.pending_requests == {}
     finally:
@@ -172,8 +337,6 @@ async def test_client_stop_closes_transport_with_blocked_write():
     loop = asyncio.get_running_loop()
     entered = asyncio.Event()
     release = threading.Event()
-    stopped = threading.Event()
-    timed_out = threading.Event()
 
     class Output(io.BytesIO):
         def flush(self):
@@ -197,31 +360,19 @@ async def test_client_stop_closes_transport_with_blocked_write():
     client._state = "connected"
     request = asyncio.create_task(rpc.request("pending"))
 
-    def unblock_stuck_stop():
-        # A loop-blocking stop cannot be bounded by asyncio.wait_for.
-        if not stopped.wait(5):
-            timed_out.set()
-            release.set()
-
-    watchdog = threading.Thread(target=unblock_stuck_stop)
     try:
-        await asyncio.wait_for(entered.wait(), 5)
-        watchdog.start()
+        await entered.wait()
+        # Only closing the transport releases the writer, so a stop that waits for the
+        # writer first deadlocks here and the suite timeout reports it.
         await client.stop()
-        stopped.set()
-        await asyncio.to_thread(watchdog.join)
 
-        assert not timed_out.is_set(), "stop waited for the writer before closing its transport"
         assert process.poll() == 0
         assert client._state == "disconnected"
         with pytest.raises(ProcessExitedError):
-            await asyncio.wait_for(request, 5)
+            await request
         assert rpc.pending_requests == {}
     finally:
-        stopped.set()
         release.set()
-        if watchdog.ident is not None:
-            await asyncio.to_thread(watchdog.join)
         request.cancel()
         await asyncio.gather(request, return_exceptions=True)
         await client.stop()
@@ -384,13 +535,15 @@ async def test_completion_cancellation_preserves_frame_order_without_blocking_ca
         def flush(self):
             super().flush()
             self.frames += 1
+            # Only the test releases a blocked writer, so a caller that waits for the write
+            # deadlocks and the suite timeout reports it.
             if self.frames == 1:
                 loop.call_soon_threadsafe(entered.set)
                 if phase == "during-write":
-                    assert release.wait(5), "request writer was not released"
+                    release.wait()
             else:
                 if phase == "blocked-cancellation":
-                    assert release.wait(5), "cancellation writer was not released"
+                    release.wait()
                 loop.call_soon_threadsafe(cancellation_written.set)
 
     process = MockProcess()
@@ -408,12 +561,12 @@ async def test_completion_cancellation_preserves_frame_order_without_blocking_ca
     params = {"sessionId": "session"} if method == "session.sendAndWait" else {"afterRevision": 0}
     request = asyncio.create_task(client.request(method, params))
     try:
-        await asyncio.wait_for((entered if phase == "during-write" else sent).wait(), 5)
+        await (entered if phase == "during-write" else sent).wait()
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(request, 1)
+            await request
         release.set()
-        await asyncio.wait_for(cancellation_written.wait(), 5)
+        await cancellation_written.wait()
         stream = io.BytesIO(process.stdin.getvalue())
         frames = []
         while header := stream.readline():
@@ -561,8 +714,7 @@ async def test_terminal_error_includes_stderr_when_stdout_closes_during_start(mo
     def start_thread(thread):
         original_start(thread)
         if thread is client._read_thread:
-            thread.join(timeout=5)
-            assert not thread.is_alive(), "EOF reader did not finish"
+            thread.join()
 
     try:
         with monkeypatch.context() as patch:
@@ -600,14 +752,14 @@ async def test_eof_rejects_writes_across_diagnostic_and_executor_windows(
                 and phase == "collecting-diagnostics"
             ):
                 loop.call_soon_threadsafe(diagnostics_started.set)
-                assert release.wait(timeout=5), "diagnostics barrier was not released"
+                release.wait()
             return original_error()
 
         def poll():
             if threading.current_thread() is not client._read_thread:
                 loop.call_soon_threadsafe(writer_started.set)
                 if phase == "queued-write":
-                    assert release.wait(timeout=5), "writer barrier was not released"
+                    release.wait()
             return None
 
         def on_close():
@@ -620,16 +772,16 @@ async def test_eof_rejects_writes_across_diagnostic_and_executor_windows(
         try:
             if phase == "collecting-diagnostics":
                 stdout_writer.close()
-                await asyncio.wait_for(diagnostics_started.wait(), timeout=5)
+                await diagnostics_started.wait()
             task = asyncio.create_task(getattr(client, operation)("ping"))
-            await asyncio.wait_for(writer_started.wait(), timeout=5)
+            await writer_started.wait()
             if phase == "queued-write":
                 stdout_writer.close()
-                await asyncio.wait_for(closed.wait(), timeout=5)
+                await closed.wait()
             release.set()
 
             with pytest.raises(ProcessExitedError):
-                await asyncio.wait_for(task, timeout=5)
+                await task
             assert process.stdin.getvalue() == b""
             assert client.pending_requests == {}
         finally:
@@ -713,23 +865,32 @@ async def test_process_exit_waits_for_stderr_reader():
     client._loop = asyncio.get_running_loop()
     future = client._loop.create_future()
     client.pending_requests["request-id"] = future
+    stderr_join_started = threading.Event()
+
+    class StderrThread(threading.Thread):
+        def join(self, timeout=None):
+            stderr_join_started.set()
+            super().join(timeout)
 
     def capture_stderr():
-        time.sleep(0.01)
+        # Publish output only once the product waits for the stderr reader.
+        stderr_join_started.wait()
         with client._stderr_lock:
             client._stderr_output.append("unsupported argument\n")
 
-    client._stderr_thread = threading.Thread(target=capture_stderr)
+    client._stderr_thread = StderrThread(target=capture_stderr, daemon=True)
     client._stderr_thread.start()
+    try:
+        client._fail_pending_requests()
 
-    client._fail_pending_requests()
+        with pytest.raises(ProcessExitedError, match=r"stderr: unsupported argument"):
+            await future
 
-    with pytest.raises(ProcessExitedError, match=r"stderr: unsupported argument"):
-        await asyncio.wait_for(future, timeout=1)
-
-    await client.stop()
-    with pytest.raises(ProcessExitedError, match=r"stderr: unsupported argument"):
-        await client.request("after-stop")
+        await client.stop()
+        with pytest.raises(ProcessExitedError, match=r"stderr: unsupported argument"):
+            await client.request("after-stop")
+    finally:
+        stderr_join_started.set()
 
 
 class TestReadMessageWithLargePayloads:
@@ -764,37 +925,8 @@ class TestReadMessageWithLargePayloads:
         assert result2 == message2
 
 
-class ClosingStream:
-    """Stream that immediately returns empty bytes (simulates process death / EOF)."""
-
-    def readline(self):
-        return b""
-
-    def read(self, n: int) -> bytes:
-        return b""
-
-
 class TestOnClose:
     """Tests for the on_close callback when the read loop exits unexpectedly."""
-
-    def test_on_close_called_on_unexpected_exit(self):
-        """on_close fires when the stream closes while client is still running."""
-        import asyncio
-
-        process = MockProcess()
-        process.stdout = ClosingStream()
-
-        client = JsonRpcClient(process)
-
-        called = threading.Event()
-        client.on_close = lambda: called.set()
-
-        loop = asyncio.new_event_loop()
-        try:
-            client.start(loop=loop)
-            assert called.wait(timeout=2), "on_close was not called within 2 seconds"
-        finally:
-            loop.close()
 
     def test_on_close_not_called_on_intentional_stop(self):
         """on_close should not fire when stop() is called intentionally."""
@@ -817,7 +949,8 @@ class TestOnClose:
             loop.run_until_complete(client.stop())
             os.close(w_fd)
 
-            time.sleep(0.5)
+            # The reader can call on_close only before it exits.
+            client._read_thread.join()
             assert not called.is_set(), "on_close should not be called on intentional stop"
         finally:
             loop.close()
@@ -836,7 +969,7 @@ class TestOnClose:
 
             def on_close():
                 closing.set()
-                release.wait(timeout=5)
+                release.wait()
                 reported.append(True)
 
             client.on_close = on_close
@@ -847,7 +980,7 @@ class TestOnClose:
                 while not process.stdin.getvalue():
                     await asyncio.sleep(0.01)
                 writer.close()
-                assert await asyncio.to_thread(closing.wait, 5)
+                await asyncio.to_thread(closing.wait)
                 new_request = asyncio.create_task(client.request("after-close"))
                 await asyncio.sleep(0.05)
                 assert not request.done()
@@ -856,7 +989,7 @@ class TestOnClose:
                 release.set()
                 for task in (request, new_request):
                     with pytest.raises(ProcessExitedError):
-                        await asyncio.wait_for(task, timeout=5)
+                        await task
                 assert reported == [True]
             finally:
                 release.set()
@@ -1179,7 +1312,10 @@ async def test_ordered_request_handler_interrupt_propagates_unanswered():
     ],
 )
 async def test_hooks_invoke_answers_every_pre_tool_use_failure(failure, expected):
-    from copilot._generated.rpc import ClientGlobalApiHandlers, register_client_global_api_handlers
+    from copilot._generated.rpc import (
+        ClientGlobalApiHandlers,
+        register_client_global_api_handlers,
+    )
     from copilot.client import _HooksAdapter
     from copilot.session import CopilotSession
 

@@ -11,6 +11,57 @@ namespace Microsoft.Copilot.Test.Unit;
 public sealed partial class ClientSessionLifetimeTests
 {
     [Theory]
+    [InlineData("binary", "ISessionFsBinaryProvider")]
+    [InlineData("range", "ISessionFsReadFileRangeProvider")]
+    [InlineData("sqlite", "ISessionFsSqliteProvider")]
+    public async Task UnopenedSessionFs_ValidatesCapabilitiesWithoutResolvingOtherCallbacks(string capability, string expectedInterface)
+    {
+        await using var server = await StartSessionFsServerAsync();
+        var resolved = new List<string>();
+        await using var client = new CopilotClient(new CopilotClientOptions
+        {
+            Mode = CopilotClientMode.CodingAgent,
+            Runtime = RuntimeConnection.ForTcp(server.Host, server.Port),
+            SessionFs = new SessionFsConfig
+            {
+                InitialWorkingDirectory = "/",
+                SessionStatePath = "/session-state",
+                Conventions = SessionFsSetProviderConventions.Posix,
+                Capabilities = new SessionFsSetProviderCapabilities
+                {
+                    Binary = capability == "binary",
+                    ReadFileRange = capability == "range",
+                    Sqlite = capability == "sqlite",
+                },
+            },
+            ResolveSessionFsProvider = sessionId =>
+            {
+                resolved.Add(sessionId);
+                return new TextOnlySessionFsProvider();
+            },
+        });
+        await client.StartAsync();
+        var canvasError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            server.SendRequestAsync("canvas.close", new()
+            {
+                ["sessionId"] = "unopened",
+                ["instanceId"] = "canvas",
+                ["canvasId"] = "canvas",
+                ["extensionId"] = "extension",
+            }));
+        Assert.Contains("No canvas handler", canvasError.Message);
+        Assert.Empty(resolved);
+        var readError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            server.SendRequestAsync("sessionFs.readFile", new()
+            {
+                ["sessionId"] = "unopened",
+                ["path"] = "/file",
+            }));
+        Assert.Contains(expectedInterface, readError.Message);
+        Assert.Equal(["unopened"], resolved);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SessionFs_Returns_Standard_Base64_On_The_Wire(bool range)

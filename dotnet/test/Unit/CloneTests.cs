@@ -119,6 +119,13 @@ public class CloneTests
                 OnAutoModeSwitchRequest = static (_, _) => Task.FromResult(AutoModeSwitchResponse.No)
             },
             ConfigDirectory = "/config",
+            ExtensionSources = new()
+            {
+                User = false,
+                Project = false,
+                Plugins = false,
+                Session = false
+            },
             Tools = new SessionToolOptions
             {
                 AvailableTools = ["tool1", "tool2"],
@@ -231,6 +238,11 @@ public class CloneTests
         Assert.Equal(original.Inference.ContextTier, clone.Inference.ContextTier);
         Assert.Equal(original.Interaction.AskUserVariant, clone.Interaction.AskUserVariant);
         Assert.Equal(original.ConfigDirectory, clone.ConfigDirectory);
+        Assert.NotSame(original.ExtensionSources, clone.ExtensionSources);
+        Assert.Equal(original.ExtensionSources.User, clone.ExtensionSources!.User);
+        Assert.Equal(original.ExtensionSources.Project, clone.ExtensionSources.Project);
+        Assert.Equal(original.ExtensionSources.Plugins, clone.ExtensionSources.Plugins);
+        Assert.Equal(original.ExtensionSources.Session, clone.ExtensionSources.Session);
         Assert.Equal(original.Tools.AvailableTools, clone.Tools.AvailableTools);
         Assert.Equal(original.Tools.ExcludedTools, clone.Tools.ExcludedTools);
         Assert.Equal(original.Agents.ExcludedBuiltInAgents, clone.Agents.ExcludedBuiltInAgents);

@@ -122,14 +122,15 @@ var client = new CopilotClient(new CopilotClientOptions().setMode(CopilotClientM
 
 ### Log directory
 
-The SDK-managed out-of-process runtime writes redacted
-`process-<timestamp>-<pid>.log` files under the Copilot home's `logs` directory
-by default in `coding-agent` mode. SDKs in `empty` mode do not set the logging
-opt-in, but an inherited setting can still enable it; session events remain
-available to `collectLogs`. An explicitly selected older runtime executable may
-ignore this setting. You can specify a custom log location with `--log-dir`;
-`collectLogs` searches the configured directory. In-process connections do
-not start a separate logging process.
+The SDK-managed subprocess writes `process-<timestamp>-<pid>.log` under the Copilot
+home's `logs` directory by default in `coding-agent` mode. `collectLogs` searches
+that directory or `--log-dir`. Credentials are redacted, but process logs can contain
+other sessions' IDs. Set `include.processLogs` to `false` before sharing a bundle
+that must exclude these logs.
+
+`empty` mode can inherit the logging opt-in; session events remain available without
+it. Older executables can ignore the setting. In-process connections don't start a
+separate logging process.
 
 <details open>
 <summary><strong>Node.js / TypeScript</strong></summary>

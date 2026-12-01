@@ -360,18 +360,7 @@ class E2ETestContextTest {
         var entered = new CountDownLatch(1);
         var held = new CountDownLatch(1);
         var interrupted = new AtomicBoolean();
-        var executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public void execute(Runnable command) {
-                super.execute(command);
-                try {
-                    entered.await();
-                } catch (InterruptedException interruption) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("readiness probe admission was interrupted", interruption);
-                }
-            }
-        };
+        var executor = new ReadinessProbeExecutor(entered);
         try {
             E2ETestContext.awaitCondition(() -> {
                 entered.countDown();
@@ -398,18 +387,7 @@ class E2ETestContextTest {
         var held = new CountDownLatch(1);
         var ready = new AtomicBoolean();
         var calls = new AtomicInteger();
-        var executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public void execute(Runnable command) {
-                super.execute(command);
-                try {
-                    entered.await();
-                } catch (InterruptedException interruption) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("readiness probe admission was interrupted", interruption);
-                }
-            }
-
+        var executor = new ReadinessProbeExecutor(entered) {
             @Override
             protected void afterExecute(Runnable command, Throwable failure) {
                 ready.set(true);
@@ -451,18 +429,7 @@ class E2ETestContextTest {
         var interrupted = new AtomicBoolean();
         var calls = new AtomicInteger();
         var worker = new AtomicReference<Thread>();
-        var executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public void execute(Runnable command) {
-                super.execute(command);
-                try {
-                    entered.await();
-                } catch (InterruptedException interruption) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("readiness probe admission was interrupted", interruption);
-                }
-            }
-        };
+        var executor = new ReadinessProbeExecutor(entered);
         E2ETestContext.awaitBufferedCondition(() -> {
             if (calls.incrementAndGet() != 1) {
                 return ready.get();
@@ -489,18 +456,7 @@ class E2ETestContextTest {
     void bufferedReadinessRetainsAnEventPublishedWhileStoppingItsObserver() throws Exception {
         var entered = new CountDownLatch(1);
         var ready = new AtomicBoolean();
-        var executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
-            @Override
-            public void execute(Runnable command) {
-                super.execute(command);
-                try {
-                    entered.await();
-                } catch (InterruptedException interruption) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("readiness probe admission was interrupted", interruption);
-                }
-            }
-
+        var executor = new ReadinessProbeExecutor(entered) {
             @Override
             protected void afterExecute(Runnable command, Throwable failure) {
                 ready.set(true);
@@ -517,6 +473,27 @@ class E2ETestContextTest {
         } finally {
             executor.shutdownNow();
             executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private static class ReadinessProbeExecutor extends ThreadPoolExecutor {
+        private final CountDownLatch entered;
+
+        private ReadinessProbeExecutor(CountDownLatch entered) {
+            super(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+            this.entered = entered;
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            super.execute(command);
+            try {
+                // The caller's timed wait must not start before the worker enters the probe.
+                entered.await();
+            } catch (InterruptedException interruption) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("readiness probe admission was interrupted", interruption);
+            }
         }
     }
 

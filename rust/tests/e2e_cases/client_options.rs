@@ -1043,9 +1043,9 @@ setInterval(() => {
     }
     let started = std::time::Instant::now();
     std::fs::write(dir.path().join("exit"), "").expect("release runtime exit");
-    let result = tokio::time::timeout(Duration::from_millis(2500), &mut pending).await;
+    let result = (&mut pending).await;
     let elapsed = started.elapsed();
-    let later = tokio::time::timeout(Duration::from_millis(250), client.ping(Some("later"))).await;
+    let later = client.ping(Some("later")).await;
     let holder_alive = process_is_alive(descendant).await;
     let stopped = tokio::time::timeout(Duration::from_millis(500), client.stop()).await;
     // Stop contains the runtime's whole process tree on every platform.
@@ -1057,7 +1057,7 @@ setInterval(() => {
     wait_for_process_exit(descendant).await;
 
     assert!(
-        matches!(&result, Ok(Err(error))
+        matches!(&result, Err(error)
             if *error.kind() == copilot_sdk::ErrorKind::Protocol(
                 copilot_sdk::ProtocolErrorKind::RequestCancelled)
             && error.to_string().contains("the CLI process exited")),
@@ -1065,7 +1065,7 @@ setInterval(() => {
     );
     assert!(elapsed >= Duration::from_millis(900), "{elapsed:?}");
     assert!(
-        matches!(&later, Ok(Err(error)) if error.is_transport_failure()),
+        matches!(&later, Err(error) if error.is_transport_failure()),
         "subsequent request: {later:?}"
     );
     assert!(stopped.is_ok(), "shutdown: {stopped:?}");
@@ -1112,8 +1112,8 @@ async fn stdio_exit_watcher_and_graceful_stop_handoffs() {
         }
 
         let stopped = tokio::time::timeout(Duration::from_millis(2500), &mut stopping).await;
-        let result = tokio::time::timeout(Duration::from_millis(250), pending).await;
-        let later = tokio::time::timeout(Duration::from_millis(250), client.ping(None)).await;
+        let result = pending.await;
+        let later = client.ping(None).await;
         let runtime_alive = process_is_alive(pid).await;
         client.force_stop();
         fake.release_descendant(descendant).await;
@@ -1126,11 +1126,11 @@ async fn stdio_exit_watcher_and_graceful_stop_handoffs() {
             assert!(matches!(stopped, Ok(Ok(()))), "{stopped:?}");
         }
         assert!(
-            matches!(&result, Ok(Err(error)) if error.is_transport_failure()),
+            matches!(&result, Err(error) if error.is_transport_failure()),
             "stop_before_exit={stop_before_exit}, pending request: {result:?}"
         );
         assert!(
-            matches!(&later, Ok(Err(error)) if error.is_transport_failure()),
+            matches!(&later, Err(error) if error.is_transport_failure()),
             "stop_before_exit={stop_before_exit}, later request: {later:?}"
         );
         assert!(!runtime_alive, "runtime must be reaped");
@@ -1162,12 +1162,12 @@ async fn stdio_force_stop_and_last_client_drop_interrupt_exit_drain() {
         // connection too and hide a force_stop that does nothing.
         let result = if force {
             client.force_stop();
-            let result = tokio::time::timeout(Duration::from_millis(250), &mut pending).await;
+            let result = (&mut pending).await;
             drop(client);
             result
         } else {
             drop(client);
-            tokio::time::timeout(Duration::from_millis(250), &mut pending).await
+            (&mut pending).await
         };
         let runtime_alive = process_is_alive(pid).await;
         fake.release_descendant(descendant).await;
@@ -1182,7 +1182,7 @@ async fn stdio_force_stop_and_last_client_drop_interrupt_exit_drain() {
         );
         // Natural drain expiry cancels with the process-exit message instead.
         assert!(
-            matches!(&result, Ok(Err(error))
+            matches!(&result, Err(error)
                 if *error.kind() == copilot_sdk::ErrorKind::Protocol(
                     copilot_sdk::ProtocolErrorKind::RequestCancelled)
                 && error.message().is_none()),
@@ -1212,9 +1212,9 @@ async fn stdio_exit_keeps_final_replies_and_bounds_unanswered_requests() {
     // is sent, so the clock starts first and cannot miss part of the drain.
     let sent = std::time::Instant::now();
     let reply = client.ping(Some("final-and-exit")).await;
-    let result = tokio::time::timeout(Duration::from_millis(2500), &mut unanswered).await;
+    let result = (&mut unanswered).await;
     let elapsed = sent.elapsed();
-    let later = tokio::time::timeout(Duration::from_millis(250), client.ping(None)).await;
+    let later = client.ping(None).await;
     let holder_alive = process_is_alive(descendant).await;
     // The watcher observes the exit without reaping, so the process keeps its
     // identity until stop or force stop contains it.
@@ -1230,7 +1230,7 @@ async fn stdio_exit_keeps_final_replies_and_bounds_unanswered_requests() {
         512 * 1024
     );
     assert!(
-        matches!(&result, Ok(Err(error))
+        matches!(&result, Err(error)
             if *error.kind() == copilot_sdk::ErrorKind::Protocol(
                 copilot_sdk::ProtocolErrorKind::RequestCancelled)
             && error.to_string().contains("the CLI process exited")),
@@ -1239,7 +1239,7 @@ async fn stdio_exit_keeps_final_replies_and_bounds_unanswered_requests() {
     // The bound is one second after the exit.
     assert!(elapsed >= Duration::from_millis(800), "{elapsed:?}");
     assert!(
-        matches!(&later, Ok(Err(error)) if error.is_transport_failure()),
+        matches!(&later, Err(error) if error.is_transport_failure()),
         "later request: {later:?}"
     );
     assert!(holder_alive, "descendant must retain stdout");

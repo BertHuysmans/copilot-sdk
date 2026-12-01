@@ -19,7 +19,8 @@ namespace Microsoft.Copilot.Test;
 
 public class InstallationConfirmationTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    // Only a hang backstop; every wait below completes on its own signal.
+    private static readonly TimeSpan HangBackstop = TimeSpan.FromMinutes(1);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
@@ -361,21 +362,9 @@ public class InstallationConfirmationTests
         return InstallationDecision.Confirm;
     }
 
-    private static async Task WithTimeoutAsync(Task task)
-    {
-        var timeout = Task.Delay(Wait);
-        var completed = await Task.WhenAny(task, timeout);
-        Assert.Same(task, completed);
-        await task;
-    }
+    private static Task WithTimeoutAsync(Task task) => task.WaitAsync(HangBackstop);
 
-    private static async Task<T> WithTimeoutAsync<T>(Task<T> task)
-    {
-        var timeout = Task.Delay(Wait);
-        var completed = await Task.WhenAny(task, timeout);
-        Assert.Same(task, completed);
-        return await task;
-    }
+    private static Task<T> WithTimeoutAsync<T>(Task<T> task) => task.WaitAsync(HangBackstop);
 
     private sealed class ControlledInstallationHandler
     {

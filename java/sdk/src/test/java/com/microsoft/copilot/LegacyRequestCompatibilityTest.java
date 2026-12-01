@@ -19,9 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.microsoft.copilot.generated.rpc.CatalogClientContract;
 import com.microsoft.copilot.generated.rpc.AuthLoginStepAwaiting;
 import com.microsoft.copilot.generated.rpc.AutopilotObjectiveState;
@@ -50,11 +48,6 @@ import com.microsoft.copilot.generated.rpc.SessionOptionsUpdateParams;
 import com.microsoft.copilot.generated.rpc.SessionSettingsPatch;
 import com.microsoft.copilot.generated.rpc.SessionPermissionsSetRequiredParams;
 import com.microsoft.copilot.generated.rpc.SessionRpc;
-import com.microsoft.copilot.generated.rpc.SessionMetadataSnapshotResult;
-import com.microsoft.copilot.generated.rpc.MetadataSnapshotRemoteMetadata;
-import com.microsoft.copilot.generated.rpc.MetadataSnapshotCurrentMode;
-import com.microsoft.copilot.generated.rpc.SessionLimitsConfig;
-import com.microsoft.copilot.generated.rpc.IndexedSearchState;
 
 /**
  * Generated request builders preserve the protocol's wire methods.
@@ -87,14 +80,12 @@ class LegacyRequestCompatibilityTest {
     }
 
     @Test
-    void objectiveConstructorPreservesPublishedDescriptorAndCreditArguments() throws Exception {
-        var constructor = AutopilotObjectiveState.class.getConstructor(Long.class, String.class,
-                AutopilotObjectiveStatus.class, Long.class, String.class, String.class, String.class,
-                AutopilotObjectiveCreditLimit.class);
+    void objectiveBuilderPreservesWireValues() throws Exception {
         var limit = AutopilotObjectiveCreditLimit.builder().credits(5.0).creditsUsed(0.125)
                 .creditsUsedNanoAiu("125000000").build();
-        var objective = constructor.newInstance(7L, "Ship the change", AutopilotObjectiveStatus.PAUSED, 3L, "user",
-                "Work saved", "123456789", limit);
+        var objective = AutopilotObjectiveState.builder().id(7L).objective("Ship the change")
+                .status(AutopilotObjectiveStatus.PAUSED).turnCount(3L).pauseReason("user")
+                .completionSummary("Work saved").creditCountNanoAiu("123456789").creditLimit(limit).build();
         assertEquals(MAPPER.readTree("""
                 {"id":7,"objective":"Ship the change","status":"paused","turnCount":3,
                  "pauseReason":"user","completionSummary":"Work saved","creditCountNanoAiu":"123456789",
@@ -111,57 +102,31 @@ class LegacyRequestCompatibilityTest {
     }
 
     @Test
-    void metadataConstructorPreservesPublishedDescriptorAndArgumentPositions() throws Exception {
-        var constructor = SessionMetadataSnapshotResult.class.getConstructor(String.class,
-                java.time.OffsetDateTime.class, java.time.OffsetDateTime.class, Boolean.class, Boolean.class,
-                String.class, String.class, String.class, MetadataSnapshotRemoteMetadata.class, String.class,
-                String.class, MetadataSnapshotCurrentMode.class, String.class, SessionLimitsConfig.class,
-                IndexedSearchState.class, SessionMetadataSnapshotResult.SessionMetadataSnapshotResultWorkspace.class);
-        var start = java.time.OffsetDateTime.parse("2026-01-02T03:04:05Z");
-        var modified = java.time.OffsetDateTime.parse("2026-01-02T04:05:06Z");
-        var snapshot = constructor.newInstance("snapshot-session", start, modified, false, true, "/workspace",
-                "snapshot-name", "snapshot-client", null, "snapshot-summary", "/work", MetadataSnapshotCurrentMode.PLAN,
-                "snapshot-model", null, null, null);
-        var mapper = MAPPER.copy().registerModule(new JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        assertEquals(mapper.readTree("""
-                {"sessionId":"snapshot-session","startTime":"2026-01-02T03:04:05Z",
-                 "modifiedTime":"2026-01-02T04:05:06Z","isRemote":false,"alreadyInUse":true,
-                 "workspacePath":"/workspace","initialName":"snapshot-name","clientName":"snapshot-client",
-                 "summary":"snapshot-summary","workingDirectory":"/work","currentMode":"plan",
-                 "selectedModel":"snapshot-model","sessionLimits":null,"workspace":null}
-                """), mapper.valueToTree(snapshot));
-    }
-
-    @Test
-    void extensionConstructorsPreservePublishedDescriptorsAndWireValues() throws Exception {
-        var constructor = Extension.class.getConstructor(String.class, String.class, ExtensionSource.class,
-                ExtensionStatus.class, Long.class);
-        var extension = constructor.newInstance("user:probe", "probe", ExtensionSource.USER, ExtensionStatus.RUNNING,
-                42L);
+    void extensionBuildersPreserveWireValues() throws Exception {
+        var extension = Extension.builder().id("user:probe").name("probe").source(ExtensionSource.USER)
+                .status(ExtensionStatus.RUNNING).pid(42L).build();
         var expected = MAPPER.createObjectNode().put("id", "user:probe").put("name", "probe").put("source", "user")
                 .put("status", "running").put("pid", 42L);
         assertEquals(expected, MAPPER.valueToTree(extension));
         var expectedList = MAPPER.valueToTree(Map.of("extensions", List.of(extension)));
-        for (var type : List.of(SessionExtensionsListResult.class, SessionExtensionsReconcileResult.class)) {
-            var result = type.getConstructor(List.class).newInstance(List.of(extension));
-            assertEquals(expectedList, MAPPER.valueToTree(result));
-        }
+        assertEquals(expectedList,
+                MAPPER.valueToTree(SessionExtensionsListResult.builder().extensions(List.of(extension)).build()));
+        assertEquals(expectedList,
+                MAPPER.valueToTree(SessionExtensionsReconcileResult.builder().extensions(List.of(extension)).build()));
 
-        var current = Extension.class.getConstructor(String.class, String.class, ExtensionSource.class,
-                ExtensionStatus.class, Long.class, String.class, String.class).newInstance("user:probe", "probe",
-                        ExtensionSource.USER, ExtensionStatus.RUNNING, 42L, "/extensions/probe.mjs", "/logs/probe.log");
+        var current = Extension.builder().id("user:probe").name("probe").source(ExtensionSource.USER)
+                .status(ExtensionStatus.RUNNING).pid(42L).modulePath("/extensions/probe.mjs").logPath("/logs/probe.log")
+                .build();
         var currentWire = expected.deepCopy();
         currentWire.put("modulePath", "/extensions/probe.mjs");
         currentWire.put("logPath", "/logs/probe.log");
         assertEquals(currentWire, MAPPER.valueToTree(current));
         var currentList = MAPPER
                 .valueToTree(Map.of("extensions", List.of(current), "configured", true, "explicitOptOut", false));
-        for (var type : List.of(SessionExtensionsListResult.class, SessionExtensionsReconcileResult.class)) {
-            var result = type.getConstructor(List.class, Boolean.class, Boolean.class).newInstance(List.of(current),
-                    true, false);
-            assertEquals(currentList, MAPPER.valueToTree(result));
-        }
+        assertEquals(currentList, MAPPER.valueToTree(SessionExtensionsListResult.builder().extensions(List.of(current))
+                .configured(true).explicitOptOut(false).build()));
+        assertEquals(currentList, MAPPER.valueToTree(SessionExtensionsReconcileResult.builder()
+                .extensions(List.of(current)).configured(true).explicitOptOut(false).build()));
     }
 
     @Test
@@ -272,21 +237,6 @@ class LegacyRequestCompatibilityTest {
 
     private static Map<String, String> candidate() {
         return Map.of("kind", "candidate", "candidateHandle", "candidate", "searchId", "search");
-    }
-
-    @Test
-    void sessionOptionsLegacyConstructorPreservesWireFields() {
-        var positional = new SessionOpenOptions("legacy", "legacy-name", "model", "client", "sdk", "lsp", "integration",
-                "/workspace", true, false, true, "parent", "engagement", List.of(), null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, "/config", false);
-        var named = SessionOpenOptions.builder().sessionId("legacy").name("legacy-name").model("model")
-                .clientName("client").clientKind("sdk").lspClientName("lsp").integrationId("integration")
-                .workingDirectory("/workspace").remoteSteerable(true).remoteExporting(false).remoteDefaultedOn(true)
-                .detachedFromSpawningParentSessionId("parent").detachedFromSpawningParentEngagementId("engagement")
-                .sessionCapabilities(List.of()).configDirectory("/config").enableConfigDiscovery(false).build();
-
-        assertEquals(MAPPER.valueToTree(named), MAPPER.valueToTree(positional));
-        assertFalse(MAPPER.valueToTree(positional).has("sessionLifecycleMode"));
     }
 
     @Test

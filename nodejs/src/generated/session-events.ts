@@ -33,6 +33,7 @@ export type SessionEvent =
   | ModelChangeEvent
   | ModelDeselectedEvent
   | AutoTierRecommendationEvent
+  | FeedbackNudgeEvent
   | AutoTierSwitchFailedEvent
   | ModeChangedEvent
   | ModeNoticeDeliveredEvent
@@ -3879,6 +3880,70 @@ export interface AutoTierRecommendationData {
    * Recommended Auto preference.
    */
   recommendedAutoTier: RecommendedAutoTier;
+}
+/**
+ * Session event "session.feedback_nudge". Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.
+ */
+/** @experimental */
+export interface FeedbackNudgeEvent {
+  /**
+   * Sub-agent instance identifier. Absent for events from the root/main agent and session-level events.
+   */
+  agentId?: string;
+  /**
+   * Whether this physical journal record belongs to a replay checkpoint rather than original session history.
+   */
+  checkpoint?: boolean;
+  /**
+   * Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.
+   */
+  data: FeedbackNudgeData;
+  /**
+   * Always true for events that are transient and not persisted to the session event log on disk.
+   */
+  ephemeral: true;
+  /**
+   * Unique event identifier (UUID v4), generated when the event is emitted
+   */
+  id: string;
+  /**
+   * ISO 8601 time the event happened, when it was recorded elsewhere and copied into this session later, such as a sub-agent's event forwarded to its parent. The envelope `timestamp` is when this copy was recorded.
+   */
+  occurredAt?: string;
+  /**
+   * ID of the chronologically preceding event in the session, forming a linked chain. Null for the first event.
+   */
+  parentId: string | null;
+  /**
+   * ISO 8601 timestamp when the event was created
+   */
+  timestamp: string;
+  /**
+   * Type discriminator. Always "session.feedback_nudge".
+   */
+  type: "session.feedback_nudge";
+}
+/**
+ * Live-only suggestion that the host invite the user to share the session as feedback, emitted at most once per session when online-eval signals show the user is clearly frustrated. The runtime also caps it per user across sessions and hosts (once every 30 days, 7 for staff), so hosts can show it as received.
+ */
+/** @experimental */
+export interface FeedbackNudgeData {
+  /**
+   * User aborts after the first frustrated message.
+   */
+  abortCount: number;
+  /**
+   * Failed or abandoned task outcomes after the first frustrated message.
+   */
+  failedTaskCount: number;
+  /**
+   * User messages the sentiment judge classified as frustrated with high confidence.
+   */
+  frustratedMessageCount: number;
+  /**
+   * User-initiated model switches after the first frustrated message.
+   */
+  modelSwitchCount: number;
 }
 /**
  * Session event "session.auto_tier_switch_failed". A transient Auto preference failure emitted when the runtime cannot mint or accept a usable model and token pair. The previously effective preference remains active, so SDK clients can surface a non-blocking failure without changing their committed-tier state. This event is ephemeral and is not persisted or replayed on resume.

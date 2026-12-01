@@ -314,6 +314,7 @@ final class SessionRequestBuilder {
         request.setFilesystem(
                 request.getFilesystem().setTrustWorkingDirectory(config.getFilesystem().getTrustWorkingDirectory()));
         config.getHooks().getEnableRepositoryHooks().ifPresent(request.getHooks()::setEnableRepositoryHooks);
+        config.getHooks().getEnableHostHooks().ifPresent(request.getHooks()::setEnableHostHooks);
         config.getGit().getEnableHostGitOperations().ifPresent(request.getGit()::setEnableHostGitOperations);
         config.getState().getEnableCrossSessionStore().ifPresent(request.getState()::setEnableCrossSessionStore);
         config.getSkills().getEnabled().ifPresent(request.getSkills()::setEnabled);
@@ -449,6 +450,7 @@ final class SessionRequestBuilder {
         }
         config.getInstructions().getOnDemandDiscovery().ifPresent(request.getInstructions()::setOnDemandDiscovery);
         config.getHooks().getEnableRepositoryHooks().ifPresent(request.getHooks()::setEnableRepositoryHooks);
+        config.getHooks().getEnableHostHooks().ifPresent(request.getHooks()::setEnableHostHooks);
         config.getGit().getEnableHostGitOperations().ifPresent(request.getGit()::setEnableHostGitOperations);
         config.getState().getEnableCrossSessionStore().ifPresent(request.getState()::setEnableCrossSessionStore);
         config.getSkills().getEnabled().ifPresent(request.getSkills()::setEnabled);

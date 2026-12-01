@@ -174,17 +174,26 @@ class TestShellAuthenticationHandler:
         pending = asyncio.create_task(
             client._handle_shell_authentication_request(dict(WIRE_REQUEST))
         )
-        await asyncio.wait_for(started.wait(), timeout=1)
+        ready = asyncio.create_task(started.wait())
+        try:
+            await asyncio.wait({ready, pending}, return_when=asyncio.FIRST_COMPLETED)
+            if pending.done():
+                pytest.fail(f"Request finished before cancellation: {pending.result()}")
 
-        assert (
-            await client._handle_shell_authentication_cancel(
-                {"sessionId": "session-1", "requestId": "secret-2"}
+            assert (
+                await client._handle_shell_authentication_cancel(
+                    {"sessionId": "session-1", "requestId": "secret-2"}
+                )
+                == {}
             )
-            == {}
-        )
-        assert await asyncio.wait_for(pending, timeout=1) == {"action": "cancel"}
-        assert client._pending_shell_authentication_requests == {}
-        assert session._pending_shell_authentication_requests == set()
+            assert await pending == {"action": "cancel"}
+            assert client._pending_shell_authentication_requests == {}
+            assert session._pending_shell_authentication_requests == set()
+        finally:
+            client._cancel_pending_shell_authentication_requests()
+            ready.cancel()
+            pending.cancel()
+            await asyncio.gather(ready, pending, return_exceptions=True)
 
     @pytest.mark.asyncio
     async def test_a_duplicate_request_is_cancelled_without_closing_the_open_one(self):

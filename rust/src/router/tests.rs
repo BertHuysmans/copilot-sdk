@@ -711,6 +711,182 @@ async fn shared_notifications_reach_sessions_and_lifecycle_subscribers_whole() {
     }
 }
 
+#[tokio::test]
+async fn lifecycle_subscription_drains_notifications_before_connection_close() {
+    for already_published in [true, false] {
+        let mut peer = Peer::new(BlockAt::Write);
+        let mut lifecycle = peer.client.subscribe_lifecycle();
+        let mut witness = peer.client.subscribe_lifecycle();
+        for n in 0..3 {
+            peer.send(&crate::jsonrpc::JsonRpcNotification {
+                jsonrpc: "2.0".into(),
+                method: "session.lifecycle".into(),
+                params: Some(json!({"type": "session.updated", "sessionId": format!("s{n}")})),
+            })
+            .await;
+        }
+        if already_published {
+            for n in 0..3 {
+                let event = timeout(DEADLINE, witness.recv()).await.unwrap().unwrap();
+                assert_eq!(event.session_id, SessionId::new(format!("s{n}")));
+            }
+        }
+        peer.input.shutdown().await.unwrap();
+        timeout(
+            DEADLINE,
+            peer.client.inner.rpc.connection_closed_token().cancelled(),
+        )
+        .await
+        .expect("the transport did not close");
+
+        for n in 0..3 {
+            let event = timeout(DEADLINE, lifecycle.recv())
+                .await
+                .unwrap_or_else(|_| panic!("lifecycle event {n} stalled"))
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "connection closure discarded event {n} \
+                         (already_published={already_published}): {error}"
+                    )
+                });
+            assert_eq!(event.session_id, SessionId::new(format!("s{n}")));
+        }
+        let error = timeout(DEADLINE, lifecycle.recv())
+            .await
+            .expect("the drained lifecycle subscription did not close")
+            .unwrap_err();
+        assert!(
+            matches!(error.kind(), crate::subscription::RecvErrorKind::Closed),
+            "{error:?}"
+        );
+        peer.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn lifecycle_subscription_ends_when_connection_closes_with_client_retained() {
+    use futures_util::FutureExt;
+
+    for force_stop in [false, true] {
+        let mut peer = Peer::new(BlockAt::Write);
+        let mut lifecycle = peer.client.subscribe_lifecycle();
+        assert!(lifecycle.recv().now_or_never().is_none());
+        if force_stop {
+            peer.client.force_stop();
+        } else {
+            peer.input.shutdown().await.unwrap();
+        }
+        let result = timeout(DEADLINE, lifecycle.recv()).await;
+        peer.stop().await;
+        let error = result
+            .expect("lifecycle subscription survived connection closure")
+            .expect_err("closed connection delivered a lifecycle event");
+        assert!(
+            matches!(error.kind(), crate::subscription::RecvErrorKind::Closed),
+            "{error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn extension_state_observers_preserve_wire_order_without_blocking_responses() {
+    let mut peer = Peer::new(BlockAt::Write);
+    peer.client.inner.router.ensure_started(&peer.client.inner);
+    let mut first = peer.client.subscribe_extension_host_state();
+    let mut second = peer.client.subscribe_extension_host_state();
+    for session in 0..300 {
+        peer.send(&crate::jsonrpc::JsonRpcNotification {
+            jsonrpc: "2.0".into(),
+            method: "runtimeHost.extensionHostStateChanged".into(),
+            params: Some(json!({"sessionId": format!("session-{session}")})),
+        })
+        .await;
+    }
+    peer.reject(71, Unroutable::UnknownSession).await;
+    peer.gate.release();
+    let response = peer.read().await;
+    assert_error(response, 71, Unroutable::UnknownSession);
+    for session in 0..300 {
+        let expected = SessionId::new(format!("session-{session}"));
+        for observer in [&mut first, &mut second] {
+            let actual = timeout(DEADLINE, observer.recv())
+                .await
+                .expect("extension-state notification stalled")
+                .expect("extension-state subscription closed");
+            assert_eq!(actual, expected);
+        }
+    }
+    drop(first);
+    peer.send(&crate::jsonrpc::JsonRpcNotification {
+        jsonrpc: "2.0".into(),
+        method: "runtimeHost.extensionHostStateChanged".into(),
+        params: Some(json!({"sessionId": "after-unsubscribe"})),
+    })
+    .await;
+    assert_eq!(
+        timeout(DEADLINE, second.recv()).await.unwrap(),
+        Some(SessionId::new("after-unsubscribe"))
+    );
+    peer.input.shutdown().await.unwrap();
+    let closed = timeout(DEADLINE, second.recv()).await;
+    peer.stop().await;
+    assert_eq!(
+        closed.expect("extension-state subscription survived EOF"),
+        None
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn extension_state_observers_exclude_notifications_received_before_subscription() {
+    let mut peer = Peer::new(BlockAt::Write);
+    peer.client.inner.router.ensure_started(&peer.client.inner);
+    let mut first = peer.client.subscribe_extension_host_state();
+    let handlers = peer.client.inner.notification_handlers.clone();
+    let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _guard = handlers.lock();
+        locked_tx.send(()).unwrap();
+        let _ = release_rx.recv();
+    });
+    locked_rx.await.unwrap();
+
+    peer.send(&crate::jsonrpc::JsonRpcNotification {
+        jsonrpc: "2.0".into(),
+        method: "runtimeHost.extensionHostStateChanged".into(),
+        params: Some(json!({"sessionId": "before-subscription"})),
+    })
+    .await;
+    // The reply proves receipt while the notification dispatcher cannot advance.
+    peer.reject(72, Unroutable::UnknownSession).await;
+    peer.gate.release();
+    assert_error(peer.read().await, 72, Unroutable::UnknownSession);
+    let mut second = peer.client.subscribe_extension_host_state();
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+
+    peer.send(&crate::jsonrpc::JsonRpcNotification {
+        jsonrpc: "2.0".into(),
+        method: "runtimeHost.extensionHostStateChanged".into(),
+        params: Some(json!({"sessionId": "after-subscription"})),
+    })
+    .await;
+    assert_eq!(
+        timeout(DEADLINE, first.recv()).await.unwrap(),
+        Some(SessionId::new("before-subscription"))
+    );
+    assert_eq!(
+        timeout(DEADLINE, first.recv()).await.unwrap(),
+        Some(SessionId::new("after-subscription"))
+    );
+    assert_eq!(
+        timeout(DEADLINE, second.recv()).await.unwrap(),
+        Some(SessionId::new("after-subscription")),
+        "a late subscriber must not receive an earlier notification"
+    );
+    peer.stop().await;
+}
+
 fn typed_event(session_id: &str, id: &str, event_type: &str, request_id: &str) -> Value {
     json!({
         "sessionId": session_id,

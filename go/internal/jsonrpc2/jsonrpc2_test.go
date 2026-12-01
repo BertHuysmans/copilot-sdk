@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -227,49 +228,48 @@ func TestCloseWhileReaderIsBusyCancelsHandlersAndSignalsClosure(t *testing.T) {
 }
 
 func TestCloseWaitsForACloseCallbackAlreadyRunning(t *testing.T) {
-	stdinR, stdinW := io.Pipe()
-	stdoutR, stdoutW := io.Pipe()
-	defer stdinR.Close()
-	go io.Copy(io.Discard, stdinR)
+	synctest.Test(t, func(t *testing.T) {
+		stdinR, stdinW := io.Pipe()
+		stdoutR, stdoutW := io.Pipe()
+		defer stdinR.Close()
+		go io.Copy(io.Discard, stdinR)
 
-	client := NewClient(stdinW, stdoutR)
-	entered, release := make(chan struct{}), make(chan struct{})
-	var returned atomic.Bool
-	client.SetOnClose(func() {
-		close(entered)
-		<-release
-		returned.Store(true)
+		client := NewClient(stdinW, stdoutR)
+		entered, release := make(chan struct{}), make(chan struct{})
+		releaseCallback := sync.OnceFunc(func() { close(release) })
+		t.Cleanup(releaseCallback)
+		var returned atomic.Bool
+		client.SetOnClose(func() {
+			close(entered)
+			<-release
+			returned.Store(true)
+		})
+		client.Start()
+		t.Cleanup(client.Stop)
+
+		// The connection drops, and the read loop starts the close callback.
+		stdoutW.Close()
+		<-entered
+
+		closed := make(chan struct{})
+		go func() {
+			client.Close()
+			close(closed)
+		}()
+		// Every goroutine in the bubble is now blocked or finished, so a Close
+		// that does not wait for the callback has already returned.
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Fatal("Close returned while the close callback was still running")
+		default:
+		}
+		releaseCallback()
+		<-closed
+		if !returned.Load() {
+			t.Fatal("Close returned before the close callback finished")
+		}
 	})
-	client.Start()
-	t.Cleanup(client.Stop)
-
-	// The connection drops, and the read loop starts the close callback.
-	stdoutW.Close()
-	select {
-	case <-entered:
-	case <-time.After(time.Second):
-		t.Fatal("close callback did not run")
-	}
-
-	closed := make(chan struct{})
-	go func() {
-		client.Close()
-		close(closed)
-	}()
-	select {
-	case <-closed:
-		t.Fatal("Close returned while the close callback was still running")
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(release)
-	select {
-	case <-closed:
-	case <-time.After(time.Second):
-		t.Fatal("Close did not return after the close callback finished")
-	}
-	if !returned.Load() {
-		t.Fatal("Close returned before the close callback finished")
-	}
 }
 
 func TestOnCloseNotCalledOnIntentionalStop(t *testing.T) {
@@ -338,12 +338,12 @@ func TestRequestReturnsWhenConnectionCloses(t *testing.T) {
 // startWatchedClient starts a client whose CLI process is watched through
 // SetProcessDone, as on the stdio transport. It returns the stream that closes
 // the connection and a channel that receives each request the client writes.
-func startWatchedClient(t *testing.T, done chan struct{}, processErr *error) (*Client, io.Closer, <-chan struct{}) {
+func startWatchedClient(t *testing.T, done chan struct{}, processErr *error, outputDrain time.Duration) (*Client, io.Closer, <-chan struct{}) {
 	t.Helper()
 	stdinR, stdinW := io.Pipe()
 	stdoutR, stdoutW := io.Pipe()
 	client := NewClient(stdinW, stdoutR)
-	client.SetProcessDone(done, processErr)
+	client.SetProcessDone(done, processErr, outputDrain)
 	client.Start()
 	t.Cleanup(func() {
 		client.Stop()
@@ -370,7 +370,7 @@ func TestRequestReturnsWhenConnectionClosesWhileProcessRuns(t *testing.T) {
 		t.Run(sent, func(t *testing.T) {
 			t.Parallel()
 			var processErr error
-			client, stdout, written := startWatchedClient(t, make(chan struct{}), &processErr)
+			client, stdout, written := startWatchedClient(t, make(chan struct{}), &processErr, 0)
 
 			result := make(chan error, 1)
 			request := func() {
@@ -415,8 +415,9 @@ func TestRequestReportsProcessErrorWhenConnectionClosesBeforeExit(t *testing.T) 
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				done := make(chan struct{})
+				const outputDrain = time.Second
 				var processErr error
-				client, stdout, written := startWatchedClient(t, done, &processErr)
+				client, stdout, written := startWatchedClient(t, done, &processErr, outputDrain)
 
 				result := make(chan error, 1)
 				request := func() {
@@ -438,6 +439,9 @@ func TestRequestReportsProcessErrorWhenConnectionClosesBeforeExit(t *testing.T) 
 				}
 				// Admit the request's grace-period wait without consuming its deadline.
 				synctest.Wait()
+				// Stdout can close before the process exits, and an inherited
+				// stderr handle can then consume the full output drain budget.
+				time.Sleep(processExitGracePeriod/2 + outputDrain)
 				processErr = errors.New("CLI process exited: exit status 3\nstderr: fatal error")
 				close(done)
 
@@ -657,7 +661,7 @@ func TestRequestUnacknowledgedShutdown(t *testing.T) {
 				processErr = errors.New("CLI process exited: exit status 1")
 			}
 			if shutdown == "process exited" || shutdown == "process error" {
-				client.SetProcessDone(done, &processErr)
+				client.SetProcessDone(done, &processErr, 0)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			finished := make(chan struct{})
@@ -751,7 +755,7 @@ func TestRequestAdmittedResponseSurvivesShutdown(t *testing.T) {
 							if shutdown == "process error" {
 								processErr = errors.New("CLI process exited: exit status 1")
 							}
-							client.SetProcessDone(done, &processErr)
+							client.SetProcessDone(done, &processErr, 0)
 						}
 
 						result, err := client.Request(t.Context(), "test.method", nil)
@@ -790,7 +794,7 @@ func TestSetProcessDone_RequestMissesProcessError(t *testing.T) {
 		done := make(chan struct{})
 		processErr := errors.New("CLI process exited: authentication failed")
 
-		client.SetProcessDone(done, &processErr)
+		client.SetProcessDone(done, &processErr, 0)
 
 		// Simulate process exit.
 		close(done)
@@ -832,7 +836,7 @@ func TestSetProcessDone_ErrorCopiedEventually(t *testing.T) {
 	done := make(chan struct{})
 	processErr := errors.New("CLI process exited: version mismatch")
 
-	client.SetProcessDone(done, &processErr)
+	client.SetProcessDone(done, &processErr, 0)
 
 	// Close the channel: the process error should now be observable immediately,
 	// without needing to yield to another goroutine.

@@ -89,6 +89,26 @@ public final class SessionGitHubAuthApi {
     }
 
     /**
+     * Resolves the session's existing credential manager and frozen environment without applying credentials or changing the foreground binding. Returns its exact credential-source selection identity and credential-free metadata together, or null after sign-out. Joins existing account resolution on a cache miss. An optional timeout bounds this lookup, not shared account work.
+     * <p>
+     * Note: the {@code sessionId} field in the params record is overridden
+     * by the session-scoped wrapper; any value provided is ignored.
+     *
+     * @return a future that completes with the {@code SessionAuthState} value,
+     *     or {@code null} when the result is absent. Callers must handle the
+     *     {@code null} completion value.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<SessionAuthState> resolveCurrentState(SessionGitHubAuthResolveCurrentStateParams params) {
+        com.fasterxml.jackson.databind.node.ObjectNode _p = MAPPER.valueToTree(params);
+        _p.put("sessionId", this.sessionId);
+        return caller.invoke("session.gitHubAuth.resolveCurrentState", _p, SessionAuthState.class);
+    }
+
+    /**
      * Gets all authentication accounts available to the internal session host.
      *
      * @apiNote This method is experimental and may change in a future version.

@@ -12,7 +12,7 @@ use copilot_sdk::rpc::{
     HostAgentRegistrySpawnPreparedKind, HostAgentRegistrySpawnRequest,
     HostCallbacksRegisterRequest, HostForegroundSessionRequest, HostTransportKind,
     HostTransportProtocol, HostTransportRequest, HostTransportStartRequest,
-    SessionsCheckInUseRequest,
+    SessionsCheckInUseRequest, ToolResult, ToolResultType, ToolsExecuteRequest,
 };
 use copilot_sdk::{
     Client, ClientOptions, CreateSessionOptions, InProcessRuntimeOptions, ResumeSessionOptions,
@@ -33,17 +33,14 @@ struct Host {
 }
 
 impl Host {
-    async fn start(ctx: &E2eContext, spawn_enabled: bool) -> Self {
+    async fn start(ctx: &E2eContext) -> Self {
         ctx.set_default_copilot_user();
         let owner = Client::start_with_host_configuration(
             ctx.client_options_with_transport(RuntimeConnection::InProcess(
                 InProcessRuntimeOptions::new(),
             ))
             .with_github(|group| group.with_token(DEFAULT_TEST_TOKEN)),
-            RuntimeHostConfiguration {
-                feature_flags: Some(json!({ "SESSIONS_SIDEBAR_TAB": spawn_enabled })),
-                ..Default::default()
-            },
+            RuntimeHostConfiguration::default(),
         )
         .await
         .unwrap();
@@ -156,10 +153,126 @@ async fn wait_for_spawn_observation(
 }
 
 #[tokio::test]
+async fn documentation_tool_uses_the_original_sdk_host_controller() {
+    with_dedicated_e2e_context_no_snapshot(|ctx| {
+        Box::pin(async move {
+            let host = Host::start(ctx).await;
+            let result = AssertUnwindSafe(tokio::time::timeout(default_event_timeout(), async {
+                host.owner
+                    .register_request_handler("runtimeHost.cliDocumentationHelp", |_, _| async {
+                        Ok(json!({
+                            "version": "sdk-host-documentation",
+                            "records": [{
+                                "id": "topic:sdk-host-documentation",
+                                "name": "SDK host documentation",
+                                "summary": "The original SDK controller supplies this guide.",
+                            }],
+                        }))
+                    })
+                    .unwrap();
+                let registration = json!({ "cliDocumentationHelp": true });
+                let rejected = host
+                    .peer
+                    .call(
+                        "host.callbacks.registerApplication",
+                        Some(registration.clone()),
+                    )
+                    .await
+                    .unwrap_err();
+                assert!(
+                    rejected
+                        .to_string()
+                        .contains("SDK-owned runtime controller"),
+                    "{rejected}"
+                );
+                host.owner
+                    .call("host.callbacks.registerApplication", Some(registration))
+                    .await
+                    .unwrap();
+                let session = host
+                    .owner
+                    .create_session(session_config(ctx))
+                    .await
+                    .unwrap();
+                let observed = host
+                    .peer
+                    .resume_session(
+                        ResumeSessionOptions::new(session.id().clone()).with_permissions(|group| {
+                            group.with_on_request(Arc::new(ApproveAllHandler))
+                        }),
+                    )
+                    .await
+                    .unwrap();
+                let updated = host
+                    .owner
+                    .call(
+                        "session.options.update",
+                        Some(json!({
+                            "sessionId": session.id(),
+                            "sessionCapabilities": ["cli-documentation"],
+                        })),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(updated["success"], true, "{updated}");
+                observed
+                    .rpc()
+                    .tools()
+                    .initialize_and_validate()
+                    .await
+                    .unwrap();
+                let response = observed
+                    .rpc()
+                    .tools()
+                    .execute(ToolsExecuteRequest {
+                        name: "fetch_copilot_cli_documentation".into(),
+                        arguments: json!({ "ids": ["topic:sdk-host-documentation"] }),
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+                let ToolResult::ToolResultExpanded(response) = response else {
+                    panic!("Expected an expanded documentation result: {response:?}");
+                };
+                assert_eq!(
+                    response.result_type,
+                    ToolResultType::Success,
+                    "{response:?}"
+                );
+                assert!(
+                    response
+                        .text_result_for_llm
+                        .contains("The original SDK controller supplies this guide."),
+                    "{response:?}"
+                );
+                observed.disconnect().await.unwrap();
+                session.disconnect().await.unwrap();
+            }))
+            .catch_unwind()
+            .await;
+            let stopped = AssertUnwindSafe(host.stop()).catch_unwind().await;
+            match result {
+                Err(error) => {
+                    if stopped.is_err() {
+                        eprintln!("Host teardown also failed: {stopped:?}");
+                    }
+                    std::panic::resume_unwind(error);
+                }
+                Ok(result) => result.expect("documentation callbacks must complete"),
+            }
+            if let Err(error) = stopped {
+                std::panic::resume_unwind(error);
+            }
+        })
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn foreground_callback_rejects_nested_selection_without_blocking_its_reply() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let session = host
                 .owner
                 .create_session(session_config(ctx))
@@ -219,7 +332,7 @@ async fn foreground_callback_rejects_nested_selection_without_blocking_its_reply
 async fn foreground_callback_preserves_scope_on_created_and_resumed_session_clients() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let selected = host
                 .owner
                 .create_session(session_config(ctx))
@@ -357,7 +470,7 @@ async fn foreground_callback_preserves_scope_on_created_and_resumed_session_clie
 async fn foreground_callback_serializes_independent_selections_from_its_owner() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let first = host.owner.create_session(session_config(ctx)).await.unwrap();
             let second = host.owner.create_session(session_config(ctx)).await.unwrap();
             let release = Arc::new(Semaphore::new(0));
@@ -431,7 +544,7 @@ async fn foreground_callback_serializes_independent_selections_from_its_owner() 
 async fn foreground_callback_preserves_sdk_lifecycle_and_caller_authority() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let warm = host
                 .owner
                 .create_session(session_config(ctx))
@@ -591,7 +704,7 @@ async fn foreground_callback_restores_selection_after_target_close() {
         let (result_sender, result_receiver) = tokio::sync::oneshot::channel();
         with_dedicated_e2e_context_no_snapshot(move |ctx| {
             Box::pin(async move {
-                let host = Host::start(ctx, false).await;
+                let host = Host::start(ctx).await;
                 let body = AssertUnwindSafe(async {
                     let previous = host
                         .owner
@@ -747,7 +860,7 @@ async fn foreground_restoration_after_requester_teardown(before_acknowledgment: 
 
     with_dedicated_e2e_context_no_snapshot(move |ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let target = host.owner.create_session(session_config(ctx)).await.unwrap();
             let rejected_id = target.id().clone();
             let displayed = Arc::new(std::sync::Mutex::new(Value::Null));
@@ -824,7 +937,7 @@ async fn foreground_release_reaps_detached_sessions_without_losing_other_owners_
     let (result_sender, result_receiver) = tokio::sync::oneshot::channel();
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let observer = Client::start(
                 ctx.client_options_with_transport(RuntimeConnection::SpawnedStdio(
                     Default::default(),
@@ -1027,7 +1140,7 @@ async fn foreground_selection_refuses_busy_creation_without_waiting_for_its_call
     let (result_sender, result_receiver) = tokio::sync::oneshot::channel();
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let body = AssertUnwindSafe(async {
                 let previous = host
                     .owner
@@ -1163,7 +1276,7 @@ async fn assert_shutdown_admission(shutdown_method: &'static str) {
     let (result_sender, result_receiver) = tokio::sync::oneshot::channel();
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, true).await;
+            let host = Host::start(ctx).await;
             let hook = Arc::new(HeldEnd {
                 entered: tokio::sync::Notify::new(),
                 release: tokio::sync::watch::channel(false).0,
@@ -1338,7 +1451,7 @@ impl Drop for CallbackDropped {
 async fn foreground_callback_replacement_and_peer_close_reconcile_the_dispatched_selection() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, false).await;
+            let host = Host::start(ctx).await;
             let (entered, mut started) = mpsc::unbounded_channel();
             let (restored, mut cleared) = mpsc::unbounded_channel();
             let release = Arc::new(Semaphore::new(0));
@@ -1433,7 +1546,7 @@ async fn accepted_spawn_finishes_after_owner_change(disconnect: bool) {
 
     with_dedicated_e2e_context_no_snapshot(move |ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, true).await;
+            let host = Host::start(ctx).await;
             let controller = host.owner.create_session(session_config(ctx)).await.unwrap();
             let (entered, mut started) = mpsc::unbounded_channel();
             let (outcome, mut settled) = mpsc::unbounded_channel();
@@ -1498,7 +1611,7 @@ async fn accepted_spawn_finishes_after_owner_change(disconnect: bool) {
 async fn spawn_registration_retirement_cancels_preparation_without_launch() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, true).await;
+            let host = Host::start(ctx).await;
             let controller = host
                 .owner
                 .create_session(session_config(ctx))
@@ -1575,7 +1688,7 @@ async fn spawn_registration_retirement_cancels_preparation_without_launch() {
 async fn controller_spawn_rejects_yolo_revoked_during_host_preparation() {
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
-            let host = Host::start(ctx, true).await;
+            let host = Host::start(ctx).await;
             let created = host
                 .owner
                 .call(
@@ -1804,7 +1917,7 @@ async fn controller_spawn_preserves_gates_permission_policy_and_callback_results
     with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
             for enabled in [false, true] {
-                let host = Host::start(ctx, enabled).await;
+                let host = Host::start(ctx).await;
                 let controller = host
                     .owner
                     .create_session(session_config(ctx))
@@ -1852,7 +1965,7 @@ async fn controller_spawn_preserves_gates_permission_policy_and_callback_results
                     .host()
                     .callbacks()
                     .register(HostCallbacksRegisterRequest {
-                        agent_registry_spawn: Some(true),
+                        agent_registry_spawn: Some(enabled),
                         controller_session_id: Some(controller.id().to_string()),
                         ..Default::default()
                     })

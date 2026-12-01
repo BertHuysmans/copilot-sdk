@@ -32,6 +32,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from concurrent.futures import Future as ConcurrentFuture
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 from types import TracebackType
 from typing import Any, ClassVar, Literal, NotRequired, TypedDict, cast, overload
@@ -73,6 +74,9 @@ from ._generated.rpc import (
     _ConnectResult,
     _HookInvokeRequest,
     _HookInvokeResponse,
+    _HostApplicationCallbacksRegisterRequest,
+    _HostRetainSessionRequest,
+    _InternalServerRpc,
     from_datetime,
     register_client_global_api_handlers,
     register_client_session_api_handlers,
@@ -84,7 +88,7 @@ from ._generated.session_events import (
     UserInputImageAttachmentConstraints,
     session_event_from_dict,
 )
-from ._jsonrpc import JsonRpcClient, JsonRpcError, ProcessExitedError
+from ._jsonrpc import JsonRpcClient, JsonRpcError, ProcessExitedError, _is_dispatch_cancellation
 from ._mode import (
     CopilotClientMode,
     ToolSet,
@@ -1375,6 +1379,7 @@ class _CopilotClientOptions:
     use_logged_in_user: bool | None = None
     telemetry: TelemetryConfig | None = None
     session_fs: SessionFsConfig | None = None
+    resolve_session_fs_provider: Callable[[str], SessionFsProvider] | None = None
     request_handler: CopilotRequestHandler | None = None
     session_idle_timeout_seconds: int | None = None
     client_info: ClientInfo | None = None
@@ -1877,6 +1882,7 @@ _SESSION_WIRE_GROUPS: dict[str, tuple[str, ...]] = {
     "organizationCustomInstructions": ("instructions", "organizationText"),
     "enableOnDemandInstructionDiscovery": ("instructions", "onDemandDiscovery"),
     "enableFileHooks": ("hooks", "enableRepositoryHooks"),
+    "enableHostHooks": ("hooks", "enableHostHooks"),
     "enableHostGitOperations": ("git", "enableHostGitOperations"),
     "enableSessionStore": ("state", "enableCrossSessionStore"),
     "enableSkills": ("skills", "enabled"),
@@ -2063,6 +2069,7 @@ class SessionHookOptions(TypedDict, total=False):
 
     handlers: SessionHooks | None
     enable_repository_hooks: bool | None
+    enable_host_hooks: bool | None
     directories: list[str] | None
 
 
@@ -2208,6 +2215,7 @@ class ExtensionSources(TypedDict, total=False):
     user: bool
     project: bool
     plugins: bool
+    session: bool
 
 
 class SessionPolicyOptions(TypedDict, total=False):
@@ -2408,6 +2416,7 @@ class CopilotClient:
         runtime: RuntimeConnection | None = None,
         network: NetworkConfig | None = None,
         session_fs: SessionFsConfig | None = None,
+        resolve_session_fs_provider: Callable[[str], SessionFsProvider] | None = None,
         client_info: ClientInfo | None = None,
         mode: CopilotClientMode,
         observability: ClientObservabilityOptions | None = None,
@@ -2483,6 +2492,10 @@ class CopilotClient:
                 telemetry.
             session_fs: Connection-level session filesystem provider
                 configuration.
+            resolve_session_fs_provider: Resolves filesystem callbacks for sessions
+                without a local handle, including fork destinations. Requires
+                ``session_fs``. Return the same storage as the session factory
+                for each session ID.
             models.request_handler: Connection-level request handler. When set, the
                 supplied handler services every model-layer HTTP/WebSocket
                 request the runtime would otherwise issue (both BYOK and CAPI).
@@ -2573,6 +2586,7 @@ class CopilotClient:
             use_logged_in_user=use_logged_in_user,
             telemetry=telemetry,
             session_fs=session_fs,
+            resolve_session_fs_provider=resolve_session_fs_provider,
             request_handler=request_handler,
             session_idle_timeout_seconds=session_idle_timeout_seconds,
             client_info=client_info,
@@ -2724,6 +2738,7 @@ class CopilotClient:
         # model callback may hold for as long as it likes.
         self._models_cache_generation = 0
         self._lifecycle_handlers: list[SessionLifecycleHandler] = []
+        self._extension_host_state_handlers: list[Callable[[str], Awaitable[None] | None]] = []
         self._typed_lifecycle_handlers: dict[
             SessionLifecycleEventType, list[SessionLifecycleHandler]
         ] = {}
@@ -2733,6 +2748,9 @@ class CopilotClient:
         if options.session_fs is not None:
             _validate_session_fs_config(options.session_fs)
         self._session_fs_config = options.session_fs
+        if options.resolve_session_fs_provider is not None and options.session_fs is None:
+            raise ValueError("resolve_session_fs_provider requires session_fs.")
+        self._resolve_session_fs_provider = options.resolve_session_fs_provider
         self._request_handler = options.request_handler
         self._llm_inference_adapter: _CopilotRequestAdapterHandler | None = None
         self._network_adapter: _NetworkAdapter | None = None
@@ -3652,7 +3670,16 @@ class CopilotClient:
             hooks.enable_repository_hooks: Enables repository file hooks from ``.github/hooks/``
                 and trusted repository-configured roots, not explicit hook_directories
                 or callback hooks.
+            hooks.enable_host_hooks: When False, stops user hooks (``$COPILOT_HOME/hooks``
+                and ``hooks`` in ``$COPILOT_HOME/settings.json``) and plugin hooks, including
+                their startup prompts and hooks in discovered user and plugin custom agents.
+                Managed-policy hooks, callback hooks, hooks.directories, and repository
+                hooks keep running. Defaults to True.
             git.enable_host_git_operations: Enables git operations on the host filesystem.
+                When false, the runtime skips host repository operations for the session
+                and omits git context from the system prompt. Shell commands can still
+                use git, and organization policy lookups such as content exclusion can
+                still identify the repository.
             state.enable_cross_session_store: Enables the cross-session store.
             skills.enabled: Enables skill loading.
             skills.directories: Explicit discovery-only skill roots. No general filesystem
@@ -3876,6 +3903,7 @@ class CopilotClient:
             "on_demand_discovery", None
         )
         enable_file_hooks = (hooks or {}).get("enable_repository_hooks", None)
+        enable_host_hooks = (hooks or {}).get("enable_host_hooks", None)
         enable_host_git_operations = (git or {}).get("enable_host_git_operations", None)
         enable_session_store = (state or {}).get("enable_cross_session_store", None)
         enable_skills = (skills or {}).get("enabled", None)
@@ -4175,6 +4203,8 @@ class CopilotClient:
             payload["enableOnDemandInstructionDiscovery"] = enable_on_demand_instruction_discovery
         if enable_file_hooks is not None:
             payload["enableFileHooks"] = enable_file_hooks
+        if enable_host_hooks is not None:
+            payload["enableHostHooks"] = enable_host_hooks
         if enable_host_git_operations is not None:
             payload["enableHostGitOperations"] = enable_host_git_operations
         if enable_session_store is not None:
@@ -4314,33 +4344,7 @@ class CopilotClient:
                             "session_fs is enabled in client options."
                         )
                     fs_provider: SessionFsProvider = create_session_fs_handler(s)
-                    caps = self._session_fs_config.get("capabilities")
-                    if (
-                        caps
-                        and caps.get("read_file_range")
-                        and not isinstance(fs_provider, SessionFsReadFileRangeProvider)
-                    ):
-                        raise ValueError(
-                            "SessionFs capabilities declare byte-range reads but the provider "
-                            "does not implement SessionFsReadFileRangeProvider"
-                        )
-                    if caps and caps.get("sqlite"):
-                        from .session_fs_provider import SessionFsSqliteProvider
-
-                        if not isinstance(fs_provider, SessionFsSqliteProvider):
-                            raise ValueError(
-                                "SessionFs capabilities declare SQLite support but the provider "
-                                "does not implement SessionFsSqliteProvider"
-                            )
-                    if caps and caps.get("binary"):
-                        from .session_fs_provider import SessionFsBinaryProvider
-
-                        if not isinstance(fs_provider, SessionFsBinaryProvider):
-                            raise ValueError(
-                                "SessionFs capabilities declare binary support but the provider "
-                                "does not implement SessionFsBinaryProvider"
-                            )
-                    s._client_session_apis.session_fs = create_session_fs_adapter(fs_provider)
+                    s._client_session_apis.session_fs = self._create_session_fs_handler(fs_provider)
                 s._register_tools(tool_definitions)
                 s._register_commands(commands)
                 s._register_skill_provider(skill_provider)
@@ -4816,7 +4820,16 @@ class CopilotClient:
             hooks.enable_repository_hooks: Enables repository file hooks from ``.github/hooks/``
                 and trusted repository-configured roots, not explicit hook_directories
                 or callback hooks.
+            hooks.enable_host_hooks: When False, stops user hooks (``$COPILOT_HOME/hooks``
+                and ``hooks`` in ``$COPILOT_HOME/settings.json``) and plugin hooks, including
+                their startup prompts and hooks in discovered user and plugin custom agents.
+                Managed-policy hooks, callback hooks, hooks.directories, and repository
+                hooks keep running. Defaults to True.
             git.enable_host_git_operations: Enables git operations on the host filesystem.
+                When false, the runtime skips host repository operations for the session
+                and omits git context from the system prompt. Shell commands can still
+                use git, and organization policy lookups such as content exclusion can
+                still identify the repository.
             state.enable_cross_session_store: Enables the cross-session store.
             skills.enabled: Enables skill loading.
             skills.directories: Explicit discovery-only skill roots. No general filesystem
@@ -5045,6 +5058,7 @@ class CopilotClient:
             "on_demand_discovery", None
         )
         enable_file_hooks = (hooks or {}).get("enable_repository_hooks", None)
+        enable_host_hooks = (hooks or {}).get("enable_host_hooks", None)
         enable_host_git_operations = (git or {}).get("enable_host_git_operations", None)
         enable_session_store = (state or {}).get("enable_cross_session_store", None)
         enable_skills = (skills or {}).get("enabled", None)
@@ -5281,6 +5295,8 @@ class CopilotClient:
             payload["enableOnDemandInstructionDiscovery"] = enable_on_demand_instruction_discovery
         if enable_file_hooks is not None:
             payload["enableFileHooks"] = enable_file_hooks
+        if enable_host_hooks is not None:
+            payload["enableHostHooks"] = enable_host_hooks
         if enable_host_git_operations is not None:
             payload["enableHostGitOperations"] = enable_host_git_operations
         if enable_session_store is not None:
@@ -5433,33 +5449,9 @@ class CopilotClient:
                         "session_fs is enabled in client options."
                     )
                 fs_provider: SessionFsProvider = create_session_fs_handler(session)
-                caps = self._session_fs_config.get("capabilities")
-                if (
-                    caps
-                    and caps.get("read_file_range")
-                    and not isinstance(fs_provider, SessionFsReadFileRangeProvider)
-                ):
-                    raise ValueError(
-                        "SessionFs capabilities declare byte-range reads but the provider "
-                        "does not implement SessionFsReadFileRangeProvider"
-                    )
-                if caps and caps.get("sqlite"):
-                    from .session_fs_provider import SessionFsSqliteProvider
-
-                    if not isinstance(fs_provider, SessionFsSqliteProvider):
-                        raise ValueError(
-                            "SessionFs capabilities declare SQLite support but the provider "
-                            "does not implement SessionFsSqliteProvider"
-                        )
-                if caps and caps.get("binary"):
-                    from .session_fs_provider import SessionFsBinaryProvider
-
-                    if not isinstance(fs_provider, SessionFsBinaryProvider):
-                        raise ValueError(
-                            "SessionFs capabilities declare binary support but the provider "
-                            "does not implement SessionFsBinaryProvider"
-                        )
-                session._client_session_apis.session_fs = create_session_fs_adapter(fs_provider)
+                session._client_session_apis.session_fs = self._create_session_fs_handler(
+                    fs_provider
+                )
             session._register_tools(tool_definitions)
             session._register_commands(commands)
             session._register_skill_provider(skill_provider)
@@ -5776,6 +5768,10 @@ class CopilotClient:
         """
         List available models with their metadata.
 
+        The returned ``auto`` model carries no routing tiers. Its Auto routing
+        preferences, including the Copilot Fusion tiers, are in the ``auto``
+        metadata of ``await client.rpc.models.list(ModelsListRequest())``.
+
         Results are cached after the first successful call to avoid rate limiting.
         The cache is cleared when the client disconnects.
 
@@ -6043,6 +6039,78 @@ class CopilotClient:
         if not success:
             error = response.get("error", "Unknown error")
             raise RuntimeError(f"Failed to set foreground session: {error}")
+
+    async def set_extension_host_state_notifications_enabled(self, enabled: bool) -> None:
+        """Enable or disable extension-state notifications on the original runtime controller.
+
+        Subscribe with ``on_extension_host_state_changed`` before enabling notifications.
+        Starts the client if needed and preserves other application callbacks.
+        The runtime rejects callers that do not own the original SDK-owned controller.
+        Disabling notifications does not remove observers or cancel queued deliveries.
+        Returns when the runtime accepts the change.
+        """
+        connection = await self._started_client()
+        await _InternalServerRpc(connection).host.callbacks._register_application(
+            _HostApplicationCallbacksRegisterRequest(extension_host_state_changed=enabled)
+        )
+
+    def on_extension_host_state_changed(
+        self, handler: Callable[[str], Awaitable[None] | None]
+    ) -> HandlerUnsubcribe:
+        """Observe extension-state changes on the original runtime controller.
+
+        Subscribe before calling ``set_extension_host_state_notifications_enabled``.
+        Subscription does not start the client or enable runtime notifications.
+        Only the original SDK-owned runtime controller can enable notifications.
+        IDE hosts use the session ID to refresh canonical extension status.
+        The returned function removes only this observer.
+        Observers can be synchronous or asynchronous. Delivery awaits each observer
+        in notification order without blocking the RPC reader.
+        """
+        subscribed = True
+
+        def observer(session_id: str) -> Awaitable[None] | None:
+            with self._lifecycle_handlers_lock:
+                if not subscribed:
+                    return None
+            return handler(session_id)
+
+        with self._lifecycle_handlers_lock:
+            self._extension_host_state_handlers.append(observer)
+
+        def unsubscribe() -> None:
+            nonlocal subscribed
+            with self._lifecycle_handlers_lock:
+                if subscribed:
+                    subscribed = False
+                    self._extension_host_state_handlers.remove(observer)
+
+        return unsubscribe
+
+    def _on_extension_host_state_changed(
+        self, handler: Callable[[str], Awaitable[None] | None]
+    ) -> HandlerUnsubcribe:
+        """Compatibility alias for ``on_extension_host_state_changed``."""
+        return self.on_extension_host_state_changed(handler)
+
+    async def _dispatch_extension_host_state_changed(
+        self,
+        connection: JsonRpcClient,
+        params: dict,
+        handlers: list[Callable[[str], Awaitable[None] | None]],
+    ) -> None:
+        session_id = _HostRetainSessionRequest.from_dict(params).session_id
+        for handler in handlers:
+            if self._client is not connection or connection.is_closed:
+                return
+            try:
+                outcome = handler(session_id)
+                if inspect.isawaitable(outcome):
+                    await outcome
+            except (Exception, asyncio.CancelledError) as exc:
+                if _is_dispatch_cancellation(exc):
+                    raise
+                logger.warning("Extension-state observer failed", exc_info=True)
 
     @overload
     def on_lifecycle(self, handler: SessionLifecycleHandler, /) -> HandlerUnsubcribe:
@@ -7018,6 +7086,25 @@ class CopilotClient:
                 ui_thread=_UiThreadAdapter(self),
             ),
         )
+        connection = self._client
+        extension_host_state_lock = asyncio.Lock()
+
+        def handle_extension_host_state_changed(params: dict) -> Awaitable[None]:
+            with self._lifecycle_handlers_lock:
+                handlers = list(self._extension_host_state_handlers)
+
+            async def deliver() -> None:
+                # Each connection owns its queue, so an old observer cannot delay a reconnect.
+                async with extension_host_state_lock:
+                    await self._dispatch_extension_host_state_changed(connection, params, handlers)
+
+            return deliver()
+
+        connection.set_notification_method_handler(
+            "runtimeHost.extensionHostStateChanged",
+            handle_extension_host_state_changed,
+            prepare_inline=True,
+        )
         # The runtime sends ``$/cancelRequest`` when it stops waiting for an answer; a
         # cancellable handler lets that cancel an async callback still in flight.
         if network_adapter is not None:
@@ -7491,8 +7578,55 @@ class CopilotClient:
         with self._sessions_lock:
             session = self._sessions.get(session_id)
         if session is None:
+            if self._resolve_session_fs_provider is not None:
+                client = self
+                resolve = self._resolve_session_fs_provider
+
+                class UnopenedSessionHandlers(ClientSessionApiHandlers):
+                    def __init__(self):
+                        # The base defaults leave every other callback group unavailable.
+                        self.provider_token = None
+                        self.workflow = None
+                        self.tasks = None
+                        self.canvas = None
+
+                    @cached_property
+                    def session_fs(self):
+                        provider = resolve(session_id)
+                        return client._create_session_fs_handler(provider)
+
+                return UnopenedSessionHandlers()
             raise ValueError(f"unknown session {session_id}")
         return session._client_session_apis
+
+    def _create_session_fs_handler(self, provider: SessionFsProvider):
+        caps = self._session_fs_config.get("capabilities") if self._session_fs_config else None
+        if (
+            caps
+            and caps.get("read_file_range")
+            and not isinstance(provider, SessionFsReadFileRangeProvider)
+        ):
+            raise ValueError(
+                "SessionFs capabilities declare byte-range reads but the provider "
+                "does not implement SessionFsReadFileRangeProvider"
+            )
+        if caps and caps.get("sqlite"):
+            from .session_fs_provider import SessionFsSqliteProvider
+
+            if not isinstance(provider, SessionFsSqliteProvider):
+                raise ValueError(
+                    "SessionFs capabilities declare SQLite support but the provider "
+                    "does not implement SessionFsSqliteProvider"
+                )
+        if caps and caps.get("binary"):
+            from .session_fs_provider import SessionFsBinaryProvider
+
+            if not isinstance(provider, SessionFsBinaryProvider):
+                raise ValueError(
+                    "SessionFs capabilities declare binary support but the provider "
+                    "does not implement SessionFsBinaryProvider"
+                )
+        return create_session_fs_adapter(provider)
 
     async def _handle_skill_provider_list(self, params: dict) -> dict:
         session_id = _required_string_param(params, "sessionId")

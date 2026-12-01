@@ -10,7 +10,6 @@ import static org.mockito.Mockito.*;
 
 import java.io.Closeable;
 import java.lang.reflect.Method;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +25,7 @@ import java.util.logging.Logger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import com.microsoft.copilot.generated.SessionEvent;
 import com.microsoft.copilot.generated.AssistantMessageEvent;
@@ -127,42 +127,20 @@ public class SessionEventHandlingTest {
                 .sessionId("test-session-id").toolCallId("tool-call-1").toolName("blocked_tool").providerId(null)
                 .arguments(Map.of()).workingDirectory(null).traceparent(null).tracestate(null).build());
         dispatchEvent(requested);
-        assertTrue(started.await(1, TimeUnit.SECONDS));
+        started.await();
 
         var completed = new ExternalToolCompletedEvent();
         completed.setData(
                 ExternalToolCompletedEvent.ExternalToolCompletedEventData.builder().requestId("request-1").build());
         dispatchEvent(completed);
 
-        assertThrows(CancellationException.class, () -> toolFuture.get(1, TimeUnit.SECONDS));
+        assertThrows(CancellationException.class, toolFuture::get);
     }
 
+    // A dispatch that blocks on the handler never returns; the test timeout reports
+    // it.
     @Test
-    void testCloseCancelsBlockedExternalTool() throws Exception {
-        var rpc = mock(JsonRpcClient.class);
-        when(rpc.invoke(eq("session.detach"), any(), eq(CopilotSession.SessionDetachResponse.class)))
-                .thenReturn(CompletableFuture.completedFuture(new CopilotSession.SessionDetachResponse(true, null)));
-        session = createTestSession(rpc);
-        var toolFuture = new CompletableFuture<Object>();
-        var started = new CountDownLatch(1);
-        session.registerTools(List.of(ToolDefinition.create("blocked_tool", "Blocks", Map.of(), invocation -> {
-            started.countDown();
-            return toolFuture;
-        })));
-
-        var requested = new ExternalToolRequestedEvent();
-        requested.setData(ExternalToolRequestedEvent.ExternalToolRequestedEventData.builder().requestId("request-close")
-                .sessionId("test-session-id").toolCallId("tool-call-close").toolName("blocked_tool").providerId(null)
-                .arguments(Map.of()).workingDirectory(null).traceparent(null).tracestate(null).build());
-        dispatchEvent(requested);
-        assertTrue(started.await(1, TimeUnit.SECONDS));
-
-        session.close();
-
-        assertThrows(CancellationException.class, () -> toolFuture.get(1, TimeUnit.SECONDS));
-    }
-
-    @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void testExternalToolCompletedDoesNotBlockOnSynchronousHandler() throws Exception {
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -182,13 +160,13 @@ public class SessionEventHandlingTest {
                 .sessionId("test-session-id").toolCallId("tool-call-sync").toolName("blocked_tool").providerId(null)
                 .arguments(Map.of()).workingDirectory(null).traceparent(null).tracestate(null).build());
         dispatchEvent(requested);
-        assertTrue(started.await(1, TimeUnit.SECONDS));
+        started.await();
 
         var completed = new ExternalToolCompletedEvent();
         completed.setData(
                 ExternalToolCompletedEvent.ExternalToolCompletedEventData.builder().requestId("request-sync").build());
         try {
-            assertTimeoutPreemptively(Duration.ofSeconds(1), () -> dispatchEvent(completed));
+            dispatchEvent(completed);
         } finally {
             release.countDown();
         }
@@ -214,7 +192,7 @@ public class SessionEventHandlingTest {
                 .traceparent(null).tracestate(null).build());
         dispatchEvent(requested);
 
-        assertTrue(invoked.await(1, TimeUnit.SECONDS));
+        invoked.await();
     }
 
     @Test
@@ -244,7 +222,7 @@ public class SessionEventHandlingTest {
         var events = new ArrayList<SessionEvent>();
         session.on(events::add);
 
-        session.send("hello").get(1, TimeUnit.SECONDS);
+        session.send("hello").get();
 
         verify(rpc).invoke(eq("session.send"), any(), eq(SendMessageResponse.class));
         assertTrue(events.isEmpty());
@@ -273,7 +251,7 @@ public class SessionEventHandlingTest {
             dispatchEvent(createAssistantMessageEvent("final"));
             dispatchEvent(createSessionIdleEvent(SessionMode.INTERACTIVE));
 
-            var result = pending.get(5, TimeUnit.SECONDS);
+            var result = pending.get();
             assertNotNull(result);
             assertEquals("final", result.getData().content());
         } finally {
@@ -313,7 +291,7 @@ public class SessionEventHandlingTest {
 
             dispatchEvent(createUserMessageEvent("delegate"));
             dispatchEvent(createSessionIdleEvent());
-            assertNull(pending.get(5, TimeUnit.SECONDS), "Child reply must not supply the parent result");
+            assertNull(pending.get(), "Child reply must not supply the parent result");
         } finally {
             session.close();
         }

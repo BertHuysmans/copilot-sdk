@@ -19,13 +19,16 @@ import java.util.WeakHashMap;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -135,6 +138,7 @@ public final class CopilotClient implements AutoCloseable {
     private final boolean executorCanBeShutdown;
     private final CliServerManager serverManager;
     private final LifecycleEventManager lifecycleManager = new LifecycleEventManager();
+    private final List<AtomicReference<Function<String, ? extends CompletionStage<?>>>> extensionHostStateHandlers = new CopyOnWriteArrayList<>();
     private final Map<String, CopilotSession> sessions = new ConcurrentHashMap<>();
     private final Object resumeRegistrationLock = new Object();
     private final java.util.Set<CopilotSession> unretiredSessions = ConcurrentHashMap.newKeySet();
@@ -583,13 +587,38 @@ public final class CopilotClient implements AutoCloseable {
 
             JsonRpcClient connectedRpc = rpc;
             startup.attach(connectedRpc, process);
-            Connection connection = new Connection(connectedRpc, process, new ServerRpc(connectedRpc::invoke),
+            Connection connection = new Connection(connectedRpc, process, new ServerRpc(connectedRpc.asRpcCaller()),
                     inProcessTransport == null ? null : inProcessTransport.host());
 
             // Register handlers for server-to-client calls
             RpcHandlerDispatcher dispatcher = new RpcHandlerDispatcher(sessions, lifecycleManager::dispatch, executor,
                     gitHubTokenProviders, unretiredSessions);
             dispatcher.registerHandlers(connectedRpc);
+            var extensionStateTail = new AtomicReference<>(CompletableFuture.<Void>completedFuture(null));
+            connectedRpc.registerMethodHandler("runtimeHost.extensionHostStateChanged", (requestId, params) -> {
+                var sessionId = params.required("sessionId").asText();
+                var subscriptions = List.copyOf(extensionHostStateHandlers);
+                // Submit off the RPC reader because the configured executor can run inline.
+                extensionStateTail.set(extensionStateTail.get().thenComposeAsync(ignored -> {
+                    var delivery = CompletableFuture.<Void>completedFuture(null);
+                    for (var subscription : subscriptions) {
+                        delivery = delivery.thenComposeAsync(previous -> {
+                            var handler = subscription.get();
+                            if (connectedRpc.isClosed() || handler == null) {
+                                return CompletableFuture.<Void>completedFuture(null);
+                            }
+                            return handler.apply(sessionId).thenApply(result -> (Void) null);
+                        }, executor).exceptionally(error -> {
+                            LOG.log(Level.WARNING, "Extension-state observer failed", error);
+                            return null;
+                        });
+                    }
+                    return delivery;
+                }).exceptionally(error -> {
+                    LOG.log(Level.WARNING, "Extension-state delivery failed", error);
+                    return null;
+                }));
+            });
             if (inProcessTransport != null && inProcessTransport.host() instanceof FfiRuntimeHost nativeHost) {
                 var uiHandler = ((InProcessRuntimeConnection) runtimeConnection).getRunOnUiThread();
                 if (uiHandler != null) {
@@ -2103,6 +2132,10 @@ public final class CopilotClient implements AutoCloseable {
     /**
      * Lists available models with their metadata.
      * <p>
+     * The returned {@code auto} model carries no routing tiers. Its Auto routing
+     * preferences, including the Copilot Fusion tiers, are in the {@code auto()}
+     * metadata of {@code getRpc().models.list()}.
+     * <p>
      * Results are cached after the first successful call to avoid rate limiting.
      * The cache is cleared when the client disconnects.
      * <p>
@@ -2352,6 +2385,70 @@ public final class CopilotClient implements AutoCloseable {
      */
     public AutoCloseable onLifecycle(SessionLifecycleHandler handler) {
         return lifecycleManager.subscribe(handler);
+    }
+
+    /**
+     * Enables or disables extension-state notifications on the original in-process
+     * runtime controller. Other connections cannot register these notifications.
+     * Subscribe with {@link #onExtensionHostStateChanged(Consumer)} or
+     * {@link #onExtensionHostStateChangedAsync(Function)} before enabling
+     * notifications. This operation preserves all other application callbacks.
+     *
+     * @param enabled
+     *            whether the runtime sends extension-state notifications
+     * @return a future that completes when registration succeeds, or fails if the
+     *         runtime rejects registration
+     */
+    public CompletableFuture<Void> setExtensionHostStateNotificationsEnabled(boolean enabled) {
+        return ensureConnected().thenCompose(connection -> connection.rpc.invoke("host.callbacks.registerApplication",
+                Map.of("extensionHostStateChanged", enabled), Void.class));
+    }
+
+    /**
+     * Observes extension-state changes on the original in-process runtime
+     * controller. Subscribe before calling
+     * {@link #setExtensionHostStateNotificationsEnabled(boolean)} with
+     * {@code true}. IDE hosts use the session ID to refresh canonical extension
+     * status. Use {@link #onExtensionHostStateChangedAsync(Function)} for
+     * asynchronous work that must finish before the next observer or notification.
+     *
+     * @param handler
+     *            an observer that receives the changed session ID
+     * @return a subscription that removes only this observer when closed
+     */
+    public AutoCloseable onExtensionHostStateChanged(Consumer<String> handler) {
+        java.util.Objects.requireNonNull(handler, "handler must not be null");
+        return onExtensionHostStateChangedAsync(sessionId -> {
+            handler.accept(sessionId);
+            return CompletableFuture.completedFuture(null);
+        });
+    }
+
+    /**
+     * Observes extension-state changes with asynchronous work. Subscribe before
+     * enabling notifications with
+     * {@link #setExtensionHostStateNotificationsEnabled(boolean)}.
+     * <p>
+     * Each connection delivers notifications and observers in registration order.
+     * Delivery waits for the returned stage without blocking the executor. A thrown
+     * exception or failed stage is logged and does not stop later observers or
+     * notifications. A retired connection skips pending observers.
+     *
+     * @param handler
+     *            an observer that receives the changed session ID and returns a
+     *            non-null stage for its work
+     * @return a subscription that removes only this observer when closed
+     */
+    public AutoCloseable onExtensionHostStateChangedAsync(Function<String, ? extends CompletionStage<?>> handler) {
+        java.util.Objects.requireNonNull(handler, "handler must not be null");
+        var subscription = new AtomicReference<Function<String, ? extends CompletionStage<?>>>(handler);
+        extensionHostStateHandlers.add(subscription);
+        return () -> {
+            var registered = subscription.getAndSet(null);
+            if (registered != null) {
+                extensionHostStateHandlers.remove(subscription);
+            }
+        };
     }
 
     /**

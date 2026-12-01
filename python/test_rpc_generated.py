@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from copilot._generated.rpc import (
-    ClientGlobalApiHandlers,
     CustomizationReloadOutcome,
     CustomizationReloadStatus,
     CustomizationReloadSubsystem,
@@ -35,7 +34,6 @@ from copilot._generated.rpc import (
     _UserSettingsMergeManagedAndUserParams,
     _UserSettingsMergeRepoValueParams,
     _UserSettingsUpdateRequest,
-    register_client_global_api_handlers,
 )
 from copilot._jsonrpc import JsonRpcClient
 from copilot.rpc import (
@@ -47,6 +45,7 @@ from copilot.rpc import (
     CommandsApi,
     CommandsInvokeRequest,
     CommandsRespondToQueuedCommandRequest,
+    ExtensionSources,
     ExternalToolTextResultForLlm,
     HandlePendingToolCallRequest,
     HostDisposeRequest,
@@ -67,6 +66,7 @@ from copilot.rpc import (
     RemoteControlStatusOff,
     RemoteControlStatusResult,
     RemoteSessionMetadataValue,
+    RuntimeHostConfiguration,
     SandboxConfig,
     SandboxConfigSource,
     ServerRpc,
@@ -88,6 +88,10 @@ from copilot.rpc import (
     UIElicitationSchemaType,
     UpdateSubagentSettingsRequest,
 )
+
+
+def test_extension_sources_preserve_existing_positional_arguments():
+    assert ExtensionSources(None, None, False).to_dict() == {"user": False}
 
 
 def test_skill_discovery_preserves_positional_arguments_with_preview_options():
@@ -790,11 +794,60 @@ async def test_host_dispose_deserializes_empty_acknowledgement():
     client.request.assert_awaited_once_with("host.dispose", {"hostId": "host"})
 
 
+@pytest.mark.parametrize("argument_count", [5, 16])
+async def test_global_handler_legacy_positions_dispatch_hooks(argument_count):
+    from copilot._generated.rpc import (
+        _HookInvokeRequest,
+        _HookInvokeResponse,
+        register_client_global_api_handlers,
+    )
+    from copilot.rpc import ClientGlobalApiHandlers
+
+    client = JsonRpcClient(Mock())
+    client._send_message = AsyncMock()
+    hooks = Mock(invoke=AsyncMock(return_value=_HookInvokeResponse(output={"allow": True})))
+    arguments = [None] * argument_count
+    arguments[4] = hooks
+    register_client_global_api_handlers(client, ClientGlobalApiHandlers(*arguments))
+    assert "embedder.prepareShutdown" not in client.request_handlers
+    assert "acp.telemetry" not in client.request_handlers
+
+    params = {"hookType": "sessionStart", "input": {"source": "startup"}, "sessionId": "session"}
+    await client._dispatch_request(
+        {"jsonrpc": "2.0", "id": "hook", "method": "hooks.invoke", "params": params},
+        client.request_handlers["hooks.invoke"],
+        cancellation_id=None,
+    )
+
+    client._send_message.assert_awaited_once_with(
+        {"jsonrpc": "2.0", "id": "hook", "result": {"output": {"allow": True}}}
+    )
+    hooks.invoke.assert_awaited_once_with(_HookInvokeRequest.from_dict(params))
+
+
 async def test_host_shutdown_handler_round_trips_empty_acknowledgement():
+    from copilot._generated.rpc import register_client_global_api_handlers
+    from copilot.rpc import (
+        ClientGlobalApiHandlers,
+        HooksHandler,
+        HostHandler,
+        McpHandler,
+    )
+
     client = JsonRpcClient(Mock())
     client._send_message = AsyncMock()
     host = Mock(shutdown=AsyncMock(return_value=HostEmptyResult()))
-    register_client_global_api_handlers(client, ClientGlobalApiHandlers(host=host))
+    register_client_global_api_handlers(
+        client,
+        ClientGlobalApiHandlers(
+            host=typing.cast(HostHandler, host),
+            hooks=typing.cast(HooksHandler, Mock()),
+            mcp=typing.cast(McpHandler, Mock()),
+        ),
+    )
+    assert "hooks.invoke" in client.request_handlers
+    assert "mcp.oauth.authorizationUrl" in client.request_handlers
+    assert "runtimeHost.sessionCleanup" not in client.request_handlers
 
     await client._dispatch_request(
         {"jsonrpc": "2.0", "id": "shutdown", "method": "host.shutdown", "params": {}},
@@ -807,6 +860,41 @@ async def test_host_shutdown_handler_round_trips_empty_acknowledgement():
     client._send_message.assert_awaited_once_with(
         {"jsonrpc": "2.0", "id": "shutdown", "result": {}}
     )
+
+
+def test_host_transport_preserves_existing_positional_parameters():
+    from copilot.rpc import (
+        HostTransportKind,
+        HostTransportProtocol,
+        HostTransportStartRequest,
+    )
+
+    request = HostTransportStartRequest(
+        HostTransportProtocol("json-rpc"),
+        HostTransportKind("tcp"),
+        None,
+        "connection-token",
+        "127.0.0.1",
+        12345,
+    )
+    expected = {
+        "protocol": "json-rpc",
+        "transport": "tcp",
+        "connectionToken": "connection-token",
+        "hostname": "127.0.0.1",
+        "port": 12345,
+    }
+    assert request.to_dict() == expected
+    assert HostTransportStartRequest.from_dict(expected) == request
+
+
+def test_runtime_host_configuration_preserves_positional_feature_flags():
+    configuration = RuntimeHostConfiguration(*([None] * 16), {"flag": True}, "sdk-integration")
+
+    assert configuration.to_dict() == {
+        "featureFlags": {"flag": True},
+        "integrationId": "sdk-integration",
+    }
 
 
 def test_slash_command_info_preserves_existing_positional_parameters():

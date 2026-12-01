@@ -317,11 +317,9 @@ class HandlerFailureReplyTest {
         assertNotNull(replies.poll(5, TimeUnit.SECONDS), "The tool result was never sent");
         // The SDK attaches its failure callback after publishing the request. Wait for
         // it, or the delivery could fail with no callback installed.
-        long registrationDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (delivery.getNumberOfDependents() == 0 && System.nanoTime() < registrationDeadline) {
+        while (delivery.getNumberOfDependents() == 0) {
             Thread.sleep(5);
         }
-        assertTrue(delivery.getNumberOfDependents() > 0, "The SDK never registered a failure callback");
 
         // The transport fails a pending request on its reader thread while it holds the
         // client's close lock, so the failure callback must not wait for the session

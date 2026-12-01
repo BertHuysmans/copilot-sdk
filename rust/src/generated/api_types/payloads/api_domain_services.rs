@@ -8355,6 +8355,8 @@ pub(crate) struct GlobalStateLoadResult {
     pub asked_setup_terminals: Option<Vec<String>>,
     /// When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the once-per-day cap for non-staff users across restarts.
     pub auto_feedback_last_prompted_at: Option<String>,
+    /// When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces the nudge's roughly monthly cap (weekly for staff) across restarts.
+    pub feedback_nudge_last_shown_at: Option<String>,
     /// When the host first ran on this machine.
     pub first_launch_at: Option<String>,
     /// Plugins installed on this machine.
@@ -8390,7 +8392,7 @@ pub(crate) struct GlobalStateLoadResult {
     /// Folders the user has marked as trusted.
     pub trusted_folders: Option<Vec<String>>,
 }
-crate::record_serde::wire_record!(GlobalStateLoadResult { app_tip_shown: "appTipShown" if is_none, asked_setup_terminals: "askedSetupTerminals" if is_none, auto_feedback_last_prompted_at: "autoFeedbackLastPromptedAt" if is_none, first_launch_at: "firstLaunchAt" if is_none, installed_plugins: "installedPlugins" if is_none, last_logged_in_user: "lastLoggedInUser" if is_none, logged_in_users: "loggedInUsers" if is_none, reasoning_summaries_cleanup_done: "reasoningSummariesCleanupDone" if is_none, recent_model_ids: "recentModelIds" if is_none, sandbox_credential_proxy_ca_declined: "sandboxCredentialProxyCaDeclined" if is_none, sandbox_onboarding_shown: "sandboxOnboardingShown" if is_none, staff: "staff" if is_none, staff_github: "staffGithub" if is_none, staff_log_level_migration_at: "staffLogLevelMigrationAt" if is_none, staff_microsoft: "staffMicrosoft" if is_none, staff_model_reset_at: "staffModelResetAt" if is_none, staff_update_channel_migration_at: "staffUpdateChannelMigrationAt" if is_none, suppress_init_folders: "suppressInitFolders" if is_none, trusted_folders: "trustedFolders" if is_none });
+crate::record_serde::wire_record!(GlobalStateLoadResult { app_tip_shown: "appTipShown" if is_none, asked_setup_terminals: "askedSetupTerminals" if is_none, auto_feedback_last_prompted_at: "autoFeedbackLastPromptedAt" if is_none, feedback_nudge_last_shown_at: "feedbackNudgeLastShownAt" if is_none, first_launch_at: "firstLaunchAt" if is_none, installed_plugins: "installedPlugins" if is_none, last_logged_in_user: "lastLoggedInUser" if is_none, logged_in_users: "loggedInUsers" if is_none, reasoning_summaries_cleanup_done: "reasoningSummariesCleanupDone" if is_none, recent_model_ids: "recentModelIds" if is_none, sandbox_credential_proxy_ca_declined: "sandboxCredentialProxyCaDeclined" if is_none, sandbox_onboarding_shown: "sandboxOnboardingShown" if is_none, staff: "staff" if is_none, staff_github: "staffGithub" if is_none, staff_log_level_migration_at: "staffLogLevelMigrationAt" if is_none, staff_microsoft: "staffMicrosoft" if is_none, staff_model_reset_at: "staffModelResetAt" if is_none, staff_update_channel_migration_at: "staffUpdateChannelMigrationAt" if is_none, suppress_init_folders: "suppressInitFolders" if is_none, trusted_folders: "trustedFolders" if is_none });
 
 /// A single top-level key to record in the host's machine-wide state. The write replaces only that key and leaves the rest of the document untouched, so two writers recording different one-off flags do not overwrite each other. The stored credential keys cannot be written through this method.
 ///
@@ -8900,6 +8902,31 @@ crate::record_serde::wire_record!(HostAgentRegistrySpawnRequest {
     request_id: "requestId"
 });
 
+/// Application callbacks from the original SDK-owned runtime controller.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostApplicationCallbacksRegisterRequest {
+    /// Ask the original application for its CLI documentation help.
+    pub cli_documentation_help: Option<bool>,
+    /// Notify the original application when extension negotiation or configuration settles.
+    pub extension_host_state_changed: Option<bool>,
+    /// Forward host-driven MCP OAuth store, progress, and authorization requests to this application.
+    pub mcp_oauth: Option<bool>,
+    /// Allow memory snapshot requests to the original application.
+    pub memory_snapshots: Option<bool>,
+    /// Ask the application to release session-local resources during canonical shutdown.
+    pub session_disposal: Option<bool>,
+    /// Ask the original application to finish its cleanup and final telemetry before runtime shutdown.
+    pub shutdown: Option<bool>,
+}
+crate::record_serde::wire_record!(HostApplicationCallbacksRegisterRequest { cli_documentation_help: "cliDocumentationHelp" if is_none, extension_host_state_changed: "extensionHostStateChanged" if is_none, mcp_oauth: "mcpOauth" if is_none, memory_snapshots: "memorySnapshots" if is_none, session_disposal: "sessionDisposal" if is_none, shutdown: "shutdown" if is_none });
+
 /// A decrypted credential presented by a supervised hosting participant.
 ///
 /// <div class="warning">
@@ -9027,7 +9054,7 @@ pub struct HostGitHubEnvironmentOptions {
     pub compute_id: String,
     /// Human-readable environment display name.
     pub name: String,
-    /// Require sealed, connection-bound authentication (default true), independent of listener address. False permits unsealed direct credentials and unbound sealed relay credentials; use only when the caller fully controls and trusts the direct transport. Relay token encryption remains mandatory.
+    /// Require sealed, connection-bound authentication for relay clients (default true). False permits unbound sealed relay credentials for compatibility; these credentials are replayable. Direct listeners always require sealed, connection-bound authentication. Relay token encryption remains mandatory.
     pub require_connection_binding: Option<bool>,
 }
 crate::record_serde::wire_record!(HostGitHubEnvironmentOptions { compute_id: "computeId", name: "name", require_connection_binding: "requireConnectionBinding" if is_none });
@@ -9277,6 +9304,75 @@ pub struct HostForegroundSessionResult {
 }
 crate::record_serde::wire_record!(HostForegroundSessionResult { error: "error" if is_none, success: "success" });
 
+/// Foreground-session inputs for a locally discoverable background host.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostManagedSessionOptions {
+    /// Custom agent selected before discovery publication.
+    pub agent: Option<String>,
+    /// Approve tools and allow unrestricted paths and URLs.
+    pub allow_all: Option<bool>,
+    /// Allow unrestricted paths.
+    pub allow_all_paths: Option<bool>,
+    /// Approve tool requests without an interactive prompt.
+    pub allow_all_tools: Option<bool>,
+    /// Allow unrestricted URLs.
+    pub allow_all_urls: Option<bool>,
+    /// Optional application state root used for local discovery.
+    pub copilot_home: Option<String>,
+    /// Operating-system home directory used for local discovery.
+    pub home_directory: String,
+    /// Initial execution limits.
+    pub limits: Option<SessionLimitsConfig>,
+    /// Initial model selection.
+    pub model: Option<String>,
+    /// Initial friendly session name.
+    pub name: Option<String>,
+    /// Application launch identity used by ownership-checked exit cleanup.
+    pub started_at: String,
+    /// Application version recorded in discovery.
+    pub version: String,
+    /// Working directory for the foreground session.
+    pub working_directory: String,
+}
+crate::record_serde::wire_record!(HostManagedSessionOptions { agent: "agent" if is_none, allow_all: "allowAll" if is_none, allow_all_paths: "allowAllPaths" if is_none, allow_all_tools: "allowAllTools" if is_none, allow_all_urls: "allowAllUrls" if is_none, copilot_home: "copilotHome" if is_none, home_directory: "homeDirectory", limits: "limits" if is_none, model: "model" if is_none, name: "name" if is_none, started_at: "startedAt", version: "version", working_directory: "workingDirectory" });
+
+/// Startup inputs for a hosted JSON-RPC service, including IDE background hosts and automation workers.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostJsonRpcBootstrapOptions {
+    /// Create a foreground session and publish local discovery until this transport stops.
+    #[doc(hidden)]
+    pub(crate) managed_session: Option<HostManagedSessionOptions>,
+    /// Reserve unused local storage and use this default ID for standard-stream session creation.
+    pub new_session_id: Option<String>,
+    /// Provider configuration used to preload a session.
+    pub provider_context_id: Option<String>,
+    /// Enable remote task hosting and steering.
+    pub remote: Option<bool>,
+    /// Host preference for session export.
+    pub remote_export: Option<bool>,
+    /// Whether this host allows remote sessions.
+    pub remote_sessions: Option<bool>,
+    /// Resolve and preload a local session or a hostable remote task before accepting connections.
+    pub resume: Option<String>,
+    /// Explicit session synchronization preference.
+    pub sync_session: Option<bool>,
+}
+crate::record_serde::wire_record!(HostJsonRpcBootstrapOptions { managed_session: "managedSession" if is_none, new_session_id: "newSessionId" if is_none, provider_context_id: "providerContextId" if is_none, remote: "remote" if is_none, remote_export: "remoteExport" if is_none, remote_sessions: "remoteSessions" if is_none, resume: "resume" if is_none, sync_session: "syncSession" if is_none });
+
 /// Reads a running host's catalog or the runtime's saved default catalog.
 ///
 /// <div class="warning">
@@ -9355,6 +9451,137 @@ pub struct HostLocalServerOptions {
     pub token: Option<String>,
 }
 crate::record_serde::wire_record!(HostLocalServerOptions { hostname: "hostname" if is_none, port: "port" if is_none, require_connection_token: "requireConnectionToken" if is_none, token: "token" if is_none });
+
+/// Authorization URL from a specific host-driven MCP OAuth flow.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMcpOauthAuthorizationUrlRequest {
+    /// URL the application presents to the user.
+    pub authorization_url: String,
+    /// Identifier of the active host-driven flow.
+    pub flow_id: String,
+    /// Canonical native session identifier.
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(HostMcpOauthAuthorizationUrlRequest {
+    authorization_url: "authorizationUrl",
+    flow_id: "flowId",
+    session_id: "sessionId"
+});
+
+/// Progress from a specific host-driven MCP OAuth flow.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMcpOauthFlowStatusRequest {
+    /// Identifier of the active host-driven flow.
+    pub flow_id: String,
+    /// Optional explanation for the status.
+    pub message: Option<String>,
+    /// Optional serialized flow details.
+    pub payload_json: Option<String>,
+    /// Canonical native session identifier.
+    pub session_id: SessionId,
+    /// Runtime OAuth flow status.
+    pub status: String,
+}
+crate::record_serde::wire_record!(HostMcpOauthFlowStatusRequest {
+    flow_id: "flowId",
+    message: "message",
+    payload_json: "payloadJson",
+    session_id: "sessionId",
+    status: "status"
+});
+
+/// An MCP OAuth store operation on the application's registered store.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMcpOauthStoreRequest {
+    /// Arguments for that store method.
+    pub args: serde_json::Value,
+    /// Store method already selected by the runtime's OAuth store implementation.
+    pub method: String,
+    /// Canonical native session identifier.
+    pub session_id: SessionId,
+    /// Application store identifier from the host-driven flow.
+    pub store_id: String,
+}
+crate::record_serde::wire_record!(HostMcpOauthStoreRequest {
+    args: "args",
+    method: "method",
+    session_id: "sessionId",
+    store_id: "storeId"
+});
+
+/// The application store's response to a read or write.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMcpOauthStoreResult {
+    /// Store failure text.
+    pub error: Option<String>,
+    /// Whether the store operation succeeded.
+    pub ok: bool,
+    /// Successful store result, including null for an absent grant.
+    pub value: Option<serde_json::Value>,
+}
+crate::record_serde::wire_record!(HostMcpOauthStoreResult { error: "error" if is_none, ok: "ok", value: "value" if is_none });
+
+/// A runtime request for an application memory snapshot.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMemorySnapshotRequest {
+    /// Include the application's detailed memory information.
+    pub capture_full_memory: bool,
+}
+crate::record_serde::wire_record!(HostMemorySnapshotRequest {
+    capture_full_memory: "captureFullMemory"
+});
+
+/// Memory information returned by the original application.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostMemorySnapshotResult {
+    /// Application memory snapshot, or null when no snapshot is available.
+    pub snapshot: Option<String>,
+}
+crate::record_serde::wire_record!(HostMemorySnapshotResult {
+    snapshot: "snapshot"
+});
 
 /// One non-prompting host-policy decision requested before the runtime invokes the Assisted Permissions judge.
 ///
@@ -9485,6 +9712,220 @@ pub struct HostRegisterSessionRequest {
 }
 crate::record_serde::wire_record!(HostRegisterSessionRequest { additional_directories: "additionalDirectories" if is_none, created_at_unix_ms: "createdAtUnixMs" if is_none, modified_at_unix_ms: "modifiedAtUnixMs" if is_none, session_id: "sessionId", title: "title" if is_none, working_directory: "workingDirectory" });
 
+/// Release a session retention lease from its original controller connection.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostReleaseSessionRetentionRequest {
+    /// Runtime lease identifier from host.retainSession.
+    pub retention_id: i64,
+    /// Session associated with the lease.
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(HostReleaseSessionRetentionRequest {
+    retention_id: "retentionId",
+    session_id: "sessionId"
+});
+
+/// Whether the caller released its session retention lease.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostReleaseSessionRetentionResult {
+    /// False for an unknown, foreign, or already released lease.
+    pub released: bool,
+}
+crate::record_serde::wire_record!(HostReleaseSessionRetentionResult {
+    released: "released"
+});
+
+/// A session retained by the original runtime controller.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostRetainSessionRequest {
+    /// Existing local session to retain independently of foreground selection.
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(HostRetainSessionRequest {
+    session_id: "sessionId"
+});
+
+/// A connection-owned session retention lease.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostRetainSessionResult {
+    /// Runtime lease identifier, released automatically when its connection closes.
+    pub retention_id: i64,
+}
+crate::record_serde::wire_record!(HostRetainSessionResult {
+    retention_id: "retentionId"
+});
+
+/// The application rendered the original failure.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionCleanupErrorRendered {
+    /// Rendered cleanup error or a native error from failed rendering.
+    pub kind: HostSessionCleanupErrorRenderedKind,
+    /// Original failure text, sanitized by the runtime before publication.
+    pub message: String,
+}
+crate::record_serde::wire_record!(HostSessionCleanupErrorRendered {
+    kind: "kind",
+    message: "message"
+});
+
+/// An error from the native callback boundary while rendering a cleanup failure.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionCleanupRenderingFailure {
+    /// The boundary error's cause, when present.
+    pub cause: Option<Box<HostSessionCleanupRenderingFailure>>,
+    /// Native callback error discriminator.
+    #[doc(hidden)]
+    pub(crate) kind: HostSessionCleanupRenderingFailureKind,
+    /// Boundary error message.
+    pub message: String,
+    /// Native callback status.
+    pub status: String,
+}
+crate::record_serde::wire_record!(HostSessionCleanupRenderingFailure {
+    cause: "cause",
+    kind: "kind",
+    message: "message",
+    status: "status"
+});
+
+/// Rendering the original application error failed.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionCleanupErrorRenderingFailure {
+    /// Rendered cleanup error or a native error from failed rendering.
+    pub kind: HostSessionCleanupErrorRenderingFailureKind,
+    /// Native boundary error from the failed rendering operation.
+    #[doc(hidden)]
+    pub(crate) secondary: HostSessionCleanupRenderingFailure,
+}
+crate::record_serde::wire_record!(HostSessionCleanupErrorRenderingFailure {
+    kind: "kind",
+    secondary: "secondary"
+});
+
+/// A cleanup failure whose attribution the runtime verifies before publication.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostSessionCleanupFailure {
+    /// Rendered application error.
+    #[doc(hidden)]
+    pub(crate) failure: HostSessionCleanupError,
+    /// Original native resource generation.
+    pub generation: String,
+    /// Native resource of the application facade.
+    pub native_session_id: String,
+    /// Original application binding token.
+    pub registration_token: String,
+}
+
+/// An application cleanup request within the runtime-owned session close operation.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionCleanupRequest {
+    /// Whether session-end hooks may finish independently of the caller.
+    pub detach_session_end_hooks: bool,
+    /// Canonical public session identifier.
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(HostSessionCleanupRequest {
+    detach_session_end_hooks: "detachSessionEndHooks",
+    session_id: "sessionId"
+});
+
+/// Result of application cleanup before native shutdown.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionCleanupResult {
+    /// Application shutdown failure bound to its original native session generation.
+    #[doc(hidden)]
+    pub(crate) facade_shutdown_failure: Option<HostSessionCleanupFailure>,
+}
+crate::record_serde::wire_record!(HostSessionCleanupResult { facade_shutdown_failure: "facadeShutdownFailure" if is_none });
+
+/// A request to release application references after canonical session shutdown.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSessionClosedRequest {
+    /// Canonical public session identifier.
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(HostSessionClosedRequest {
+    session_id: "sessionId"
+});
+
 /// Application callback routed over its existing SDK connection.
 ///
 /// <div class="warning">
@@ -9586,6 +10027,23 @@ crate::record_serde::wire_record!(HostSessionReleaseRequest {
     handoff_id: "handoffId"
 });
 
+/// The foreground selection already made by the original runtime controller.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostSetForegroundSessionRequest {
+    /// Existing local session, or null to clear the foreground selection.
+    pub session_id: Option<SessionId>,
+}
+crate::record_serde::wire_record!(HostSetForegroundSessionRequest {
+    session_id: "sessionId"
+});
+
 /// Changes remote session creation admission without disconnecting clients.
 ///
 /// <div class="warning">
@@ -9659,6 +10117,56 @@ pub struct HostStartResult {
     pub url: Option<String>,
 }
 crate::record_serde::wire_record!(HostStartResult { environment_id: "environmentId" if is_none, host_id: "hostId", pid: "pid" if is_none, token: "token" if is_none, url: "url" if is_none });
+
+/// Resolved attribution and policy for an application-owned runtime.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostTelemetryOptions {
+    /// First-party client type: cli-interactive, cli-prompt, cli-acp, or cli-server.
+    pub client_type: String,
+    /// Whether this application has staff configuration.
+    pub config_staff: bool,
+    /// Whether a custom model provider disables first-party uploads.
+    pub has_custom_provider: bool,
+    /// Whether this application runs in server mode.
+    pub server_mode: bool,
+    /// Whether streamer mode disables sensitive diagnostics.
+    pub streamer_mode: bool,
+}
+crate::record_serde::wire_record!(HostTelemetryOptions {
+    client_type: "clientType",
+    config_staff: "configStaff",
+    has_custom_provider: "hasCustomProvider",
+    server_mode: "serverMode",
+    streamer_mode: "streamerMode"
+});
+
+/// Application facts for the runtime-owned process telemetry pipeline.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostTelemetryConfiguration {
+    /// Runtime telemetry service configuration serialized by the host.
+    pub host_config_json: String,
+    /// Resolved application telemetry policy and attribution.
+    #[doc(hidden)]
+    pub(crate) options: HostTelemetryOptions,
+}
+crate::record_serde::wire_record!(HostTelemetryConfiguration {
+    host_config_json: "hostConfigJson",
+    options: "options"
+});
 
 /// Selects a transport owned by this SDK connection.
 ///
@@ -13834,6 +14342,7 @@ pub struct RuntimeHostExpAudience {
 crate::record_serde::wire_record!(RuntimeHostExpAudience { first_launch_at_millis: "firstLaunchAtMillis" if is_none, is_experimental: "isExperimental", streamer_mode: "streamerMode" });
 
 /// Session defaults for an SDK-owned in-process runtime. Omitted values retain runtime defaults.
+///
 /// Authentication remains with the live auth owner or the SDK's authentication configuration.
 ///
 /// <div class="warning">
@@ -16142,6 +16651,43 @@ pub struct VisibilitySetResult {
 }
 crate::record_serde::wire_record!(VisibilitySetResult { share_url: "shareUrl" if is_none, status: "status" if is_none, synced: "synced" });
 
+/// Explicit GitHub-account approvals for MCP servers supplied by the runtime owner.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostPrepareMcpGitHubAuthRequest {
+    /// Unprepared explicit MCP server configuration, serialized as JSON.
+    pub additional_config_json: String,
+    /// Explicit server-name and approved-origin pairs from the application.
+    pub specifications: Vec<String>,
+}
+crate::record_serde::wire_record!(HostPrepareMcpGitHubAuthRequest {
+    additional_config_json: "additionalConfigJson",
+    specifications: "specifications"
+});
+
+/// Remaining MCP configuration after the canonical runtime records GitHub-account approvals.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HostPrepareMcpGitHubAuthResult {
+    /// Explicit MCP configuration after approved servers move into native grant storage.
+    pub additional_config_json: String,
+}
+crate::record_serde::wire_record!(HostPrepareMcpGitHubAuthResult {
+    additional_config_json: "additionalConfigJson"
+});
+
 /// User response for a pending user-input request, with answer text and whether it was typed freeform.
 #[derive(Debug, Clone, Default)]
 pub struct UIUserInputResponseWithImages {
@@ -17026,6 +17572,8 @@ pub(crate) struct GlobalStateLoadForConfigDirResult {
     pub asked_setup_terminals: Option<Vec<String>>,
     /// When the Auto-feedback hint was last shown, as an ISO 8601 timestamp. It enforces the once-per-day cap for non-staff users across restarts.
     pub auto_feedback_last_prompted_at: Option<String>,
+    /// When the bad-session feedback nudge was last shown, as an ISO 8601 timestamp. It enforces the nudge's roughly monthly cap (weekly for staff) across restarts.
+    pub feedback_nudge_last_shown_at: Option<String>,
     /// When the host first ran on this machine.
     pub first_launch_at: Option<String>,
     /// Plugins installed on this machine.
@@ -17061,7 +17609,7 @@ pub(crate) struct GlobalStateLoadForConfigDirResult {
     /// Folders the user has marked as trusted.
     pub trusted_folders: Option<Vec<String>>,
 }
-crate::record_serde::wire_record!(GlobalStateLoadForConfigDirResult { app_tip_shown: "appTipShown" if is_none, asked_setup_terminals: "askedSetupTerminals" if is_none, auto_feedback_last_prompted_at: "autoFeedbackLastPromptedAt" if is_none, first_launch_at: "firstLaunchAt" if is_none, installed_plugins: "installedPlugins" if is_none, last_logged_in_user: "lastLoggedInUser" if is_none, logged_in_users: "loggedInUsers" if is_none, reasoning_summaries_cleanup_done: "reasoningSummariesCleanupDone" if is_none, recent_model_ids: "recentModelIds" if is_none, sandbox_credential_proxy_ca_declined: "sandboxCredentialProxyCaDeclined" if is_none, sandbox_onboarding_shown: "sandboxOnboardingShown" if is_none, staff: "staff" if is_none, staff_github: "staffGithub" if is_none, staff_log_level_migration_at: "staffLogLevelMigrationAt" if is_none, staff_microsoft: "staffMicrosoft" if is_none, staff_model_reset_at: "staffModelResetAt" if is_none, staff_update_channel_migration_at: "staffUpdateChannelMigrationAt" if is_none, suppress_init_folders: "suppressInitFolders" if is_none, trusted_folders: "trustedFolders" if is_none });
+crate::record_serde::wire_record!(GlobalStateLoadForConfigDirResult { app_tip_shown: "appTipShown" if is_none, asked_setup_terminals: "askedSetupTerminals" if is_none, auto_feedback_last_prompted_at: "autoFeedbackLastPromptedAt" if is_none, feedback_nudge_last_shown_at: "feedbackNudgeLastShownAt" if is_none, first_launch_at: "firstLaunchAt" if is_none, installed_plugins: "installedPlugins" if is_none, last_logged_in_user: "lastLoggedInUser" if is_none, logged_in_users: "loggedInUsers" if is_none, reasoning_summaries_cleanup_done: "reasoningSummariesCleanupDone" if is_none, recent_model_ids: "recentModelIds" if is_none, sandbox_credential_proxy_ca_declined: "sandboxCredentialProxyCaDeclined" if is_none, sandbox_onboarding_shown: "sandboxOnboardingShown" if is_none, staff: "staff" if is_none, staff_github: "staffGithub" if is_none, staff_log_level_migration_at: "staffLogLevelMigrationAt" if is_none, staff_microsoft: "staffMicrosoft" if is_none, staff_model_reset_at: "staffModelResetAt" if is_none, staff_update_channel_migration_at: "staffUpdateChannelMigrationAt" if is_none, suppress_init_folders: "suppressInitFolders" if is_none, trusted_folders: "trustedFolders" if is_none });
 
 /// Read-only state health for hosts that report recovery problems or first-launch status.
 ///
@@ -23415,6 +23963,78 @@ impl<'de> Deserialize<'de> for HostPolicyPreCheckDecision {
             _ => Self::Unknown,
         })
     }
+}
+
+/// Rendered cleanup error or a native error from failed rendering.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub(crate) enum HostSessionCleanupErrorRenderedKind {
+    #[serde(rename = "rendered")]
+    #[default]
+    Rendered,
+}
+impl<'de> Deserialize<'de> for HostSessionCleanupErrorRenderedKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::enum_serde::deserialize_variant(
+            deserializer,
+            "HostSessionCleanupErrorRenderedKind",
+            &["rendered"],
+            None,
+        )?;
+        Ok(Self::Rendered)
+    }
+}
+
+/// Rendered cleanup error or a native error from failed rendering.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub(crate) enum HostSessionCleanupErrorRenderingFailureKind {
+    #[serde(rename = "renderingFailure")]
+    #[default]
+    RenderingFailure,
+}
+impl<'de> Deserialize<'de> for HostSessionCleanupErrorRenderingFailureKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::enum_serde::deserialize_variant(
+            deserializer,
+            "HostSessionCleanupErrorRenderingFailureKind",
+            &["renderingFailure"],
+            None,
+        )?;
+        Ok(Self::RenderingFailure)
+    }
+}
+
+/// A callback failed at the Node native boundary.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub(crate) enum HostSessionCleanupRenderingFailureKind {
+    #[serde(rename = "napi")]
+    #[default]
+    Napi,
+}
+impl<'de> Deserialize<'de> for HostSessionCleanupRenderingFailureKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::enum_serde::deserialize_variant(
+            deserializer,
+            "HostSessionCleanupRenderingFailureKind",
+            &["napi"],
+            None,
+        )?;
+        Ok(Self::Napi)
+    }
+}
+
+/// A rendered application shutdown error.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum HostSessionCleanupError {
+    Rendered(HostSessionCleanupErrorRendered),
+    RenderingFailure(HostSessionCleanupErrorRenderingFailure),
 }
 
 /// Byte transport for a runtime-owned protocol server.

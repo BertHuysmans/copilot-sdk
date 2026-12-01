@@ -155,6 +155,9 @@ public final class FfiRuntimeHost implements AutoCloseable {
                 throw new IllegalStateException("copilot_runtime_connection_open failed.");
             }
             connectionId.set(connHandle);
+            if (!nativeBinding.connectionAdmitOwnedHost(connHandle)) {
+                throw new IllegalStateException("Failed to admit the SDK-owned runtime controller.");
+            }
             LOG.fine(() -> "Started FFI runtime host. Library=" + libraryPath + ", serverId=" + hostHandle
                     + ", connectionId=" + connHandle);
         } finally {

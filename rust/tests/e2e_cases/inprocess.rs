@@ -50,7 +50,27 @@ async fn should_start_ping_and_stop_inprocess_client() {
                 tokio::join!(client.ping(Some("first")), sibling.ping(Some("second")));
             assert_eq!(first.expect("first reply").message, "pong: first");
             assert_eq!(second.expect("second reply").message, "pong: second");
+            let mut changes = client.subscribe_extension_host_state();
+            client
+                .set_extension_host_state_notifications_enabled(true)
+                .await
+                .expect("enable owner notifications");
+            let session = client
+                .create_session(
+                    CreateSessionOptions::default()
+                        .with_enable_config_discovery(false)
+                        .with_extensions(|group| group.with_enabled(false)),
+                )
+                .await
+                .expect("create a session with extensions disabled");
+            assert_eq!(changes.recv().await.as_ref(), Some(session.id()));
+            client
+                .set_extension_host_state_notifications_enabled(false)
+                .await
+                .expect("disable owner notifications");
+            session.disconnect().await.expect("disconnect the session");
             client.stop().await.expect("stop in-process client");
+            assert_eq!(changes.recv().await, None);
             assert_eq!(
                 sibling
                     .ping(Some("survivor"))
@@ -71,13 +91,60 @@ async fn should_start_ping_and_stop_inprocess_client() {
 
 #[tokio::test]
 async fn owned_host_defaults_apply_before_session_creation() {
+    struct UnusedExtensionLaunchProvider;
+
+    #[async_trait::async_trait]
+    impl copilot_sdk::extension_launch_provider::ExtensionLaunchProvider
+        for UnusedExtensionLaunchProvider
+    {
+        async fn resolve(
+            &self,
+            _request: copilot_sdk::extension_launch_provider::ExtensionLaunchProviderResolveRequest,
+        ) -> copilot_sdk::Result<
+            copilot_sdk::extension_launch_provider::ExtensionLaunchProviderResolveResult,
+        > {
+            Ok(
+                copilot_sdk::extension_launch_provider::ExtensionLaunchProviderResolveResult {
+                    launch: None,
+                },
+            )
+        }
+    }
+
     super::support::with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
             ctx.set_default_copilot_user();
             let configured_home = ctx.home_dir().join("configured-host");
+            let sdk_directory = std::path::absolute(
+                std::env::var_os("COPILOT_EXTENSION_SDK_PATH")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| ctx.repo_root().join("nodejs").join("dist")),
+            )
+            .expect("resolve the staged extension SDK directory");
+            assert!(sdk_directory.join("index.js").is_file());
+            assert!(sdk_directory.join("extension.js").is_file());
+            let host_directory = tempfile::Builder::new()
+                .prefix("configured-host-")
+                .tempdir_in(sdk_directory.parent().expect("extension SDK has a parent"))
+                .expect("create an owned host directory beside the built SDK");
+            assert_ne!(
+                std::env::current_dir().unwrap(),
+                host_directory.path(),
+                "the configured host directory must differ from the process directory"
+            );
+            let relative_sdk_path = std::path::Path::new("..")
+                .join(sdk_directory.file_name().expect("extension SDK has a name"));
+            assert!(
+                !std::env::current_dir()
+                    .unwrap()
+                    .join(&relative_sdk_path)
+                    .join("extension.js")
+                    .is_file(),
+                "the extension SDK must resolve only against the configured host directory"
+            );
             let configuration = RuntimeHostConfiguration {
                 config_directory: Some(configured_home.to_string_lossy().into_owned()),
-                working_directory: Some(ctx.work_dir().to_string_lossy().into_owned()),
+                working_directory: Some(host_directory.path().to_string_lossy().into_owned()),
                 persist_unnamed_sessions: Some(true),
                 ..Default::default()
             };
@@ -85,6 +152,7 @@ async fn owned_host_defaults_apply_before_session_creation() {
                 ctx.client_options_with_transport(RuntimeConnection::InProcess(
                     InProcessRuntimeOptions::new(),
                 ))
+                .with_extensions(|group| group.with_launch_provider(UnusedExtensionLaunchProvider))
                 .with_github(|group| group.with_token(super::support::DEFAULT_TEST_TOKEN)),
                 configuration,
             )
@@ -115,12 +183,25 @@ async fn owned_host_defaults_apply_before_session_creation() {
                 error.to_string().contains("SDK-owned runtime controller"),
                 "{error}"
             );
+            let error = observer
+                .set_extension_host_state_notifications_enabled(true)
+                .await
+                .expect_err("an observer cannot enable owner notifications");
+            assert!(
+                error.to_string().contains("SDK-owned runtime controller"),
+                "{error}"
+            );
             observer.stop().await.expect("stop the observer");
             let session = client
                 .create_session(
                     CreateSessionOptions::default()
                         .with_permissions(|group| {
                             group.with_on_request(Arc::new(ApproveAllHandler))
+                        })
+                        .with_extensions(|group| {
+                            group
+                                .with_enabled(true)
+                                .with_sdk_path(relative_sdk_path.to_string_lossy().into_owned())
                         })
                         .with_enable_config_discovery(false),
                 )
@@ -129,8 +210,25 @@ async fn owned_host_defaults_apply_before_session_creation() {
             let metadata = session.rpc().metadata().snapshot().await.unwrap();
             assert_eq!(
                 std::path::Path::new(&metadata.working_directory),
-                ctx.work_dir()
+                host_directory.path()
             );
+            super::support::wait_for_condition(
+                "configured extension startup to complete",
+                || async {
+                    let state = client
+                        .call(
+                            "session.extensions.getHostState",
+                            Some(serde_json::json!({ "sessionId": session.id() })),
+                        )
+                        .await
+                        .expect("read the initialized extension host state");
+                    assert_eq!(state["userOptedOut"], false, "{state}");
+                    !state["initialStartupPending"]
+                        .as_bool()
+                        .expect("extension host state includes its initial startup flag")
+                },
+            )
+            .await;
             client
                 .rpc()
                 .sessions()
@@ -182,8 +280,37 @@ async fn owned_host_mcp_defaults_apply_to_remote_handoff() {
     use std::collections::HashMap;
     use std::panic::AssertUnwindSafe;
 
+    use copilot_sdk::rpc::{
+        SessionHandoffConfirmationRequest, SessionHandoffProgressNotification,
+        SessionsOpenProgressStatus, SessionsOpenProgressStep,
+    };
+    use copilot_sdk::session_handoff::SessionHandoffHandler;
     use futures_util::FutureExt;
     use serde_json::json;
+
+    struct HandoffHandler {
+        confirmations: tokio::sync::mpsc::UnboundedSender<SessionHandoffConfirmationRequest>,
+        progress: tokio::sync::mpsc::UnboundedSender<SessionHandoffProgressNotification>,
+    }
+
+    #[async_trait::async_trait]
+    impl SessionHandoffHandler for HandoffHandler {
+        async fn confirm(
+            &self,
+            request: SessionHandoffConfirmationRequest,
+        ) -> copilot_sdk::Result<bool> {
+            self.confirmations.send(request).unwrap();
+            Ok(true)
+        }
+
+        async fn progress(
+            &self,
+            update: SessionHandoffProgressNotification,
+        ) -> copilot_sdk::Result<()> {
+            self.progress.send(update).unwrap();
+            Ok(())
+        }
+    }
 
     super::support::with_dedicated_e2e_context_no_snapshot(|ctx| {
         Box::pin(async move {
@@ -234,9 +361,9 @@ async fn owned_host_mcp_defaults_apply_to_remote_handoff() {
             }
             let harness = ctx.repo_root().join("test/harness");
             let configuration = RuntimeHostConfiguration {
-                    config_directory: Some(ctx.home_dir().to_string_lossy().into_owned()),
-                    context_management_tools_config_preference: Some(false),
-                    additional_mcp_servers: Some(HashMap::from([(
+                config_directory: Some(ctx.home_dir().to_string_lossy().into_owned()),
+                context_management_tools_config_preference: Some(false),
+                additional_mcp_servers: Some(HashMap::from([(
                         "host-meta".to_owned(),
                         json!({
                             "command": if cfg!(windows) { "node.exe" } else { "node" },
@@ -245,8 +372,8 @@ async fn owned_host_mcp_defaults_apply_to_remote_handoff() {
                             "tools": ["*"],
                         }),
                     )])),
-                    ..Default::default()
-                };
+                ..Default::default()
+            };
             let mut options = ctx.client_options_with_transport(RuntimeConnection::InProcess(
                 InProcessRuntimeOptions::new(),
             )).with_github(|group| group.with_token(super::support::DEFAULT_TEST_TOKEN));
@@ -255,13 +382,20 @@ async fn owned_host_mcp_defaults_apply_to_remote_handoff() {
                 Some(ctx.network_fixture_url().to_owned());
             let client = Client::start_with_host_configuration(options, configuration).await.unwrap();
             let outcome = AssertUnwindSafe(async {
+                let (confirmations, mut confirmed) = tokio::sync::mpsc::unbounded_channel();
+                let (progress, mut updates) = tokio::sync::mpsc::unbounded_channel();
+                client.register_session_handoff_handler(Arc::new(HandoffHandler {
+                    confirmations, progress,
+                })).unwrap();
+                let callback_id = "rust-host-defaults-handoff";
                 let opened = client.call("sessions.open", Some(json!({
                     "kind": "handoff",
+                    "callbackId": callback_id,
                     "metadata": {
                         "sessionId": "host-defaults", "resourceId": "host-defaults", "isRemote": true,
                         "startTime": "2026-01-01T00:00:00Z", "modifiedTime": "2026-01-01T00:00:00Z",
                         "remoteSessionIds": ["host-source"], "taskType": "cca",
-                        "repository": { "owner": "test-org", "name": "test-repo", "branch": "" },
+                        "repository": { "owner": "remote-org", "name": "remote-repo", "branch": "" },
                     },
                     "options": {
                         "workingDirectory": ctx.work_dir(), "configDirectory": ctx.home_dir(),
@@ -272,6 +406,27 @@ async fn owned_host_mcp_defaults_apply_to_remote_handoff() {
                     },
                 }))).await.unwrap();
                 assert_eq!(opened["status"], "handed_off", "{opened}");
+                let confirmation = confirmed.recv().await.expect("repository mismatch confirmation");
+                assert_eq!(confirmation.callback_id, callback_id);
+                assert_eq!(confirmation.local_repo, "test-org/test-repo");
+                assert_eq!(confirmation.remote_repo, "remote-org/remote-repo");
+                let mut observed = Vec::new();
+                loop {
+                    let notification = updates.recv().await.expect("handoff progress callback");
+                    assert_eq!(notification.callback_id, callback_id);
+                    let complete = notification.update.step == SessionsOpenProgressStep::SaveSession
+                        && notification.update.status == SessionsOpenProgressStatus::Complete;
+                    observed.push(serde_json::to_value(notification.update).unwrap());
+                    if complete {
+                        break;
+                    }
+                }
+                assert_eq!(json!(observed), opened["progress"]);
+                assert!(observed.iter().any(|update|
+                    update["step"] == "validate-repo" && update["status"] == "complete"
+                        && update["message"].as_str().is_some_and(|message|
+                            message.contains("Repository mismatch overridden"))),
+                    "the accepted confirmation must reach repository validation: {observed:?}");
                 client.call("sessions.open", Some(json!({
                     "kind": "attach", "sessionId": opened["sessionId"],
                 }))).await.unwrap();

@@ -154,6 +154,9 @@ pub struct OtelHostConfiguration<'a> {
     rename_all_fields = "camelCase"
 )]
 pub enum OtelSessionAdmission {
+    Fence {
+        session_id: String,
+    },
     Prepare {
         resume: bool,
         params: serde_json::Value,
@@ -188,6 +191,7 @@ pub async fn admit_otel_session(
     let mut params = serde_json::to_value(admission)
         .map_err(|error| Error::with_message(ErrorKind::InvalidConfig, error.to_string()))?;
     let method = match admission {
+        OtelSessionAdmission::Fence { .. } => "host.telemetry.fence",
         OtelSessionAdmission::Prepare { .. } => "host.telemetry.prepare",
         OtelSessionAdmission::Bind { .. } => "host.telemetry.bind",
         OtelSessionAdmission::Commit { .. } => "host.telemetry.commit",
@@ -354,6 +358,34 @@ pub async fn start_for_client<E>(
 where
     E: From<Error>,
 {
+    start_configured(options, None, client_type, validate_image).await
+}
+
+/// Start the native CLI with host defaults applied before connection admission.
+///
+/// The caller checks image identity before the SDK captures CLI authority.
+/// Only an SDK-owned in-process host accepts startup configuration.
+pub async fn start_with_host_configuration<E>(
+    options: ClientOptions,
+    configuration: Value,
+    client_type: Option<&str>,
+    validate_image: impl FnOnce(&Client) -> Result<(), E>,
+) -> Result<Client, E>
+where
+    E: From<Error>,
+{
+    start_configured(options, Some(configuration), client_type, validate_image).await
+}
+
+async fn start_configured<E>(
+    options: ClientOptions,
+    configuration: Option<Value>,
+    client_type: Option<&str>,
+    validate_image: impl FnOnce(&Client) -> Result<(), E>,
+) -> Result<Client, E>
+where
+    E: From<Error>,
+{
     if !matches!(
         &options.runtime,
         Some(RuntimeConnection::InProcess(_) | RuntimeConnection::AttachedInProcess(_))
@@ -369,11 +401,11 @@ where
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "copilot-developer-cli".to_owned());
     // Keep SDK startup out of the native host's nested initialization frames.
-    let client = Box::pin(Client::start_internal(
-        options,
-        Some(integration_id),
-        client_type,
-    ))
+    let client = Box::pin(async move {
+        let mut options = options.into_startup()?;
+        options.in_process_host_configuration = configuration;
+        Client::start_with_options(options, Some(integration_id), client_type).await
+    })
     .await
     .map_err(E::from)?;
     finish_start(client, validate_image)

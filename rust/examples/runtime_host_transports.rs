@@ -2,14 +2,17 @@
 //! Run with `--no-default-features --features local-runtime` and a same-checkout `COPILOT_CLI_PATH`.
 //! Set `COPILOT_HOME` to a private state directory before running this example.
 //! Pass `--acp` for ACP or `--stdio` to serve standard streams until the peer closes input.
+//! Pass `--resume=<id-or-prefix>` to preload a session before the JSON-RPC listener becomes ready.
 
 use std::net::SocketAddr;
 
 use copilot_sdk::rpc::{
     HostAcpTransportOptions, HostTransportKind, HostTransportProtocol, HostTransportRequest,
-    HostTransportStartRequest,
+    HostTransportStartResult,
 };
-use copilot_sdk::{Client, ClientOptions, InProcessRuntimeOptions, RuntimeConnection};
+use copilot_sdk::{
+    Client, ClientOptions, CreateSessionOptions, InProcessRuntimeOptions, RuntimeConnection,
+};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
@@ -19,31 +22,36 @@ async fn demonstrate(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let acp = std::env::args().any(|arg| arg == "--acp");
     let stdio = std::env::args().any(|arg| arg == "--stdio");
-    let listener = client
-        .rpc()
-        .host()
-        .transports()
-        .start(HostTransportStartRequest {
-            protocol: if acp {
-                HostTransportProtocol::Acp
-            } else {
-                HostTransportProtocol::JsonRpc
-            },
-            transport: if stdio {
-                HostTransportKind::Stdio
-            } else {
-                HostTransportKind::Tcp
-            },
-            acp: acp.then(|| HostAcpTransportOptions {
-                temp_directory: home.to_string_lossy().into_owned(),
-                agent_version: env!("CARGO_PKG_VERSION").to_owned(),
-                login_command: "copilot".to_owned(),
-                login_args: vec!["login".to_owned()],
-                session_defaults: None,
-            }),
-            ..Default::default()
-        })
-        .await?;
+    let resume = std::env::args().find_map(|arg| arg.strip_prefix("--resume=").map(str::to_owned));
+    let mut options = serde_json::json!({
+        "protocol": if acp {
+            HostTransportProtocol::Acp
+        } else {
+            HostTransportProtocol::JsonRpc
+        },
+        "transport": if stdio {
+            HostTransportKind::Stdio
+        } else {
+            HostTransportKind::Tcp
+        },
+    });
+    if acp {
+        options["acp"] = serde_json::to_value(HostAcpTransportOptions {
+            temp_directory: home.to_string_lossy().into_owned(),
+            agent_version: env!("CARGO_PKG_VERSION").to_owned(),
+            login_command: "copilot".to_owned(),
+            login_args: vec!["login".to_owned()],
+            session_defaults: None,
+        })?;
+    } else {
+        options["bootstrap"] = serde_json::json!({});
+        if let Some(resume) = resume {
+            options["bootstrap"]["resume"] = serde_json::json!(resume);
+        }
+    }
+    // The public request omits the private CLI bootstrap fields.
+    let listener: HostTransportStartResult =
+        serde_json::from_value(client.call("host.transports.start", Some(options)).await?)?;
     let request = HostTransportRequest {
         transport_id: listener.transport_id,
     };
@@ -72,6 +80,10 @@ async fn demonstrate(
             }
             println!("ACP listener initialized through the SDK-owned runtime");
         } else {
+            let mut changes = client.subscribe_extension_host_state();
+            client
+                .set_extension_host_state_notifications_enabled(true)
+                .await?;
             let peer = Client::start(
                 ClientOptions::new(copilot_sdk::ClientMode::CodingAgent).with_runtime(
                     RuntimeConnection::Tcp(copilot_sdk::TcpRuntimeOptions {
@@ -84,6 +96,28 @@ async fn demonstrate(
             .await?;
             let ping = peer.ping(Some("SDK-owned transport")).await?;
             println!("{}", ping.message);
+            let session = peer
+                .create_session(
+                    CreateSessionOptions::default()
+                        .with_enable_config_discovery(false)
+                        .with_extensions(|group| group.with_enabled(false)),
+                )
+                .await?;
+            if changes.recv().await.as_ref() != Some(session.id()) {
+                return Err("The runtime notified an unexpected session".into());
+            }
+            println!(
+                "The SDK observed the runtime extension state for {}",
+                session.id()
+            );
+            client
+                .set_extension_host_state_notifications_enabled(false)
+                .await?;
+            println!(
+                "Created session {} through the SDK-owned listener",
+                session.id()
+            );
+            session.disconnect().await?;
             peer.stop().await?;
         }
     }

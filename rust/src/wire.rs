@@ -341,6 +341,8 @@ pub(crate) struct SessionCreateInstructionWire {
 pub(crate) struct SessionHookWire {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enable_repository_hooks: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enable_host_hooks: Option<bool>,
     pub has_handlers: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directories: Option<Vec<PathBuf>>,

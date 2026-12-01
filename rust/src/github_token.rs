@@ -213,7 +213,7 @@ impl GitHubTokenRegistry {
     }
 
     pub(crate) fn dispatch(&self, request: JsonRpcRequest) {
-        let Some(client) = self.client.get().cloned() else {
+        let Some(client) = self.client.get() else {
             return;
         };
         let registration_id = request
@@ -224,6 +224,7 @@ impl GitHubTokenRegistry {
         let mut state = self.state.lock();
         if let Some(registration) = registration_id.and_then(|id| state.providers.get_mut(id)) {
             let worker = registration.worker.get_or_insert_with(|| {
+                let client = client.clone();
                 let provider = registration.provider.clone();
                 let (requests, mut rx) = mpsc::unbounded_channel();
                 let task = tokio::spawn(async move {
@@ -238,6 +239,7 @@ impl GitHubTokenRegistry {
             let _ = worker.requests.send(request);
         } else {
             // Invalid/retired registrations still receive the normal RPC error.
+            let client = client.clone();
             tokio::spawn(async move {
                 Self::handle_request(&client, None, request).await;
             });

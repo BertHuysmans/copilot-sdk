@@ -64,7 +64,7 @@ class FakeJsonRpcClient:
     def set_raw_request_handler(self, method: str, handler: Any) -> None:
         pass
 
-    def set_notification_method_handler(self, method: str, handler: Any) -> None:
+    def set_notification_method_handler(self, method: str, handler: Any, **_options: Any) -> None:
         pass
 
 

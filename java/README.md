@@ -300,6 +300,39 @@ This projection is a prerequisite for Java's `setExtensionSources(...)`: source
 filters select eligible personal, project, and plugin extensions but do not
 activate extensions or grant trust.
 
+IDE hosts can observe extension-state changes on the original in-process runtime
+controller. Subscribe before enabling notifications. Other connections cannot
+enable this callback. The boolean setter preserves all other application callbacks.
+Close each subscription when it is no longer needed.
+
+Use `onExtensionHostStateChangedAsync` when the observer returns a `CompletionStage`.
+The queue awaits that stage before the next observer or notification.
+Callback exceptions and failed stages do not stop later delivery.
+The existing `onExtensionHostStateChanged(Consumer<String>)` API remains available for synchronous observers.
+
+This example initializes canonical extension state without a model turn.
+`ExtensionHostStateIT` exercises this public workflow against the real runtime.
+
+```java
+try (var client = new CopilotClient(new CopilotClientOptions()
+        .setMode(CopilotClientMode.CODING_AGENT)
+        .setRuntime(RuntimeConnection.forInProcess()))) {
+    var changed = new java.util.concurrent.CompletableFuture<String>();
+    try (var subscription = client.onExtensionHostStateChangedAsync(sessionId ->
+            client.ping(sessionId).thenAccept(ignored -> changed.complete(sessionId)))) {
+        client.setExtensionHostStateNotificationsEnabled(true).get();
+        try (var session = client.createSession(new CreateSessionOptions()
+                .setEnableConfigDiscovery(false)
+                .setExtensions(new SessionExtensionOptions().setEnabled(false))
+                .setPermissions(new SessionPermissionOptions()
+                    .setOnRequest(PermissionHandler.APPROVE_ALL))).get()) {
+            System.out.println("Extension state changed: " + changed.get());
+        }
+        client.setExtensionHostStateNotificationsEnabled(false).get();
+    }
+}
+```
+
 ### Installation confirmation (experimental)
 
 `CopilotClientOptions.getInstallations().setConfirmationHandler(...)` configures the

@@ -40,14 +40,6 @@ public record SessionExtensionsReconcileResult(
     public SessionExtensionsReconcileResult {}
 
     /**
-     * Creates a record without optional runtime metadata.
-     * @param extensions the {@code extensions} property
-     */
-    public SessionExtensionsReconcileResult(List<Extension> extensions) {
-        this(extensions, null, null);
-    }
-
-    /**
      * Returns a named builder.
      * @return a new builder
      * @since 2.0.0

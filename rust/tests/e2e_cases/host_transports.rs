@@ -47,6 +47,119 @@ fn jsonrpc_listener() -> HostTransportStartRequest {
     }
 }
 
+#[tokio::test]
+async fn cancelled_transport_wait_observes_runtime_response_without_stopping_listener() {
+    with_dedicated_e2e_context_no_snapshot(|ctx| {
+        Box::pin(async move {
+            use std::future::{Future, poll_fn};
+            use std::panic::AssertUnwindSafe;
+            use std::task::Poll;
+
+            use copilot_sdk::ErrorKind;
+            use futures_util::FutureExt;
+            use tokio_util::sync::CancellationToken;
+
+            ctx.set_default_copilot_user();
+            let owner = Client::start(ctx.client_options_with_transport(
+                RuntimeConnection::InProcess(InProcessRuntimeOptions::default()),
+            ))
+            .await
+            .unwrap();
+            let outcome = AssertUnwindSafe(async {
+                let listener = owner
+                    .rpc()
+                    .host()
+                    .transports()
+                    .start(jsonrpc_listener())
+                    .await
+                    .unwrap();
+                let transports = owner.rpc().host().transports();
+                let already_cancelled = CancellationToken::new();
+                already_cancelled.cancel();
+                let start_error = transports
+                    .start_with_cancellation(jsonrpc_listener(), already_cancelled.clone())
+                    .await
+                    .unwrap_err();
+                let wait_error = transports
+                    .wait_with_cancellation(
+                        HostTransportRequest {
+                            transport_id: listener.transport_id.clone(),
+                        },
+                        already_cancelled,
+                    )
+                    .await
+                    .unwrap_err();
+                for error in [start_error, wait_error] {
+                    assert_eq!(error.kind(), &ErrorKind::Rpc { code: -32800 }, "{error}");
+                    assert_eq!(error.rpc_code(), Some(-32800), "{error}");
+                    assert!(!error.is_transport_failure(), "{error}");
+                }
+                assert_eq!(
+                    owner
+                        .ping(Some("owner survived local cancellation"))
+                        .await
+                        .unwrap()
+                        .message,
+                    "pong: owner survived local cancellation",
+                );
+                let cancellation = CancellationToken::new();
+                let waiting = transports.wait_with_cancellation(
+                    HostTransportRequest {
+                        transport_id: listener.transport_id.clone(),
+                    },
+                    cancellation.clone(),
+                );
+                tokio::pin!(waiting);
+                poll_fn(|cx| match waiting.as_mut().poll(cx) {
+                    Poll::Pending => Poll::Ready(()),
+                    Poll::Ready(result) => panic!("a live listener wait completed: {result:?}"),
+                })
+                .await;
+                // This reply crosses the same ingress after the wait frame.
+                owner.ping(Some("wait submitted")).await.unwrap();
+                cancellation.cancel();
+                // Rust waits for the runtime response, not a local cancellation result.
+                let error = tokio::time::timeout(default_event_timeout(), &mut waiting)
+                    .await
+                    .expect("runtime did not settle the canceled wait")
+                    .unwrap_err();
+                assert_eq!(error.kind(), &ErrorKind::Rpc { code: -32800 }, "{error}",);
+                assert!(!error.is_transport_failure(), "{error}");
+                let peer = Client::start(peer(
+                    listener.address.unwrap().parse().unwrap(),
+                    "sdk-host-transport-token",
+                ))
+                .await
+                .unwrap();
+                let reply = peer.ping(Some("listener survived cancellation")).await;
+                let stopped = peer.stop().await;
+                assert_eq!(
+                    reply.unwrap().message,
+                    "pong: listener survived cancellation",
+                );
+                stopped.unwrap();
+                transports
+                    .stop(HostTransportRequest {
+                        transport_id: listener.transport_id,
+                    })
+                    .await
+                    .unwrap();
+            })
+            .catch_unwind()
+            .await;
+            let stopped = owner.stop().await;
+            if let Err(panic) = outcome {
+                if let Err(error) = stopped {
+                    eprintln!("Canceled wait host cleanup also failed: {error}");
+                }
+                std::panic::resume_unwind(panic);
+            }
+            stopped.unwrap();
+        })
+    })
+    .await;
+}
+
 fn peer(address: SocketAddr, token: &str) -> ClientOptions {
     ClientOptions::new(copilot_sdk::ClientMode::CodingAgent).with_runtime(RuntimeConnection::Tcp(
         copilot_sdk::TcpRuntimeOptions {
@@ -336,8 +449,8 @@ async fn imported_session_retains_required_host_policy_on_raw_attach() {
                 })).unwrap();
             let harness = ctx.repo_root().join("test/harness");
             let configuration = RuntimeHostConfiguration {
-                        require_managed_settings: Some(true),
-                        additional_mcp_servers: Some(HashMap::from([(
+                require_managed_settings: Some(true),
+                additional_mcp_servers: Some(HashMap::from([(
                             "host-meta".to_owned(),
                             json!({
                                 "command": if cfg!(windows) { "node.exe" } else { "node" },
@@ -346,8 +459,8 @@ async fn imported_session_retains_required_host_policy_on_raw_attach() {
                                 "tools": ["*"],
                             }),
                         )])),
-                        ..Default::default()
-                    };
+                ..Default::default()
+            };
             let mut options = ctx.client_options_with_transport(RuntimeConnection::InProcess(
                 InProcessRuntimeOptions::new(),
             )).with_github(|group| group.with_token(DEFAULT_TEST_TOKEN));
@@ -1154,10 +1267,11 @@ async fn owned_host_serves_protocols_without_replacing_its_engine() {
                 .rpc()
                 .host()
                 .transports()
-                .start(HostTransportStartRequest {
-                    hostname: Some("0.0.0.0".to_owned()),
-                    connection_token: None,
-                    ..jsonrpc_listener()
+                .start({
+                    let mut request = jsonrpc_listener();
+                    request.hostname = Some("0.0.0.0".to_owned());
+                    request.connection_token = None;
+                    request
                 })
                 .await
                 .unwrap_err();
@@ -2319,18 +2433,15 @@ async fn acp_inherits_host_lifecycle_mode_unless_the_transport_overrides_it() {
                 { "requestIncludes": "ACP_HOST_COLD_HOOK_MODE", "content": "ACP_HOST_COLD_HOOK_MODE_DONE" },
                 { "requestIncludes": "ACP_TRANSPORT_HOOK_MODE", "content": "ACP_TRANSPORT_HOOK_MODE_DONE" },
             ]));
-            let marker = ctx.work_dir().join("lifecycle-hook-ended");
             let hooks = ctx.work_dir().join(".github/hooks");
             std::fs::create_dir_all(&hooks).unwrap();
-            std::fs::write(ctx.work_dir().join("lifecycle-end.cjs"),
-                format!("require('node:fs').appendFileSync({}, 'end\\n');", json!(marker))).unwrap();
             std::fs::write(hooks.join("lifecycle.json"), json!({
                 "version": 1,
                 "hooks": {
                     "sessionEnd": [{
                         "type": "command",
-                        "bash": "node lifecycle-end.cjs",
-                        "powershell": "node lifecycle-end.cjs",
+                        "bash": "exit 0",
+                        "powershell": "exit 0",
                     }],
                 },
             }).to_string()).unwrap();
@@ -2338,20 +2449,14 @@ async fn acp_inherits_host_lifecycle_mode_unless_the_transport_overrides_it() {
             std::fs::write(ctx.home_dir().join("config.json"), json!({
                 "trustedFolders": [ctx.work_dir()],
             }).to_string()).unwrap();
-            let host_log = ctx.work_dir().join("acp-lifecycle-host.log");
-            let owner = Client::start_with_host_configuration(ctx.client_options_with_transport(RuntimeConnection::InProcess(InProcessRuntimeOptions {
-                file_logging_path: Some(host_log.clone()),
-                ..Default::default()
-            }))
-                .with_github(|group| group.with_token(DEFAULT_TEST_TOKEN))
-                .with_observability(|group| group.with_log_level(copilot_sdk::LogLevel::Debug)),
+            let owner = Client::start_with_host_configuration(ctx.client_options_with_transport(RuntimeConnection::InProcess(InProcessRuntimeOptions::default()))
+                .with_github(|group| group.with_token(DEFAULT_TEST_TOKEN)),
                 RuntimeHostConfiguration {
                     session_lifecycle_mode: Some(SessionLifecycleMode::Interactive),
                     ..Default::default()
                 }
                 ).await.unwrap();
             let mut observed = Vec::new();
-            let mut first_session_id = None;
             for (override_mode, prompt) in [
                 (false, "ACP_HOST_HOOK_MODE"),
                 (true, "ACP_TRANSPORT_HOOK_MODE"),
@@ -2376,59 +2481,44 @@ async fn acp_inherits_host_lifecycle_mode_unless_the_transport_overrides_it() {
                             "sessionId": created["sessionId"], "cwd": ctx.work_dir(), "mcpServers": [],
                         })).await;
                     }
+                    // Cold load restores earlier hook events; scope each observation to this run.
+                    let previous = owner.call("session.getMessages",
+                        Some(json!({ "sessionId": created["sessionId"] }))).await.unwrap();
+                    let previous_ids = previous["events"].as_array().unwrap().iter()
+                        .map(|event| event["id"].clone()).collect::<Vec<_>>();
+                    let session_end_starts = |events: &[Value]| events.iter().filter(|event| {
+                        event["type"] == "hook.start"
+                            && event["data"]["hookType"] == "sessionEnd"
+                            && !previous_ids.contains(&event["id"])
+                    }).cloned().collect::<Vec<_>>();
                     acp_request(&mut reader, &mut writer, 3, "session/prompt", json!({
                         "sessionId": created["sessionId"],
                         "prompt": [{ "type": "text", "text": prompt }],
                     })).await;
-                    let ran_before_close = marker.is_file();
+                    let prompted = owner.call("session.getMessages",
+                        Some(json!({ "sessionId": created["sessionId"] }))).await.unwrap();
+                    let before_close = session_end_starts(prompted["events"].as_array().unwrap());
                     acp_request(&mut reader, &mut writer, 4, "session/close",
                         json!({ "sessionId": created["sessionId"] })).await;
-                    let ran_after_close = marker.is_file();
-                    observed.push((ran_before_close, ran_after_close));
-                    if !override_mode && index == 0 {
-                        let session_id = created["sessionId"].as_str().unwrap();
-                        first_session_id = Some(session_id.to_owned());
-                        let journal = ctx.home_dir().join("session-state").join(session_id).join("events.jsonl");
-                        let evidence = std::fs::read_to_string(&journal)
-                            .map_err(|error| error.to_string())
-                            .and_then(|contents| {
-                                contents.lines().map(serde_json::from_str::<Value>)
-                                    .collect::<Result<Vec<_>, _>>()
-                                    .map_err(|error| error.to_string())
-                            })
-                            .map(|events| events.into_iter().filter(|event| {
-                                (matches!(event["type"].as_str(), Some("hook.start" | "hook.end"))
-                                    && event["data"]["hookType"] == "sessionEnd")
-                                    || matches!(event["type"].as_str(), Some("session.error" | "session.warning" | "session.shutdown"))
-                            }).collect::<Vec<_>>());
-                        eprintln!("ACP_FIRST_CLOSE_EVIDENCE {}", json!({
-                            "sessionId": session_id,
-                            "phase": "interactive-first-close",
-                            "journal": journal,
-                            "markerBefore": ran_before_close,
-                            "markerAfter": ran_after_close,
-                            "hookEvidence": evidence,
-                        }));
-                    }
-                    if marker.is_file() {
-                        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "end\n");
-                        std::fs::remove_file(&marker).unwrap();
-                    }
+                    // Close joins the journal flush. Dispatch, not subprocess completion, is the contract.
+                    let journal = ctx.home_dir().join("session-state")
+                        .join(created["sessionId"].as_str().unwrap()).join("events.jsonl");
+                    let closed = std::fs::read_to_string(&journal).unwrap().lines()
+                        .map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>().unwrap();
+                    let after_close = session_end_starts(&closed);
+                    let evidence = closed.into_iter().filter(|event| {
+                        !previous_ids.contains(&event["id"])
+                            && matches!(event["type"].as_str(),
+                                Some("hook.start" | "hook.end" | "session.error" | "session.warning" | "session.shutdown"))
+                    }).collect::<Vec<_>>();
+                    observed.push((before_close, after_close, evidence));
                 }
                 owner.rpc().host().transports().stop(HostTransportRequest { transport_id }).await.unwrap();
             }
             owner.stop().await.unwrap();
-            let expected = [(false, true), (false, true), (true, true)];
-            if observed != expected {
-                let session_log = std::fs::read_to_string(&host_log).map(|log| {
-                    log.lines().filter(|line| {
-                        first_session_id.as_deref().is_some_and(|id| line.contains(id))
-                    }).map(str::to_owned).collect::<Vec<_>>()
-                });
-                eprintln!("ACP_FIRST_CLOSE_SESSION_LOG {:?}", session_log);
-            }
-            assert_eq!(observed, expected,
-                "ACP ignored host defaults or the explicit transport override");
+            assert_eq!(observed.iter().map(|(before, after, _)| (before.len(), after.len())).collect::<Vec<_>>(),
+                [(0, 1), (0, 1), (1, 1)],
+                "ACP ignored host defaults or the explicit transport override: {observed:?}");
         })
     }).await;
 }
@@ -2956,6 +3046,7 @@ async fn acp_inherits_mcp_servers_from_its_runtime_host() {
             .await
             .unwrap();
             let mut defaults = acp_defaults();
+            defaults["enableConfigDiscovery"] = json!(true);
             defaults["allowAllEnv"] = json!("true");
             let (transport_id, mut reader, mut writer) =
                 connect_acp(&owner, ctx, defaults).await;

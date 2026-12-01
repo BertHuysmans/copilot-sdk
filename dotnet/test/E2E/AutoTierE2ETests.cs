@@ -238,8 +238,9 @@ public class AutoTierE2ETests(E2ETestFixture fixture, ITestOutputHelper output)
                 Assert.Equal(AutoTier.Efficiency, failure.Data.EffectiveAutoTier);
                 Assert.Equal(AutoTier.Fast, failure.Data.RequestedAutoTier);
                 Assert.Equal(AutoTierSwitchFailureReason.RequestFailed, failure.Data.Reason);
-                var noFastCommit = await Task.WhenAny(fastCommit.Task, Task.Delay(TimeSpan.FromMilliseconds(100)));
-                Assert.NotSame(fastCommit.Task, noFastCommit);
+                // SendAndWaitAsync returns only after the turn's idle event has been dispatched in order,
+                // so it is the barrier for a Fast commit during the turn; the persisted log below covers later ones.
+                Assert.False(fastCommit.Task.IsCompleted);
 
                 var current = await session.Rpc.Model.GetCurrentAsync();
                 Assert.Equal(AutoTier.Efficiency, current.AutoTier);
@@ -263,5 +264,8 @@ public class AutoTierE2ETests(E2ETestFixture fixture, ITestOutputHelper output)
 
         var persisted = await resumed.Rpc.EventLog.ReadAsync(max: 100, waitMs: TimeSpan.Zero);
         Assert.DoesNotContain(persisted.Events, evt => evt is SessionAutoTierSwitchFailedEvent);
+        // The page must hold the whole log for the absence of a Fast commit to be conclusive.
+        Assert.False(persisted.HasMore);
+        Assert.DoesNotContain(persisted.Events, evt => evt is SessionModelChangeEvent change && change.Data.AutoTier == AutoTier.Fast);
     }
 }

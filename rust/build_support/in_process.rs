@@ -189,7 +189,12 @@ pub(crate) fn main() {
         let cache_is_current = required_paths.iter().all(|path| path.is_file())
             && match local_expected_hash.as_deref() {
                 Some(expected_hash) => {
-                    marker.as_deref() == Some(&format!("{version}\n{expected_hash}\n"))
+                    marker
+                        .as_deref()
+                        .and_then(|contents| contents.strip_prefix(version))
+                        .and_then(|tail| tail.strip_prefix('\n'))
+                        .and_then(|tail| tail.strip_prefix(expected_hash))
+                        == Some("\n")
                 }
                 None => marker
                     .as_deref()
@@ -559,17 +564,23 @@ impl Release {
         }
     }
 
-    fn cache_identity(&self) -> String {
+    fn cache_identity(&self) -> std::borrow::Cow<'_, str> {
         if self.sdk_release {
-            format!("copilot-sdk-runtime-{}", self.version)
+            std::borrow::Cow::Owned(format!("copilot-sdk-runtime-{}", self.version))
         } else {
-            self.version.clone()
+            std::borrow::Cow::Borrowed(&self.version)
         }
     }
 
     fn cache_key(&self, asset_name: &str) -> String {
         if self.sdk_release {
-            format!("{}-{asset_name}", self.cache_identity())
+            [
+                "copilot-sdk-runtime-",
+                self.version.as_str(),
+                "-",
+                asset_name,
+            ]
+            .concat()
         } else {
             format!("v{}-{asset_name}", self.version)
         }

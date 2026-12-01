@@ -141,6 +141,31 @@ pub fn rpc(client: &Client) -> crate::generated::cli_rpc::ClientRpc<'_> {
     crate::generated::cli_rpc::ClientRpc { client }
 }
 
+/// Whether transport bootstrap needs a committed CLI extension launch provider.
+pub fn host_transport_opens_managed_session(request: &Value) -> Result<bool, Error> {
+    let request: CliHostTransportStartRequest = serde_json::from_value(request.clone())?;
+    Ok(request
+        .bootstrap
+        .is_some_and(|bootstrap| bootstrap.managed_session.is_some()))
+}
+
+#[derive(serde::Deserialize)]
+struct CliHostTransportStartRequest {
+    #[serde(flatten)]
+    _request: crate::rpc::HostTransportStartRequest,
+    bootstrap: Option<crate::generated::api_types::HostJsonRpcBootstrapOptions>,
+}
+
+/// Start a CLI transport without exposing its bootstrap fields in the public SDK request.
+pub async fn start_host_transport(
+    client: &Client,
+    request: Value,
+    cancellation: tokio_util::sync::CancellationToken,
+) -> Result<crate::rpc::HostTransportStartResult, Error> {
+    let _: CliHostTransportStartRequest = serde_json::from_value(request.clone())?;
+    client.start_host_transport(request, cancellation).await
+}
+
 /// Observe transport closure without acquiring control of the SDK connection.
 ///
 /// The returned child token cannot cancel the underlying transport.

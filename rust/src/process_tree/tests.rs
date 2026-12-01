@@ -519,10 +519,7 @@ async fn compatibility_assignment_failure_retains_usable_direct_child() {
     let mut stdin = child.stdin.take().unwrap();
     stdin.write_all(b"ready\r\n").await.unwrap();
     drop(stdin);
-    let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .expect("replacement runs")
-        .expect("reap replacement");
+    let status = child.wait().await.expect("reap replacement");
     assert_eq!(status.code(), Some(23));
 }
 
@@ -706,10 +703,7 @@ async fn initial_thread_lookup_is_process_scoped() {
     let start = Instant::now();
     let (mut child, tree) = super::spawn(&mut command).expect("spawn owned suspended child");
     let spawn_elapsed = start.elapsed();
-    let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .expect("initial thread must execute")
-        .expect("reap child");
+    let status = child.wait().await.expect("reap child");
     drop(tree);
     assert!(status.success());
     eprintln!(
@@ -769,10 +763,7 @@ async fn initial_thread_executes_only_after_private_job_assignment() {
         }));
     });
     let (mut child, tree) = super::spawn(&mut marker_command(&marker)).expect("owned spawn");
-    let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .expect("fixture must execute its initial thread")
-        .expect("reap fixture");
+    let status = child.wait().await.expect("reap fixture");
     assert!(status.success());
     assert_eq!(
         std::fs::read_to_string(marker)

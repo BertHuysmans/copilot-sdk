@@ -360,10 +360,8 @@ impl RouterState {
         let read: HashSet<(String, String)> = events
             .iter()
             .filter_map(|event| {
-                Some((
-                    event.event.event_type.clone(),
-                    request_id(event)?.to_owned(),
-                ))
+                let id = request_id(event)?;
+                Some((event.event.event_type.clone(), id.to_owned()))
             })
             .collect();
         for notification in events {
@@ -400,9 +398,12 @@ impl RouterState {
         {
             log_dropped(&event, "session is no longer registered");
         }
-        let token = self.sessions.remove(session_id.as_str())?.token;
+        let (id, token) = self
+            .sessions
+            .remove_entry(session_id.as_str())
+            .map(|(id, senders)| (id, senders.token))?;
         if !detached {
-            self.retired.insert(session_id.clone());
+            self.retired.insert(id);
             if self.retired.len() > MAX_RETIRED_SESSIONS {
                 self.retired.shift_remove_index(0);
             }
@@ -655,8 +656,9 @@ impl SessionEventSink {
             if let Some(session_id) = params.get("sessionId").and_then(Value::as_str)
                 && let Some(event) = params.get("event")
             {
-                let observed = state.observers.contains_key(session_id);
-                if let Some(observers) = state.observers.get_mut(session_id) {
+                let observers = state.observers.get_mut(session_id);
+                let observed = observers.is_some();
+                if let Some(observers) = observers {
                     observers.retain(|_, observer| {
                         if !observer.ready {
                             return true;

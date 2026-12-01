@@ -6325,6 +6325,93 @@ func (r HostSessionAuthenticationNone) MarshalJSON() ([]byte, error) {
 	})
 }
 
+func unmarshalHostSessionCleanupError(data []byte) (HostSessionCleanupError, error) {
+	if string(data) == "null" {
+		return nil, nil
+	}
+	type rawUnion struct {
+		Kind HostSessionCleanupErrorKind `json:"kind"`
+	}
+	var raw rawUnion
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+
+	switch raw.Kind {
+	case HostSessionCleanupErrorKindRendered:
+		var d HostSessionCleanupErrorRendered
+		if err := json.Unmarshal(data, &d); err != nil {
+			return nil, err
+		}
+		return &d, nil
+	case HostSessionCleanupErrorKindRenderingFailure:
+		var d HostSessionCleanupErrorRenderingFailure
+		if err := json.Unmarshal(data, &d); err != nil {
+			return nil, err
+		}
+		return &d, nil
+	default:
+		return &RawHostSessionCleanupErrorData{Discriminator: raw.Kind, Raw: data}, nil
+	}
+}
+
+func (r RawHostSessionCleanupErrorData) MarshalJSON() ([]byte, error) {
+	if r.Raw != nil {
+		return r.Raw, nil
+	}
+	return json.Marshal(struct {
+		Kind HostSessionCleanupErrorKind `json:"kind"`
+	}{
+		Kind: r.Discriminator,
+	})
+}
+
+func (r HostSessionCleanupErrorRendered) MarshalJSON() ([]byte, error) {
+	type alias HostSessionCleanupErrorRendered
+	return json.Marshal(struct {
+		Kind HostSessionCleanupErrorKind `json:"kind"`
+		alias
+	}{
+		Kind:  r.Kind(),
+		alias: alias(r),
+	})
+}
+
+func (r HostSessionCleanupErrorRenderingFailure) MarshalJSON() ([]byte, error) {
+	type alias HostSessionCleanupErrorRenderingFailure
+	return json.Marshal(struct {
+		Kind HostSessionCleanupErrorKind `json:"kind"`
+		alias
+	}{
+		Kind:  r.Kind(),
+		alias: alias(r),
+	})
+}
+
+func (r *HostSessionCleanupFailure) UnmarshalJSON(data []byte) error {
+	type rawHostSessionCleanupFailure struct {
+		Failure           json.RawMessage `json:"failure"`
+		Generation        string          `json:"generation"`
+		NativeSessionID   string          `json:"nativeSessionId"`
+		RegistrationToken string          `json:"registrationToken"`
+	}
+	var raw rawHostSessionCleanupFailure
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw.Failure != nil {
+		value, err := unmarshalHostSessionCleanupError(raw.Failure)
+		if err != nil {
+			return err
+		}
+		r.Failure = value
+	}
+	r.Generation = raw.Generation
+	r.NativeSessionID = raw.NativeSessionID
+	r.RegistrationToken = raw.RegistrationToken
+	return nil
+}
+
 func (r *HostSessionCreateCallback) UnmarshalJSON(data []byte) error {
 	type rawHostSessionCreateCallback struct {
 		Authentication json.RawMessage `json:"authentication,omitempty"`

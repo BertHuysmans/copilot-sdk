@@ -40,6 +40,20 @@ public interface RpcCaller {
     <T> CompletableFuture<T> invoke(String method, Object params, Class<T> resultType);
 
     /**
+     * Invokes a request with cooperative server cancellation.
+     * @param <T> the response type
+     * @param method the method name
+     * @param params the request parameters
+     * @param resultType the response class
+     * @param cancellation completes to request cancellation
+     * @return the final response after resource cleanup
+     */
+    default <T> CompletableFuture<T> invoke(String method, Object params, Class<T> resultType, CompletableFuture<?> cancellation) {
+        if (cancellation == null) return invoke(method, params, resultType);
+        return CompletableFuture.failedFuture(new UnsupportedOperationException("This RPC caller does not support cooperative cancellation"));
+    }
+
+    /**
      * Invokes a JSON-RPC method and returns a future for the typed response.
      *
      * @param <T>        the expected response type

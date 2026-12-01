@@ -26,6 +26,7 @@ fn assert_roots(wire: &Value, roots: Option<&[PathBuf]>) {
     assert!(wire["agents"].get("definitions").is_none());
     assert_eq!(wire["hooks"]["hasHandlers"], false);
     assert_eq!(wire["hooks"]["enableRepositoryHooks"], false);
+    assert_eq!(wire["hooks"]["enableHostHooks"], false);
     assert_eq!(wire["enableConfigDiscovery"], false);
 }
 
@@ -42,11 +43,19 @@ fn create_and_resume_preserve_discovery_roots_without_client_rebasing() {
         let mut create = CreateSessionOptions::default()
             .with_working_directory("request-cwd")
             .with_enable_config_discovery(false)
-            .with_hooks(|group| group.with_enable_repository_hooks(false));
+            .with_hooks(|group| {
+                group
+                    .with_enable_repository_hooks(false)
+                    .with_enable_host_hooks(false)
+            });
         let mut resume = ResumeSessionOptions::new(SessionId::from("resumed"))
             .with_working_directory("resume-cwd")
             .with_enable_config_discovery(false)
-            .with_hooks(|group| group.with_enable_repository_hooks(false));
+            .with_hooks(|group| {
+                group
+                    .with_enable_repository_hooks(false)
+                    .with_enable_host_hooks(false)
+            });
         if let Some(paths) = &roots {
             create = create
                 .with_skills(|group| {

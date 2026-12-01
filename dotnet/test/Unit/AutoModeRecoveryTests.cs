@@ -3,7 +3,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 #if NET
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using Microsoft.Copilot.Rpc;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -200,6 +202,41 @@ public sealed partial class ClientSessionLifetimeTests
                 ["sessionId"] = detach.Params.GetProperty("sessionId").GetString()
             }));
         Assert.Contains("Unknown session", callbackError.Message);
+    }
+
+    [Fact]
+    public async Task Recovery_Fake_Server_Accepts_Reconnect_After_Peer_Reset()
+    {
+        await using var server = await FakeCopilotServer.StartAsync(acceptReconnect: true);
+        var responseWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.AfterResponseAsync = (request, _) =>
+        {
+            if (request.Method == "connect")
+            {
+                responseWritten.TrySetResult();
+            }
+            return Task.CompletedTask;
+        };
+        var timeout = TimeSpan.FromSeconds(5);
+        using (var peer = new TcpClient())
+        {
+            await peer.ConnectAsync(server.Host, server.Port);
+            const string request = """{"jsonrpc":"2.0","id":1,"method":"connect","params":{}}""";
+            await peer.GetStream().WriteAsync(
+                Encoding.UTF8.GetBytes($"Content-Length: {Encoding.UTF8.GetByteCount(request)}\r\n\r\n{request}"));
+            await responseWritten.Task.WaitAsync(timeout);
+            peer.Client.LingerState = new LingerOption(true, 0);
+            // TcpClient.Dispose performs an orderly shutdown before it closes the socket.
+            peer.Client.Close();
+        }
+
+        await using var client = new CopilotClient(new CopilotClientOptions
+        {
+            Mode = CopilotClientMode.CodingAgent,
+            Runtime = RuntimeConnection.ForTcp(server.Host, server.Port)
+        });
+        await using var session = await client.ResumeSessionAsync("after-peer-reset", new ResumeSessionOptions()).WaitAsync(timeout);
+        Assert.Equal("after-peer-reset", session.SessionId);
     }
 
     [Theory]

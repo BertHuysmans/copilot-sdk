@@ -5046,6 +5046,107 @@ pub struct Model {
 }
 crate::record_serde::wire_record!(Model { billing: "billing" if is_none, capabilities: "capabilities", default_reasoning_effort: "defaultReasoningEffort" if is_none, id: "id", info_messages: "infoMessages" if is_none, metadata: "metadata" if is_none, model_picker_category: "modelPickerCategory" if is_none, model_picker_price_category: "modelPickerPriceCategory" if is_none, name: "name", policy: "policy" if is_none, provider: "provider" if is_none, supported_context_tiers: "supportedContextTiers" if is_none, supported_reasoning_efforts: "supportedReasoningEfforts" if is_none, vendor: "vendor" if is_none, warning_messages: "warningMessages" if is_none, warning_text: "warningText" if is_none });
 
+/// Default resolution only needs the catalog billing multiplier.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelDefaultResolutionBilling {
+    /// Cost multiplier used by the default ordering.
+    pub multiplier: Option<f64>,
+}
+crate::record_serde::wire_record!(ModelDefaultResolutionBilling { multiplier: "multiplier" if is_none });
+
+/// A custom-model presence marker; descriptor values do not affect resolution.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDefaultResolutionCustomModel {}
+
+/// A captured catalog advisory. Unknown fields do not affect model resolution.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelDefaultResolutionIssue {
+    /// Advisory code. Missing or non-string input reads as an empty string.
+    pub code: Option<String>,
+    /// Advisory text. Missing or non-string input reads as an empty string.
+    pub message: Option<String>,
+}
+crate::record_serde::wire_record!(ModelDefaultResolutionIssue { code: "code" if is_none, message: "message" if is_none });
+
+/// Policy state from the caller's catalog.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelDefaultResolutionPolicy {
+    /// Model policy state, when supplied.
+    pub state: Option<String>,
+}
+crate::record_serde::wire_record!(ModelDefaultResolutionPolicy { state: "state" if is_none });
+
+/// Catalog facts used by default resolution, with the original catalog field names.
+/// Other catalog fields do not affect resolution and are ignored on input.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDefaultResolutionCatalogEntry {
+    /// Billing facts used to select an eligible default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub billing: Option<ModelDefaultResolutionBilling>,
+    /// Presence allows warn-only issues on a custom model.
+    #[serde(rename = "custom_model", skip_serializing_if = "Option::is_none")]
+    pub custom_model: Option<ModelDefaultResolutionCustomModel>,
+    /// Model identifier.
+    pub id: String,
+    /// Issues used for availability, family aliases, and limitation warnings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issues: Option<Vec<ModelDefaultResolutionIssue>>,
+    /// False excludes a provider model from default fallback.
+    #[serde(
+        rename = "model_picker_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model_picker_enabled: Option<bool>,
+    /// Provider identity used to validate saved provider/model pairs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_provider_id: Option<String>,
+    /// Display name used in limitation warnings.
+    pub name: String,
+    /// Catalog policy state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub policy: Option<ModelDefaultResolutionPolicy>,
+    /// Preview models cannot satisfy a saved family alias.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
+}
+
 /// The runtime's classification and explanation of a model authorization failure.
 ///
 /// <div class="warning">

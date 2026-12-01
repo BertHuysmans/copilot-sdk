@@ -54,7 +54,9 @@ public class SessionGitOptions {
     }
 
     /**
-     * Sets whether git operations on the host filesystem are enabled.
+     * Sets whether the runtime can operate on the host Git repository. When false,
+     * the session omits Git context from its prompt. Shell commands can still use
+     * Git, and organization policy lookups can still identify the repository.
      *
      * @param enableHostGitOperations
      *            {@code true} to enable host git operations, {@code false} to

@@ -54,16 +54,6 @@ in the associated canonical tool.execution_complete result. */
         public UserInputCompletedEventData {}
 
         /**
-         * Creates a text-only value using the existing v2 positional signature.
-         * @param requestId the requestId property
-         * @param answer the answer property
-         * @param wasFreeform the wasFreeform property
-         */
-        public UserInputCompletedEventData(String requestId, String answer, Boolean wasFreeform) {
-            this(requestId, answer, wasFreeform, null);
-        }
-
-        /**
          * Returns a named builder.
          * @return a new builder
          * @since 2.0.0

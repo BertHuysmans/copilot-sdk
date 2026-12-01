@@ -10,6 +10,7 @@ import (
 
 	copilot "github.com/microsoft/copilot-sdk/go/v2"
 	"github.com/microsoft/copilot-sdk/go/v2/internal/e2e/testharness"
+	"github.com/microsoft/copilot-sdk/go/v2/rpc"
 )
 
 // TestInProcessFfiE2E exercises native-host startup and overlapping callbacks
@@ -20,6 +21,37 @@ func TestInProcessFfiE2E(t *testing.T) {
 	if !testharness.IsInProcessTransport() {
 		t.Skip("in-process FFI smoke test runs only under the inprocess transport cell")
 	}
+
+	t.Run("should host a transport from the original in-process connection", func(t *testing.T) {
+		fixture := testharness.NewTestContext(t)
+		client := copilot.NewClient(&copilot.ClientOptions{Mode: copilot.ModeCodingAgent,
+			Runtime: copilot.InProcessConnection{BaseDirectory: fixture.HomeDir},
+		})
+		t.Cleanup(func() { client.ForceStop() })
+
+		if err := client.Start(t.Context()); err != nil {
+			t.Fatalf("Failed to start client over in-process FFI: %v", err)
+		}
+
+		listener, err := client.RPC.Host.Transports().Start(t.Context(), &rpc.HostTransportStartRequest{
+			Protocol: rpc.HostTransportProtocolJSONRPC, Transport: rpc.HostTransportKindTCP,
+		})
+		if err != nil {
+			t.Fatalf("Original in-process SDK connection cannot host a transport: %v", err)
+		}
+		if listener.TransportID == "" || listener.Address == nil || *listener.Address == "" {
+			t.Fatalf("Runtime returned an incomplete listener: %+v", listener)
+		}
+		if _, err := client.RPC.Host.Transports().Stop(t.Context(), &rpc.HostTransportRequest{
+			TransportID: listener.TransportID,
+		}); err != nil {
+			t.Fatalf("Stop the SDK-owned listener: %v", err)
+		}
+
+		if err := client.Stop(); err != nil {
+			t.Errorf("Expected no errors on stop, got %v", err)
+		}
+	})
 
 	t.Run("should overlap independent hosts and preserve the survivor", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)

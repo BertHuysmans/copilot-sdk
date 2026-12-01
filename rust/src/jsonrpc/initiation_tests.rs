@@ -173,6 +173,7 @@ async fn initiation_submits_before_return_and_unpolled_drop_removes_registration
 async fn unpolled_cancellable_request_drop_notifies_the_peer() {
     for (method, params) in [
         ("ahp.connections.attachSession", None),
+        ("host.transports.start", None),
         ("session.sendAndWait", None),
         ("session.featureFlags.read", None),
         ("session.remote.reattach", None),
@@ -201,6 +202,53 @@ async fn unpolled_cancellable_request_drop_notifies_the_peer() {
         assert!(frames[1].get("id").is_none());
         peer.finish().await;
     }
+}
+
+#[tokio::test]
+async fn cancellation_preserves_a_racing_transport_start_response() {
+    let peer = Peer::new(false);
+    let (cancel, cancelled) = oneshot::channel();
+    let mut request = Box::pin(peer.rpc.send_request_with_cancellation(
+        "host.transports.start",
+        json!({"protocol": "json-rpc", "transport": "tcp"}),
+        async { cancelled.await.unwrap() },
+    ));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    let request_id = peer.sink.frames.lock()[0]["id"].as_u64().unwrap();
+    cancel.send(()).unwrap();
+    assert!(futures_util::poll!(&mut request).is_pending());
+    assert_eq!(peer.sink.frames.lock()[1]["method"], "$/cancelRequest");
+    assert_eq!(
+        peer.sink.frames.lock()[1]["params"],
+        json!({"id": request_id})
+    );
+    assert!(peer.rpc.pending_requests.read().contains_key(&request_id));
+    peer.sink
+        .replies
+        .send(
+            encode_frame(&JsonRpcResponse {
+                jsonrpc: "2.0".to_owned(),
+                id: request_id,
+                result: Some(json!({"transportId": "committed-listener"})),
+                error: None,
+            })
+            .unwrap()
+            .as_bytes()
+            .to_vec(),
+        )
+        .unwrap();
+    let response = tokio::time::timeout(Duration::from_secs(5), &mut request)
+        .await
+        .expect("cancellation must retain the terminal response")
+        .unwrap();
+    assert_eq!(
+        response.result,
+        Some(json!({"transportId": "committed-listener"}))
+    );
+    drop(request);
+    assert!(peer.rpc.pending_requests.read().is_empty());
+    assert_eq!(peer.sink.frames.lock().len(), 2);
+    peer.finish().await;
 }
 
 #[tokio::test]

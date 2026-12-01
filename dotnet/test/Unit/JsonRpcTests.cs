@@ -641,24 +641,18 @@ public class JsonRpcTests
             headerPaddingLength: headerPaddingLength);
         var responses = Enumerable.Range(1, responseCount).Select(i => $"{i}:{new string('x', payloadLength)}").ToArray();
         var carriedFrames = CombineFrames(responses.Select((value, i) => CreateResponseFrame(i + 1, value)));
-        using var receiveStream = new CoalescedFramesThenWaitStream(oversizedFrame, carriedFrames);
+        using var receiveStream = new CoalescedFramesStream(oversizedFrame, carriedFrames);
         using var rpc = new JsonRpcReflection(Stream.Null, receiveStream);
 
         var carriedResponse = Task.WhenAll(responses.Select(_ => rpc.InvokeAsync<string>("pending", args: null)));
         rpc.StartListening();
 
-        var responseCompleted = await Task.WhenAny(
-            carriedResponse,
-            Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None));
-        Assert.Same(carriedResponse, responseCompleted);
+        // EOF completes the reader and fails any lost responses; this is only a hang backstop.
+        await Task.WhenAll(rpc.Completion, carriedResponse).WaitAsync(TimeSpan.FromMinutes(1));
         Assert.Equal(responses, await carriedResponse);
         Assert.True(receiveStream.FramesWereCoalesced);
-
-        var readCompleted = await Task.WhenAny(
-            receiveStream.PostFrameReadBufferSize,
-            Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None));
-        Assert.Same(receiveStream.PostFrameReadBufferSize, readCompleted);
-        Assert.InRange(await receiveStream.PostFrameReadBufferSize, 1, 1024 * 1024);
+        Assert.NotNull(receiveStream.PostFrameReadBufferSize);
+        Assert.InRange(receiveStream.PostFrameReadBufferSize.Value, 1, 1024 * 1024);
     }
 
     [Theory]
@@ -825,13 +819,14 @@ public class JsonRpcTests
         using var receiveStream = new MemoryStream(CombineFrames(
             [malformed, malformedDiscriminator, duplicateDiscriminator, unexpectedMetadata, unknown, known]));
         using var rpc = new JsonRpcReflection(Stream.Null, receiveStream);
-        var collector = new SessionEventCollector(expectedCount: 2);
+        var collector = new SessionEventCollector();
         rpc.SetLocalRpcMethod("session.event", (Action<string, SessionEvent?>)collector.Handle);
 
         rpc.StartListening();
-        await collector.Completion.WaitAsync(TimeSpan.FromSeconds(5));
-        await rpc.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        // EOF follows all synchronous handlers; this timeout is only a hang backstop.
+        await rpc.Completion.WaitAsync(TimeSpan.FromMinutes(1));
 
+        Assert.Equal(2, collector.Events.Count);
         Assert.All(collector.SessionIds, sessionId => Assert.Equal("session-1", sessionId));
         var unknownEvent = Assert.IsType<SessionEvent>(collector.Events[0]);
         Assert.Equal("unknown", unknownEvent.Type);
@@ -919,16 +914,12 @@ public class JsonRpcTests
         using var registration = token.Register(
             static state => ((TaskCompletionSource)state!).TrySetResult(),
             cancelled);
-        var completed = await Task.WhenAny(cancelled.Task, Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None));
-        Assert.Same(cancelled.Task, completed);
+        // Only a hang backstop; disposal cancels the token.
+        await cancelled.Task.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
     }
 
-    private static async Task<T> WaitForCancellationAsync<T>(Task<T> task)
-    {
-        var completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None));
-        Assert.Same(task, completed);
-        return await task;
-    }
+    private static Task<T> WaitForCancellationAsync<T>(Task<T> task) =>
+        task.WaitAsync(TimeSpan.FromMinutes(1));
 
     private static int GetRemoteErrorCode(Exception exception)
     {
@@ -1122,25 +1113,16 @@ public class JsonRpcTests
         }
     }
 
-    private sealed class SessionEventCollector(int expectedCount)
+    private sealed class SessionEventCollector
     {
-        private readonly TaskCompletionSource _completion =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
         public List<SessionEvent?> Events { get; } = [];
 
         public List<string> SessionIds { get; } = [];
-
-        public Task Completion => _completion.Task;
 
         public void Handle(string sessionId, SessionEvent? @event)
         {
             SessionIds.Add(sessionId);
             Events.Add(@event);
-            if (Events.Count == expectedCount)
-            {
-                _completion.TrySetResult();
-            }
         }
     }
 
@@ -1252,15 +1234,13 @@ public class JsonRpcTests
 #endif
     }
 
-    private sealed class CoalescedFramesThenWaitStream : Stream
+    private sealed class CoalescedFramesStream : Stream
     {
-        private readonly TaskCompletionSource<int> _postFrameReadBufferSize =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly byte[] _frames;
         private readonly int _firstFrameLength;
         private int _offset;
 
-        public CoalescedFramesThenWaitStream(byte[] firstFrame, byte[] secondFrame)
+        public CoalescedFramesStream(byte[] firstFrame, byte[] secondFrame)
         {
             _firstFrameLength = firstFrame.Length;
             _frames = new byte[firstFrame.Length + secondFrame.Length];
@@ -1270,7 +1250,7 @@ public class JsonRpcTests
 
         public bool FramesWereCoalesced { get; private set; }
 
-        public Task<int> PostFrameReadBufferSize => _postFrameReadBufferSize.Task;
+        public int? PostFrameReadBufferSize { get; private set; }
 
         public override bool CanRead => true;
 
@@ -1285,7 +1265,7 @@ public class JsonRpcTests
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ReadCoreAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+            ReadCoreAsync(buffer.AsMemory(offset, count)).AsTask();
 
 #if NET
         public override
@@ -1293,7 +1273,7 @@ public class JsonRpcTests
         internal
 #endif
         ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken cancellationToken = default) =>
-            ReadCoreAsync(destination, cancellationToken);
+            ReadCoreAsync(destination);
 
         public override void Flush()
         {
@@ -1305,12 +1285,12 @@ public class JsonRpcTests
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-        private ValueTask<int> ReadCoreAsync(Memory<byte> destination, CancellationToken cancellationToken)
+        private ValueTask<int> ReadCoreAsync(Memory<byte> destination)
         {
             if (_offset >= _frames.Length)
             {
-                _postFrameReadBufferSize.TrySetResult(destination.Length);
-                return new ValueTask<int>(WaitForCancellationAsync(cancellationToken));
+                PostFrameReadBufferSize = destination.Length;
+                return new ValueTask<int>(0);
             }
 
             var startingOffset = _offset;
@@ -1319,12 +1299,6 @@ public class JsonRpcTests
             _offset += bytesRead;
             FramesWereCoalesced |= startingOffset < _firstFrameLength && _offset == _frames.Length;
             return new ValueTask<int>(bytesRead);
-        }
-
-        private static async Task<int> WaitForCancellationAsync(CancellationToken cancellationToken)
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
-            return 0;
         }
     }
 

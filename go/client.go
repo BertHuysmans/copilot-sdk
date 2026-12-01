@@ -219,12 +219,16 @@ type Client struct {
 	port               int
 	tcpConnectionToken string
 
-	modelsCache               []Model
-	modelsCacheMux            sync.Mutex
-	lifecycleHandlers         map[uint64]SessionLifecycleHandler
-	typedLifecycleHandlers    map[SessionLifecycleEventType]map[uint64]SessionLifecycleHandler
-	nextLifecycleHandlerID    uint64
-	lifecycleHandlersMux      sync.Mutex
+	modelsCache            []Model
+	modelsCacheMux         sync.Mutex
+	lifecycleHandlers      map[uint64]SessionLifecycleHandler
+	typedLifecycleHandlers map[SessionLifecycleEventType]map[uint64]SessionLifecycleHandler
+	nextLifecycleHandlerID uint64
+	lifecycleHandlersMux   sync.Mutex
+
+	extensionHostStateHandlers      map[uint64]func(string)
+	nextExtensionHostStateHandlerID uint64
+
 	startStopMux              sync.RWMutex // protects process and state during start/[force]stop
 	startWaitMux              sync.Mutex   // guards startWaiters and startWaitHandoff; see lockStartStop
 	startWaiters              []chan struct{}
@@ -239,6 +243,7 @@ type Client struct {
 	processDone               chan struct{}
 	processErrorPtr           *error
 	osProcess                 atomic.Pointer[os.Process]
+	shutdownPeer              atomic.Pointer[processTCPPeer]
 	negotiatedProtocolVersion int
 	// effectiveConnectionToken is the token sent in `connect`; auto-generated when
 	// the SDK spawns its own CLI in TCP mode.
@@ -415,6 +420,9 @@ func NewClient(options *ClientOptions) *Client {
 		if err := validateSessionFSConfig(opts.SessionFS); err != nil {
 			panic(err.Error())
 		}
+	}
+	if opts.ResolveSessionFSProvider != nil && opts.SessionFS == nil {
+		panic("ResolveSessionFSProvider requires SessionFS")
 	}
 	if opts.Network != nil {
 		// Copy so later changes by the caller cannot make the registration and
@@ -648,7 +656,7 @@ func (c *Client) start(ctx context.Context, expected *transportGeneration) (err 
 	}
 
 	if c.client != nil {
-		if err := c.killProcessAndWait(); err != nil {
+		if err := c.killProcessAndWait((*os.Process).Kill); err != nil {
 			return fmt.Errorf("failed to retire previous runtime: %w", err)
 		}
 		// Nothing listens on the retired runtime's port any more.
@@ -728,6 +736,7 @@ func (c *Client) start(ctx context.Context, expected *transportGeneration) (err 
 		c.state = stateError
 		return errors.Join(err, killErr)
 	}
+	c.shutdownPeer.Store(identifyProcessTCPPeer(c.process, c.conn))
 
 	c.state = stateConnected
 	return nil
@@ -1017,11 +1026,16 @@ func (c *Client) Stop() error {
 	}
 
 	if c.process != nil && !c.isExternalServer {
-		if err := c.killProcessAndWait(); err != nil {
+		kill := (*os.Process).Kill
+		if !runtimeShutDown {
+			kill = c.killShutdownProcess
+		}
+		if err := c.killProcessAndWait(kill); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	c.process = nil
+	c.shutdownPeer.Store(nil)
 
 	// Tear down the in-process FFI host (closes the connection and shuts down the
 	// native runtime). No child process to reap in this mode.
@@ -1134,7 +1148,7 @@ func (c *Client) ForceStop() {
 		startup.cancel()
 	}
 	if p := c.osProcess.Swap(nil); p != nil {
-		p.Kill()
+		_ = c.killShutdownProcess(p)
 	}
 
 	// Clear sessions immediately without trying to destroy them
@@ -1148,9 +1162,10 @@ func (c *Client) ForceStop() {
 	// This is a fallback in case the process wasn't killed above (e.g. if Start hadn't set
 	// osProcess yet), or if the process was restarted and osProcess now points to a new process.
 	if c.process != nil && !c.isExternalServer {
-		_ = c.killProcess() // Ignore errors since we're force stopping
+		_ = c.killProcessWith(c.killShutdownProcess) // Ignore errors since we're force stopping
 	}
 	c.process = nil
+	c.shutdownPeer.Store(nil)
 
 	// Dispose the in-process FFI host (if any) without waiting on graceful shutdown.
 	if c.ffiHost != nil {
@@ -1443,6 +1458,7 @@ func (c *Client) createSession(ctx context.Context, config *sessionOptions) (*Se
 	req.OrganizationCustomInstructions = config.OrganizationCustomInstructions
 	req.EnableOnDemandInstructionDiscovery = config.EnableOnDemandInstructionDiscovery
 	req.EnableFileHooks = config.EnableFileHooks
+	req.EnableHostHooks = config.EnableHostHooks
 	req.SessionLifecycleMode = config.SessionLifecycleMode
 	req.EnableHostGitOperations = config.EnableHostGitOperations
 	req.EnableSessionStore = config.EnableSessionStore
@@ -1707,23 +1723,9 @@ func (c *Client) createSession(ctx context.Context, config *sessionOptions) (*Se
 				return nil, fmt.Errorf("CreateSessionFSProvider is required in session config when SessionFS is enabled in client options")
 			}
 			provider := c.createSessionFSProvider(s, config.CreateSessionFSProvider)
-			if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.ReadFileRange {
-				if _, ok := provider.(SessionFSReadFileRangeProvider); !ok {
-					unregisterSession(sessionID, s)
-					return nil, fmt.Errorf("SessionFS capabilities declare byte-range reads but the provider does not implement SessionFSReadFileRangeProvider")
-				}
-			}
-			if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.Sqlite {
-				if _, ok := provider.(SessionFSSqliteProvider); !ok {
-					unregisterSession(sessionID, s)
-					return nil, fmt.Errorf("SessionFS capabilities declare SQLite support but the provider does not implement SessionFSSqliteProvider")
-				}
-			}
-			if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.Binary {
-				if _, ok := provider.(SessionFSBinaryProvider); !ok {
-					unregisterSession(sessionID, s)
-					return nil, fmt.Errorf("SessionFS capabilities declare binary support but the provider does not implement SessionFSBinaryProvider")
-				}
+			if err := c.validateSessionFSProvider(provider); err != nil {
+				unregisterSession(sessionID, s)
+				return nil, err
 			}
 			s.clientSessionAPIs.SessionFS = c.sessionFSAdapter(sessionID, provider)
 		}
@@ -2082,6 +2084,7 @@ func (c *Client) resumeSession(ctx context.Context, sessionID string, config *re
 	req.OrganizationCustomInstructions = config.OrganizationCustomInstructions
 	req.EnableOnDemandInstructionDiscovery = config.EnableOnDemandInstructionDiscovery
 	req.EnableFileHooks = config.EnableFileHooks
+	req.EnableHostHooks = config.EnableHostHooks
 	req.SessionLifecycleMode = config.SessionLifecycleMode
 	req.EnableHostGitOperations = config.EnableHostGitOperations
 	req.EnableSessionStore = config.EnableSessionStore
@@ -2237,23 +2240,9 @@ func (c *Client) resumeSession(ctx context.Context, sessionID string, config *re
 			return nil, fmt.Errorf("CreateSessionFSProvider is required in session config when SessionFS is enabled in client options")
 		}
 		provider := c.createSessionFSProvider(session, config.CreateSessionFSProvider)
-		if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.ReadFileRange {
-			if _, ok := provider.(SessionFSReadFileRangeProvider); !ok {
-				session.stopEventProcessing()
-				return nil, fmt.Errorf("SessionFS capabilities declare byte-range reads but the provider does not implement SessionFSReadFileRangeProvider")
-			}
-		}
-		if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.Sqlite {
-			if _, ok := provider.(SessionFSSqliteProvider); !ok {
-				session.stopEventProcessing()
-				return nil, fmt.Errorf("SessionFS capabilities declare SQLite support but the provider does not implement SessionFSSqliteProvider")
-			}
-		}
-		if c.options.SessionFS.Capabilities != nil && c.options.SessionFS.Capabilities.Binary {
-			if _, ok := provider.(SessionFSBinaryProvider); !ok {
-				session.stopEventProcessing()
-				return nil, fmt.Errorf("SessionFS capabilities declare binary support but the provider does not implement SessionFSBinaryProvider")
-			}
+		if err := c.validateSessionFSProvider(provider); err != nil {
+			session.stopEventProcessing()
+			return nil, err
 		}
 		session.clientSessionAPIs.SessionFS = c.sessionFSAdapter(sessionID, provider)
 	}
@@ -2667,6 +2656,84 @@ func (c *Client) SetForegroundSessionID(ctx context.Context, sessionID string) e
 	return nil
 }
 
+// SetExtensionHostStateNotificationsEnabled enables or disables extension-state
+// notifications on the original SDK runtime controller.
+// Subscribe with OnExtensionHostStateChanged before enabling notifications.
+// Other application callbacks keep their current settings.
+// The runtime rejects callers that do not own the original controller.
+func (c *Client) SetExtensionHostStateNotificationsEnabled(ctx context.Context, enabled bool) error {
+	transport, err := c.ensureConnected(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = rpc.NewInternalServerRPC(transport).Host.Callbacks().RegisterApplication(ctx, &rpc.HostApplicationCallbacksRegisterRequest{
+		ExtensionHostStateChanged: &enabled,
+	})
+	return err
+}
+
+// OnExtensionHostStateChanged observes extension-state changes on the original runtime controller.
+// This method only registers a local observer; it does not start or contact the runtime.
+// IDE hosts use the session ID to refresh canonical extension status.
+// Observers run in registration order outside the RPC reader.
+// The returned function removes only this subscription, including queued delivery.
+// A callback that already started can finish.
+func (c *Client) OnExtensionHostStateChanged(handler func(sessionID string)) func() {
+	c.lifecycleHandlersMux.Lock()
+	if c.extensionHostStateHandlers == nil {
+		c.extensionHostStateHandlers = make(map[uint64]func(string))
+	}
+	id := c.nextExtensionHostStateHandlerID
+	c.nextExtensionHostStateHandlerID++
+	c.extensionHostStateHandlers[id] = handler
+	c.lifecycleHandlersMux.Unlock()
+	return func() {
+		c.lifecycleHandlersMux.Lock()
+		delete(c.extensionHostStateHandlers, id)
+		c.lifecycleHandlersMux.Unlock()
+	}
+}
+
+func (c *Client) handleExtensionHostStateChanged(event rpc.HostRetainSessionRequest, connectionClosed <-chan struct{}, tail *<-chan struct{}) {
+	c.lifecycleHandlersMux.Lock()
+	previous := *tail
+	done := make(chan struct{})
+	*tail = done
+	handlers := make([]uint64, 0, len(c.extensionHostStateHandlers))
+	for id := range c.extensionHostStateHandlers {
+		handlers = append(handlers, id)
+	}
+	c.lifecycleHandlersMux.Unlock()
+	go func() {
+		defer close(done)
+		if previous != nil {
+			<-previous
+		}
+		sort.Slice(handlers, func(i, j int) bool { return handlers[i] < handlers[j] })
+		for _, id := range handlers {
+			select {
+			case <-connectionClosed:
+				return
+			default:
+			}
+			c.lifecycleHandlersMux.Lock()
+			handler, active := c.extensionHostStateHandlers[id]
+			c.lifecycleHandlersMux.Unlock()
+			if !active {
+				continue
+			}
+			func() {
+				defer func() {
+					if failure := recover(); failure != nil {
+						log.Printf("Extension-state observer failed: %v", failure)
+					}
+				}()
+				handler(event.SessionID)
+			}()
+		}
+	}()
+}
+
 // On subscribes to all session lifecycle events.
 //
 // Lifecycle events are emitted when sessions are created, deleted, updated,
@@ -2844,6 +2911,10 @@ func (c *Client) GetAuthStatus(ctx context.Context) (*GetAuthStatusResponse, err
 
 // ListModels returns available models with their metadata.
 //
+// The returned auto model carries no routing tiers. Its Auto routing
+// preferences, including the Copilot Fusion tiers, are in the Auto metadata
+// of the result of c.RPC.Models.List.
+//
 // Results are cached after the first successful call to avoid rate limiting.
 // The cache is cleared when the client disconnects.
 // It starts the client if needed, unless a custom OnListModels handler is configured.
@@ -2930,6 +3001,92 @@ const processExitPollInterval = 50 * time.Millisecond
 // exited also waits for its output to close. A process the runtime started can
 // inherit its stdout and stderr and hold them open after the runtime exits.
 const processOutputDrainTimeout = time.Second
+
+// processStdout bounds reads left waiting on inherited stdout after the runtime
+// exits, without closing output while the RPC reader is dispatching a callback.
+type processStdout struct {
+	io.ReadCloser
+	mu      sync.Mutex
+	closed  chan struct{}
+	exited  bool
+	reading bool
+	timer   *time.Timer
+}
+
+func newProcessStdout(stdout io.ReadCloser, processDone <-chan struct{}) *processStdout {
+	r := &processStdout{ReadCloser: stdout, closed: make(chan struct{})}
+	go func() {
+		select {
+		case <-processDone:
+			r.mu.Lock()
+			r.exited = true
+			if r.reading {
+				r.startReadTimer()
+			}
+			r.mu.Unlock()
+		case <-r.closed:
+		}
+	}()
+	return r
+}
+
+func (r *processStdout) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	r.reading = true
+	if r.exited {
+		r.startReadTimer()
+	}
+	r.mu.Unlock()
+
+	n, err := r.ReadCloser.Read(p)
+	r.mu.Lock()
+	r.reading = false
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+	r.mu.Unlock()
+	if err != nil {
+		if closeErr := r.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}
+	return n, err
+}
+
+// Called with mu held. Timer identity prevents a completed read's timer from
+// closing the pipe after the next read has started.
+func (r *processStdout) startReadTimer() {
+	var timer *time.Timer
+	timer = time.AfterFunc(processOutputDrainTimeout, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.timer == timer {
+			_ = r.closeLocked()
+		}
+	})
+	r.timer = timer
+}
+
+func (r *processStdout) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closeLocked()
+}
+
+func (r *processStdout) closeLocked() error {
+	select {
+	case <-r.closed:
+		return nil
+	default:
+		close(r.closed)
+	}
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+	return r.ReadCloser.Close()
+}
 
 // verifyProtocolVersion sends the `connect` handshake (carrying the optional token) and
 // verifies the server's protocol version. Falls back to `ping` against legacy servers
@@ -3166,19 +3323,24 @@ func (c *Client) startCLIServer(ctx context.Context) error {
 			return fmt.Errorf("failed to create stdin pipe: %w", err)
 		}
 
-		stdout, err := c.process.StdoutPipe()
+		// Wait closes StdoutPipe before the independent RPC reader has
+		// necessarily drained it. Let the RPC client own the read end instead.
+		stdout, stdoutWriter, err := os.Pipe()
 		if err != nil {
+			_ = stdin.Close()
 			return fmt.Errorf("failed to create stdout pipe: %w", err)
 		}
+		defer stdoutWriter.Close()
+		c.process.Stdout = stdoutWriter
 
 		c.process.Stderr = truncbuffer.NewTruncBuffer(stderrBufferSize)
 		// Without a bound, Wait keeps copying stderr while a process the runtime
-		// started holds it, so neither processDone nor the end of stdout reports
-		// the exit and Start keeps the dead connection. Once the bound passes,
-		// Wait closes the pipes, which ends the reader as an exit without one does.
+		// started holds it, so processDone never reports the exit and Start
+		// keeps the dead connection.
 		c.process.WaitDelay = processOutputDrainTimeout
 
 		if err := c.process.Start(); err != nil {
+			_ = stdout.Close()
 			return c.startFailure(err)
 		}
 
@@ -3186,8 +3348,8 @@ func (c *Client) startCLIServer(ctx context.Context) error {
 		c.monitorProcess()
 
 		// Create JSON-RPC client immediately
-		c.client = jsonrpc2.NewClient(stdin, stdout)
-		c.client.SetProcessDone(c.processDone, c.processErrorPtr)
+		c.client = jsonrpc2.NewClient(stdin, newProcessStdout(stdout, c.processDone))
+		c.client.SetProcessDone(c.processDone, c.processErrorPtr, c.process.WaitDelay)
 		c.RPC = rpc.NewServerRPC(c.client)
 		c.internalRPC = rpc.NewInternalServerRPC(c.client)
 		c.setupNotificationHandler()
@@ -3386,6 +3548,17 @@ func (c *Client) inProcessHostConfig(cliLoginSyncIntegrationID string) inProcess
 }
 
 func (c *Client) killProcess() error {
+	return c.killProcessWith((*os.Process).Kill)
+}
+
+func (c *Client) killShutdownProcess(p *os.Process) error {
+	if peer := c.shutdownPeer.Load(); peer != nil && p == peer.process {
+		peer.terminateLauncherChain()
+	}
+	return p.Kill()
+}
+
+func (c *Client) killProcessWith(kill func(*os.Process) error) error {
 	// Tear down the in-process FFI host on error paths that reuse killProcess to
 	// abort a start (there is no OS process to kill in that mode).
 	if c.ffiHost != nil {
@@ -3394,7 +3567,7 @@ func (c *Client) killProcess() error {
 	}
 	var killErr error
 	if p := c.osProcess.Load(); p != nil {
-		if err := p.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		if err := kill(p); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			killErr = fmt.Errorf("failed to kill CLI process: %w", err)
 		}
 	}
@@ -3408,9 +3581,9 @@ func (c *Client) killProcess() error {
 	return killErr
 }
 
-func (c *Client) killProcessAndWait() error {
+func (c *Client) killProcessAndWait(kill func(*os.Process) error) error {
 	done := c.processDone
-	killErr := c.killProcess()
+	killErr := c.killProcessWith(kill)
 	if done == nil {
 		return killErr
 	}
@@ -3532,7 +3705,7 @@ func (c *Client) connectViaTCP(ctx context.Context) error {
 	// Create JSON-RPC client with the connection
 	c.client = jsonrpc2.NewClient(conn, conn)
 	if c.processDone != nil {
-		c.client.SetProcessDone(c.processDone, c.processErrorPtr)
+		c.client.SetProcessDone(c.processDone, c.processErrorPtr, 0)
 	}
 	c.RPC = rpc.NewServerRPC(c.client)
 	c.internalRPC = rpc.NewInternalServerRPC(c.client)
@@ -3569,9 +3742,17 @@ func (c *Client) setupNotificationHandler() {
 	c.client.SetRequestContextHandler("memoryStore.store", c.handleMemoryStore)
 	rpc.RegisterClientSessionAPIHandlers(c.client, func(sessionID string) *rpc.ClientSessionAPIHandlers {
 		c.sessionsMux.Lock()
-		defer c.sessionsMux.Unlock()
 		session := c.sessions[sessionID]
+		c.sessionsMux.Unlock()
 		if session == nil {
+			if c.options.ResolveSessionFSProvider != nil {
+				adapter := c.sessionFSAdapter(sessionID, nil)
+				adapter.resolveProvider = func() (SessionFSProvider, error) {
+					provider := c.options.ResolveSessionFSProvider(sessionID)
+					return provider, c.validateSessionFSProvider(provider)
+				}
+				return &rpc.ClientSessionAPIHandlers{SessionFS: adapter}
+			}
 			return nil
 		}
 		return session.clientSessionAPIs
@@ -3605,6 +3786,13 @@ func (c *Client) setupNotificationHandler() {
 		handlers.GitHubTelemetry = &gitHubTelemetryAdapter{callback: c.options.OnGitHubTelemetry}
 	}
 	rpc.RegisterClientGlobalAPIHandlers(c.client, handlers)
+	connectionClosed := c.client.ConnectionClosed()
+	// Each connection owns its delivery tail; subscriptions survive restarts.
+	var extensionHostStateTail <-chan struct{}
+	c.client.SetRequestHandler("runtimeHost.extensionHostStateChanged",
+		jsonrpc2.NotificationHandlerFor(func(event rpc.HostRetainSessionRequest) {
+			c.handleExtensionHostStateChanged(event, connectionClosed, &extensionHostStateTail)
+		}))
 	if c.options.Entra != nil && c.options.Entra.TokenProvider != nil {
 		c.client.SetRequestContextHandler("entraToken.getToken",
 			entraTokenHandler(c.options.Entra.TokenProvider, c.client.ConnectionClosed()))
@@ -3840,6 +4028,29 @@ func (c *Client) sessionFSAdapter(sessionID string, provider SessionFSProvider) 
 		return c.beginSessionCallback(sessionID)
 	}
 	return adapter
+}
+
+func (c *Client) validateSessionFSProvider(provider SessionFSProvider) error {
+	if provider == nil {
+		return errors.New("SessionFS provider must not be nil")
+	}
+	caps := c.options.SessionFS.Capabilities
+	if caps != nil && caps.ReadFileRange {
+		if _, ok := provider.(SessionFSReadFileRangeProvider); !ok {
+			return errors.New("SessionFS capabilities declare byte-range reads but the provider does not implement SessionFSReadFileRangeProvider")
+		}
+	}
+	if caps != nil && caps.Sqlite {
+		if _, ok := provider.(SessionFSSqliteProvider); !ok {
+			return errors.New("SessionFS capabilities declare SQLite support but the provider does not implement SessionFSSqliteProvider")
+		}
+	}
+	if caps != nil && caps.Binary {
+		if _, ok := provider.(SessionFSBinaryProvider); !ok {
+			return errors.New("SessionFS capabilities declare binary support but the provider does not implement SessionFSBinaryProvider")
+		}
+	}
+	return nil
 }
 
 func (c *Client) createSessionFSProvider(session *Session, factory func(*Session) SessionFSProvider) SessionFSProvider {
