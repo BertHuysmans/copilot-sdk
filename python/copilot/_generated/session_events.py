@@ -9287,6 +9287,7 @@ class PermissionPromptRequestWorkflow:
     name: str
     operation: WorkflowPermissionOperation
     phases: list[WorkflowPermissionPhase]
+    args: Any = field(default=None, kw_only=True)
     # Experimental: this field is part of an experimental API and may change or be removed.
     assisted_approval: PermissionAssistedApproval | None = None
     declared_max_ai_credits: float | None = None
@@ -9309,6 +9310,7 @@ class PermissionPromptRequestWorkflow:
         name = from_str(obj.get("name"))
         operation = parse_enum(WorkflowPermissionOperation, obj.get("operation"))
         phases = from_list(WorkflowPermissionPhase.from_dict, obj.get("phases"))
+        args = obj.get("args")
         assisted_approval = from_union([from_none, PermissionAssistedApproval.from_dict], obj.get("assistedApproval"))
         declared_max_ai_credits = from_union([from_none, from_float], obj.get("declaredMaxAiCredits"))
         declared_max_concurrent_subagents = from_union([from_none, from_int], obj.get("declaredMaxConcurrentSubagents"))
@@ -9327,6 +9329,7 @@ class PermissionPromptRequestWorkflow:
             name=name,
             operation=operation,
             phases=phases,
+            args=args,
             assisted_approval=assisted_approval,
             declared_max_ai_credits=declared_max_ai_credits,
             declared_max_concurrent_subagents=declared_max_concurrent_subagents,
@@ -9349,6 +9352,8 @@ class PermissionPromptRequestWorkflow:
         result["name"] = from_str(self.name)
         result["operation"] = to_enum(WorkflowPermissionOperation, self.operation)
         result["phases"] = from_list(lambda x: to_class(WorkflowPermissionPhase, x), self.phases)
+        if self.args is not None:
+            result["args"] = self.args
         if self.assisted_approval is not None:
             result["assistedApproval"] = from_union([from_none, lambda x: to_class(PermissionAssistedApproval, x)], self.assisted_approval)
         if self.declared_max_ai_credits is not None:
@@ -10154,6 +10159,7 @@ class PermissionRequestWorkflow:
     name: str
     operation: WorkflowPermissionOperation
     phases: list[WorkflowPermissionPhase]
+    args: Any = field(default=None, kw_only=True)
     declared_max_ai_credits: float | None = None
     declared_max_concurrent_subagents: int | None = None
     declared_max_total_subagents: int | None = None
@@ -10174,6 +10180,7 @@ class PermissionRequestWorkflow:
         name = from_str(obj.get("name"))
         operation = parse_enum(WorkflowPermissionOperation, obj.get("operation"))
         phases = from_list(WorkflowPermissionPhase.from_dict, obj.get("phases"))
+        args = obj.get("args")
         declared_max_ai_credits = from_union([from_none, from_float], obj.get("declaredMaxAiCredits"))
         declared_max_concurrent_subagents = from_union([from_none, from_int], obj.get("declaredMaxConcurrentSubagents"))
         declared_max_total_subagents = from_union([from_none, from_int], obj.get("declaredMaxTotalSubagents"))
@@ -10191,6 +10198,7 @@ class PermissionRequestWorkflow:
             name=name,
             operation=operation,
             phases=phases,
+            args=args,
             declared_max_ai_credits=declared_max_ai_credits,
             declared_max_concurrent_subagents=declared_max_concurrent_subagents,
             declared_max_total_subagents=declared_max_total_subagents,
@@ -10212,6 +10220,8 @@ class PermissionRequestWorkflow:
         result["name"] = from_str(self.name)
         result["operation"] = to_enum(WorkflowPermissionOperation, self.operation)
         result["phases"] = from_list(lambda x: to_class(WorkflowPermissionPhase, x), self.phases)
+        if self.args is not None:
+            result["args"] = self.args
         if self.declared_max_ai_credits is not None:
             result["declaredMaxAiCredits"] = from_union([from_none, to_float], self.declared_max_ai_credits)
         if self.declared_max_concurrent_subagents is not None:

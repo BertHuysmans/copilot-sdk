@@ -47,6 +47,17 @@ public final class SessionProvidersModelsApi {
     }
 
     /**
+     * Lists provider selection IDs already registered by catalog discovery in this session, in registry insertion order. Excludes explicitly configured model rows. Does not fetch catalogs, run discovery, or change model selection.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    public CompletableFuture<SessionProvidersModelsListDiscoveredResult> listDiscovered() {
+        return caller.invoke("session.providers.models.listDiscovered", java.util.Map.of("sessionId", this.sessionId), SessionProvidersModelsListDiscoveredResult.class);
+    }
+
+    /**
      * Translates a discovered model into the provider and model configuration needed to use it, and reports whether each is already registered in this session. Prepares only: it registers nothing, writes nothing, and performs no provider requests.
      * <p>
      * Note: the {@code sessionId} field in the params record is overridden

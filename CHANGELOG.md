@@ -7,6 +7,14 @@ See [GitHub Releases](https://github.com/github/copilot-sdk/releases) for the fu
 
 ## [Unreleased]
 
+### Feature: workflow arguments on workflow permission requests
+
+Workflow `run` permission requests and prompt requests carry an optional `args` with the validated arguments the agent supplied to the run, so a host or reviewer can see what the run will do when its behavior depends on them. `args` is omitted when the run was called without arguments. In Python the new field is keyword-only, so existing positional constructor arguments do not shift.
+
+**Rust source break:** `PermissionRequestWorkflow` and `PermissionPromptRequestWorkflow` gain `args`. Exhaustive struct literals must add `args: None` or use `..Default::default()`, and destructuring patterns must add `..`.
+
+**Go source break:** `rpc.PermissionRequestWorkflow` and `rpc.PermissionPromptRequestWorkflow` gain `Args`. Positional literals must switch to keyed literals or add the new field.
+
 ### Feature: read-only hint on shell permission requests
 
 In `manual` mode, a shell command the runtime would have run without asking, because the only work still needing approval is read-only, now reaches the permission handler instead of running unasked. The shell permission request and the `commands` prompt request carry `readOnly: true` so the host can apply its own policy, for example approving without a prompt. The full command can still run already-approved commands with side effects. A host that approves shell requests (`kind === "shell"`) marked `readOnly: true` keeps the previous behavior. MCP requests carry their own tool-supplied `readOnly` annotation, so approving every request with `readOnly` set would also approve MCP calls that previously required permission.

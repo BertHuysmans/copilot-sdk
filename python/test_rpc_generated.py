@@ -3,7 +3,7 @@
 import json
 import typing
 from copy import deepcopy
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -14,7 +14,9 @@ from copilot._generated.rpc import (
     CustomizationReloadSubsystem,
     FetchResponseMode,
     FetchSendResult,
+    MetadataSnapshotCurrentMode,
     PlanSQLTodosRow,
+    SessionMetadataSnapshot,
     ToolsApi,
     ToolsExecuteRequest,
     UsageGetMetricsResult,
@@ -92,6 +94,23 @@ from copilot.rpc import (
 
 def test_extension_sources_preserve_existing_positional_arguments():
     assert ExtensionSources(None, None, False).to_dict() == {"user": False}
+
+
+def test_session_metadata_snapshot_preserves_positional_client_name():
+    timestamp = datetime(2026, 1, 1, tzinfo=UTC)
+    snapshot = SessionMetadataSnapshot(
+        False,
+        MetadataSnapshotCurrentMode.INTERACTIVE,
+        False,
+        timestamp,
+        "session",
+        timestamp,
+        "/work",
+        "client",
+    )
+
+    assert snapshot.client_name == "client"
+    assert snapshot.authoritative_workspace_trust is None
 
 
 def test_skill_discovery_preserves_positional_arguments_with_preview_options():

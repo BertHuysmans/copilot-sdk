@@ -495,6 +495,23 @@ crate::record_serde::wire_record!(ModelProviderConfigurationPlan {
     warnings: "warnings"
 });
 
+/// Selection IDs from the session's completed provider catalog discovery.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ModelProviderDiscoveredModelsResult {
+    /// Discovered provider selection IDs in registry insertion order. Excludes explicitly configured model rows. Empty when discovery has registered no models.
+    pub selection_ids: Vec<String>,
+}
+crate::record_serde::wire_record!(ModelProviderDiscoveredModelsResult {
+    selection_ids: "selectionIds"
+});
+
 /// Provider discovery parameters.
 ///
 /// <div class="warning">

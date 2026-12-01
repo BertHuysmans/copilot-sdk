@@ -38127,6 +38127,19 @@ export interface ModelProviderDescriptor {
   ordering: number;
 }
 /**
+ * Selection IDs from the session's completed provider catalog discovery.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ModelProviderDiscoveredModelsResult".
+ */
+/** @experimental */
+export interface ModelProviderDiscoveredModelsResult {
+  /**
+   * Discovered provider selection IDs in registry insertion order. Excludes explicitly configured model rows. Empty when discovery has registered no models.
+   */
+  selectionIds: string[];
+}
+/**
  * Provider discovery parameters.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -49494,6 +49507,18 @@ export interface SessionMetadataSnapshot {
    * Public-facing workspace metadata for this session, or null if the session has no associated workspace. Excludes runtime-internal fields (GitHub IDs, summary count, internal flags).
    */
   workspace?: WorkspaceSummary | null;
+  /**
+   * True while the host that created this session authoritatively trusts its workspace root (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the persisted trusted-folder list. Working-directory changes outside that root revoke it. Omitted by runtimes that do not report it.
+   */
+  authoritativeWorkspaceTrust?: boolean;
+  /**
+   * Whether this session discovers repository and workspace configuration (instructions, agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that do not report it.
+   */
+  enableConfigDiscovery?: boolean;
+  /**
+   * Whether policy allows third-party MCP servers for this session. Omitted when the session has no MCP host, or by runtimes that do not report it.
+   */
+  mcp3pEnabled?: boolean;
 }
 /**
  * The list of models available to this session.
@@ -57882,6 +57907,10 @@ export interface UserSettingsLoadRepoRequest {
    * Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy.
    */
   repoRoot: string;
+  /**
+   * Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.
+   */
+  context?: UserSettingsHostContext;
 }
 /**
  * A repository's settings as stored, together with any diagnostic raised while reading them.
@@ -71953,6 +71982,13 @@ export function createSessionRpc(connection: MessageConnection, sessionId: strin
                  */
                 list: async (params: ModelProviderModelsListRequest): Promise<DiscoveredModelList> =>
                     connection.sendRequest("session.providers.models.list", { ...params, sessionId }),
+                /**
+                 * Lists provider selection IDs already registered by catalog discovery in this session, in registry insertion order. Excludes explicitly configured model rows. Does not fetch catalogs, run discovery, or change model selection.
+                 *
+                 * @returns Selection IDs from the session's completed provider catalog discovery.
+                 */
+                listDiscovered: async (): Promise<ModelProviderDiscoveredModelsResult> =>
+                    connection.sendRequest("session.providers.models.listDiscovered", { sessionId }),
                 /**
                  * Translates a discovered model into the provider and model configuration needed to use it, and reports whether each is already registered in this session. Prepares only: it registers nothing, writes nothing, and performs no provider requests.
                  *

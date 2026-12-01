@@ -111,14 +111,18 @@ func TestPermissionRequestEnvelopeArrayFieldEdits(t *testing.T) {
 }
 
 func TestPermissionRequestEnvelopeOpaqueArgumentPrecision(t *testing.T) {
-	for _, kind := range []string{"custom-tool", "mcp", "hook"} {
+	for _, kind := range []string{"custom-tool", "mcp", "hook", "workflow"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			argumentField := "args"
 			if kind == "hook" {
 				argumentField = "toolArgs"
 			}
-			input := `{"kind":"` + kind + `","toolName":"original","toolDescription":"A tool","serverName":"server","toolTitle":"A tool","readOnly":false,"toolCallId":null,"` + argumentField + `":{"id":9007199254740993,"nested":[{"id":9007199254740993,"label":"original","nullable":null},{"id":9007199254740995,"label":"unchanged","nullable":null}]},"futureDetails":{"id":9007199254740993,"nullable":null}}`
+			fields := `"toolName":"original","toolDescription":"A tool","serverName":"server","toolTitle":"A tool","readOnly":false`
+			if kind == "workflow" {
+				fields = `"operation":"run","name":"original","description":"A workflow","approvalKey":"workflow:key","canPersistApproval":false,"phases":[]`
+			}
+			input := `{"kind":"` + kind + `",` + fields + `,"toolCallId":null,"` + argumentField + `":{"id":9007199254740993,"nested":[{"id":9007199254740993,"label":"original","nullable":null},{"id":9007199254740995,"label":"unchanged","nullable":null}]},"futureDetails":{"id":9007199254740993,"nullable":null}}`
 			arguments := func(request rpc.PermissionRequest) map[string]any {
 				t.Helper()
 				switch request := request.(type) {
@@ -128,6 +132,8 @@ func TestPermissionRequestEnvelopeOpaqueArgumentPrecision(t *testing.T) {
 					return request.Args.(map[string]any)
 				case *rpc.PermissionRequestHook:
 					return request.ToolArgs.(map[string]any)
+				case *rpc.PermissionRequestWorkflow:
+					return request.Args.(map[string]any)
 				default:
 					t.Fatalf("unexpected request type: %T", request)
 					return nil
@@ -163,6 +169,8 @@ func TestPermissionRequestEnvelopeOpaqueArgumentPrecision(t *testing.T) {
 					request.ToolName = "edited"
 				case *rpc.PermissionRequestHook:
 					request.ToolName = "edited"
+				case *rpc.PermissionRequestWorkflow:
+					request.Name = "edited"
 				}
 				output, err := json.Marshal(envelope)
 				if err != nil {

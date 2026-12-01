@@ -13979,6 +13979,10 @@ export interface PermissionRequestWorkflow {
    */
   approvalKey: string;
   /**
+   * Validated arguments supplied to the workflow run; omitted when none were supplied
+   */
+  args?: JsonValue;
+  /**
    * Whether this workflow is eligible for persistent approval
    */
   canPersistApproval: boolean;
@@ -14526,6 +14530,10 @@ export interface PermissionPromptRequestWorkflow {
    * Canonical key used for scoped workflow approvals
    */
   approvalKey: string;
+  /**
+   * Validated arguments supplied to the workflow run; omitted when none were supplied
+   */
+  args?: JsonValue;
   /**
    * Assisted-approval judge information for this request; present only in assisted mode.
    *

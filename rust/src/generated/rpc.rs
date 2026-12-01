@@ -345,6 +345,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
         &["providers", "models", "list"],
     ),
     (
+        "session.providers.models.listDiscovered",
+        &["providers", "models", "listDiscovered"],
+    ),
+    (
         "session.providers.models.prepareConfiguration",
         &["providers", "models", "prepareConfiguration"],
     ),
@@ -27762,6 +27766,32 @@ impl<'a> SessionRpcProvidersModels<'a> {
             .client()
             .call_typed(
                 rpc_methods::SESSION_PROVIDERS_MODELS_LIST,
+                Some(wire_params),
+            )
+            .await
+    }
+
+    /// Lists provider selection IDs already registered by catalog discovery in this session, in registry insertion order. Excludes explicitly configured model rows. Does not fetch catalogs, run discovery, or change model selection.
+    ///
+    /// Wire method: `session.providers.models.listDiscovered`.
+    ///
+    /// # Returns
+    ///
+    /// Selection IDs from the session's completed provider catalog discovery.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn list_discovered(&self) -> Result<ModelProviderDiscoveredModelsResult, Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_PROVIDERS_MODELS_LISTDISCOVERED,
                 Some(wire_params),
             )
             .await

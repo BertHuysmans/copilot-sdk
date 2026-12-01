@@ -32,6 +32,8 @@ func (r *PermissionRequestEnvelope) UnmarshalJSON(data []byte) error {
 		request = &PermissionRequestMCP{}
 	case PermissionRequestKindHook:
 		request = &PermissionRequestHook{}
+	case PermissionRequestKindWorkflow:
+		request = &PermissionRequestWorkflow{}
 	}
 	var err error
 	if request != nil {

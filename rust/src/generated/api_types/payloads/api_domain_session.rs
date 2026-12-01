@@ -5128,16 +5128,22 @@ crate::record_serde::wire_record!(SessionMetadataSnapshotDetailsWorkspace { bran
 pub struct SessionMetadataSnapshotDetails {
     /// True when the session was detected to be in use by another process at construction time. Local consumers may surface a confirmation prompt before fully attaching. Always false for new sessions.
     pub already_in_use: bool,
+    /// True while the host that created this session authoritatively trusts its workspace root (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the persisted trusted-folder list. Working-directory changes outside that root revoke it. Omitted by runtimes that do not report it.
+    pub authoritative_workspace_trust: Option<bool>,
     /// Runtime client name associated with the session (telemetry identifier).
     pub client_name: Option<String>,
     /// The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot')
     pub current_mode: MetadataSnapshotCurrentMode,
+    /// Whether this session discovers repository and workspace configuration (instructions, agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that do not report it.
+    pub enable_config_discovery: Option<bool>,
     /// Live indexed-search state for this session activation. Omitted by runtimes that do not expose indexed-search status; absence does not indicate enablement.
     pub indexed_search: Option<IndexedSearchState>,
     /// User-provided name supplied at session construction (via `--name`), if any. Immutable after construction.
     pub initial_name: Option<String>,
     /// Whether this is a remote session (i.e., one whose runtime executes elsewhere and is steered through this process)
     pub is_remote: bool,
+    /// Whether policy allows third-party MCP servers for this session. Omitted when the session has no MCP host, or by runtimes that do not report it.
+    pub mcp3p_enabled: Option<bool>,
     /// ISO 8601 timestamp of when the session's persisted state was last modified on disk. For new sessions, equals startTime. For resumed sessions, reflects the previous modification time at construction.
     pub modified_time: String,
     /// Remote-session-specific metadata. Populated only when `isRemote` is true. Fields are immutable for the lifetime of the session.
@@ -5161,7 +5167,7 @@ pub struct SessionMetadataSnapshotDetails {
     /// Absolute path to the session's workspace directory on disk, or null if the session has no associated workspace
     pub workspace_path: Option<String>,
 }
-crate::record_serde::wire_record!(SessionMetadataSnapshotDetails { already_in_use: "alreadyInUse", client_name: "clientName" if is_none, current_mode: "currentMode", indexed_search: "indexedSearch" if is_none, initial_name: "initialName" if is_none, is_remote: "isRemote", modified_time: "modifiedTime", remote_metadata: "remoteMetadata" if is_none, runtime_instance_id: "runtimeInstanceId" if is_none, selected_model: "selectedModel" if is_none, session_id: "sessionId", session_limits: "sessionLimits", start_time: "startTime", summary: "summary" if is_none, working_directory: "workingDirectory", workspace: "workspace", workspace_path: "workspacePath" });
+crate::record_serde::wire_record!(SessionMetadataSnapshotDetails { already_in_use: "alreadyInUse", authoritative_workspace_trust: "authoritativeWorkspaceTrust" if is_none, client_name: "clientName" if is_none, current_mode: "currentMode", enable_config_discovery: "enableConfigDiscovery" if is_none, indexed_search: "indexedSearch" if is_none, initial_name: "initialName" if is_none, is_remote: "isRemote", mcp3p_enabled: "mcp3pEnabled" if is_none, modified_time: "modifiedTime", remote_metadata: "remoteMetadata" if is_none, runtime_instance_id: "runtimeInstanceId" if is_none, selected_model: "selectedModel" if is_none, session_id: "sessionId", session_limits: "sessionLimits", start_time: "startTime", summary: "summary" if is_none, working_directory: "workingDirectory", workspace: "workspace", workspace_path: "workspacePath" });
 
 /// Cost-category metadata for a CAPI model.
 ///
@@ -13237,6 +13243,40 @@ crate::record_serde::wire_record!(SessionProvidersModelsListResult {
     outcome: "outcome"
 });
 
+/// Identifies the target session.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionProvidersModelsListDiscoveredParams {
+    /// Target session identifier
+    pub session_id: SessionId,
+}
+crate::record_serde::wire_record!(SessionProvidersModelsListDiscoveredParams {
+    session_id: "sessionId"
+});
+
+/// Selection IDs from the session's completed provider catalog discovery.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct SessionProvidersModelsListDiscoveredResult {
+    /// Discovered provider selection IDs in registry insertion order. Excludes explicitly configured model rows. Empty when discovery has registered no models.
+    pub selection_ids: Vec<String>,
+}
+crate::record_serde::wire_record!(SessionProvidersModelsListDiscoveredResult {
+    selection_ids: "selectionIds"
+});
+
 /// Provider configuration prepared from a discovered model. Preparing a plan changes nothing: it neither registers the model with the session nor writes durable configuration. To apply it, pass `provider` and `model` to `session.provider.add`, omitting whichever the dispositions report as already configured.
 ///
 /// <div class="warning">
@@ -18909,16 +18949,22 @@ crate::record_serde::wire_record!(SessionMetadataSnapshotResultDetailsWorkspace 
 pub struct SessionMetadataSnapshotResultDetails {
     /// True when the session was detected to be in use by another process at construction time. Local consumers may surface a confirmation prompt before fully attaching. Always false for new sessions.
     pub already_in_use: bool,
+    /// True while the host that created this session authoritatively trusts its workspace root (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the persisted trusted-folder list. Working-directory changes outside that root revoke it. Omitted by runtimes that do not report it.
+    pub authoritative_workspace_trust: Option<bool>,
     /// Runtime client name associated with the session (telemetry identifier).
     pub client_name: Option<String>,
     /// The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot')
     pub current_mode: MetadataSnapshotCurrentMode,
+    /// Whether this session discovers repository and workspace configuration (instructions, agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that do not report it.
+    pub enable_config_discovery: Option<bool>,
     /// Live indexed-search state for this session activation. Omitted by runtimes that do not expose indexed-search status; absence does not indicate enablement.
     pub indexed_search: Option<IndexedSearchState>,
     /// User-provided name supplied at session construction (via `--name`), if any. Immutable after construction.
     pub initial_name: Option<String>,
     /// Whether this is a remote session (i.e., one whose runtime executes elsewhere and is steered through this process)
     pub is_remote: bool,
+    /// Whether policy allows third-party MCP servers for this session. Omitted when the session has no MCP host, or by runtimes that do not report it.
+    pub mcp3p_enabled: Option<bool>,
     /// ISO 8601 timestamp of when the session's persisted state was last modified on disk. For new sessions, equals startTime. For resumed sessions, reflects the previous modification time at construction.
     pub modified_time: String,
     /// Remote-session-specific metadata. Populated only when `isRemote` is true. Fields are immutable for the lifetime of the session.
@@ -18942,7 +18988,7 @@ pub struct SessionMetadataSnapshotResultDetails {
     /// Absolute path to the session's workspace directory on disk, or null if the session has no associated workspace
     pub workspace_path: Option<String>,
 }
-crate::record_serde::wire_record!(SessionMetadataSnapshotResultDetails { already_in_use: "alreadyInUse", client_name: "clientName" if is_none, current_mode: "currentMode", indexed_search: "indexedSearch" if is_none, initial_name: "initialName" if is_none, is_remote: "isRemote", modified_time: "modifiedTime", remote_metadata: "remoteMetadata" if is_none, runtime_instance_id: "runtimeInstanceId" if is_none, selected_model: "selectedModel" if is_none, session_id: "sessionId", session_limits: "sessionLimits", start_time: "startTime", summary: "summary" if is_none, working_directory: "workingDirectory", workspace: "workspace", workspace_path: "workspacePath" });
+crate::record_serde::wire_record!(SessionMetadataSnapshotResultDetails { already_in_use: "alreadyInUse", authoritative_workspace_trust: "authoritativeWorkspaceTrust" if is_none, client_name: "clientName" if is_none, current_mode: "currentMode", enable_config_discovery: "enableConfigDiscovery" if is_none, indexed_search: "indexedSearch" if is_none, initial_name: "initialName" if is_none, is_remote: "isRemote", mcp3p_enabled: "mcp3pEnabled" if is_none, modified_time: "modifiedTime", remote_metadata: "remoteMetadata" if is_none, runtime_instance_id: "runtimeInstanceId" if is_none, selected_model: "selectedModel" if is_none, session_id: "sessionId", session_limits: "sessionLimits", start_time: "startTime", summary: "summary" if is_none, working_directory: "workingDirectory", workspace: "workspace", workspace_path: "workspacePath" });
 
 /// Identifies the target session.
 ///

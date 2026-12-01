@@ -1628,12 +1628,12 @@ crate::record_serde::wire_record!(UserSettingsLoadForEditResult { settings: "set
 /// </div>
 #[derive(Debug, Clone, Default)]
 pub struct UserSettingsLoadRepoRequest {
+    /// Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.
+    pub context: Option<UserSettingsHostContext>,
     /// Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy.
     pub repo_root: String,
 }
-crate::record_serde::wire_record!(UserSettingsLoadRepoRequest {
-    repo_root: "repoRoot"
-});
+crate::record_serde::wire_record!(UserSettingsLoadRepoRequest { context: "context" if is_none, repo_root: "repoRoot" });
 
 /// A repository's settings as stored, together with any diagnostic raised while reading them.
 ///

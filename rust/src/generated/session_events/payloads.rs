@@ -7239,6 +7239,8 @@ crate::record_serde::wire_record!(WorkflowPermissionPhase { detail: "detail" if 
 pub struct PermissionRequestWorkflow {
     /// Canonical key used for scoped workflow approvals
     pub approval_key: String,
+    /// Validated arguments supplied to the workflow run; omitted when none were supplied
+    pub args: Option<serde_json::Value>,
     /// Whether this workflow is eligible for persistent approval
     pub can_persist_approval: bool,
     /// Workflow-declared AI-credit limit before any run/resume caller override is applied.
@@ -7272,7 +7274,7 @@ pub struct PermissionRequestWorkflow {
     /// Tool call ID that triggered this permission request
     pub tool_call_id: Option<String>,
 }
-crate::record_serde::wire_record!(PermissionRequestWorkflow { approval_key: "approvalKey", can_persist_approval: "canPersistApproval", declared_max_ai_credits: "declaredMaxAiCredits" if is_none, declared_max_concurrent_subagents: "declaredMaxConcurrentSubagents" if is_none, declared_max_total_subagents: "declaredMaxTotalSubagents" if is_none, declared_timeout_seconds: "declaredTimeoutSeconds" if is_none, description: "description", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, max_ai_credits: "maxAiCredits" if is_none, max_concurrent_subagents: "maxConcurrentSubagents" if is_none, max_total_subagents: "maxTotalSubagents" if is_none, name: "name", operation: "operation", phases: "phases", timeout_seconds: "timeoutSeconds" if is_none, tool_call_id: "toolCallId" if is_none });
+crate::record_serde::wire_record!(PermissionRequestWorkflow { approval_key: "approvalKey", args: "args" if is_none, can_persist_approval: "canPersistApproval", declared_max_ai_credits: "declaredMaxAiCredits" if is_none, declared_max_concurrent_subagents: "declaredMaxConcurrentSubagents" if is_none, declared_max_total_subagents: "declaredMaxTotalSubagents" if is_none, declared_timeout_seconds: "declaredTimeoutSeconds" if is_none, description: "description", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, max_ai_credits: "maxAiCredits" if is_none, max_concurrent_subagents: "maxConcurrentSubagents" if is_none, max_total_subagents: "maxTotalSubagents" if is_none, name: "name", operation: "operation", phases: "phases", timeout_seconds: "timeoutSeconds" if is_none, tool_call_id: "toolCallId" if is_none });
 
 /// Request approval before starting an extension process.
 #[derive(Debug, Clone, Default)]
@@ -7644,6 +7646,8 @@ crate::record_serde::wire_record!(PermissionPromptRequestExtensionManagement { a
 pub struct PermissionPromptRequestWorkflow {
     /// Canonical key used for scoped workflow approvals
     pub approval_key: String,
+    /// Validated arguments supplied to the workflow run; omitted when none were supplied
+    pub args: Option<serde_json::Value>,
     /// Assisted-approval judge information for this request; present only in assisted mode.
     ///
     /// <div class="warning">
@@ -7686,7 +7690,7 @@ pub struct PermissionPromptRequestWorkflow {
     /// Tool call ID that triggered this permission request
     pub tool_call_id: Option<String>,
 }
-crate::record_serde::wire_record!(PermissionPromptRequestWorkflow { approval_key: "approvalKey", assisted_approval: "assistedApproval" if is_none, can_persist_approval: "canPersistApproval", declared_max_ai_credits: "declaredMaxAiCredits" if is_none, declared_max_concurrent_subagents: "declaredMaxConcurrentSubagents" if is_none, declared_max_total_subagents: "declaredMaxTotalSubagents" if is_none, declared_timeout_seconds: "declaredTimeoutSeconds" if is_none, description: "description", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, max_ai_credits: "maxAiCredits" if is_none, max_concurrent_subagents: "maxConcurrentSubagents" if is_none, max_total_subagents: "maxTotalSubagents" if is_none, name: "name", operation: "operation", phases: "phases", timeout_seconds: "timeoutSeconds" if is_none, tool_call_id: "toolCallId" if is_none });
+crate::record_serde::wire_record!(PermissionPromptRequestWorkflow { approval_key: "approvalKey", args: "args" if is_none, assisted_approval: "assistedApproval" if is_none, can_persist_approval: "canPersistApproval", declared_max_ai_credits: "declaredMaxAiCredits" if is_none, declared_max_concurrent_subagents: "declaredMaxConcurrentSubagents" if is_none, declared_max_total_subagents: "declaredMaxTotalSubagents" if is_none, declared_timeout_seconds: "declaredTimeoutSeconds" if is_none, description: "description", kind: "kind", managed_approval_required: "managedApprovalRequired" if is_none, max_ai_credits: "maxAiCredits" if is_none, max_concurrent_subagents: "maxConcurrentSubagents" if is_none, max_total_subagents: "maxTotalSubagents" if is_none, name: "name", operation: "operation", phases: "phases", timeout_seconds: "timeoutSeconds" if is_none, tool_call_id: "toolCallId" if is_none });
 
 /// Approval to run extension code and access the session before its process starts.
 #[derive(Debug, Clone, Default)]

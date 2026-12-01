@@ -1341,6 +1341,9 @@ pub mod rpc_methods {
     pub const SESSION_PROVIDERS_GETSTATUS: &str = "session.providers.getStatus";
     /// `session.providers.models.list`
     pub const SESSION_PROVIDERS_MODELS_LIST: &str = "session.providers.models.list";
+    /// `session.providers.models.listDiscovered`
+    pub const SESSION_PROVIDERS_MODELS_LISTDISCOVERED: &str =
+        "session.providers.models.listDiscovered";
     /// `session.providers.models.prepareConfiguration`
     pub const SESSION_PROVIDERS_MODELS_PREPARECONFIGURATION: &str =
         "session.providers.models.prepareConfiguration";
@@ -2614,6 +2617,7 @@ pub use api_domain_session::{
     SessionProvidersDiscoverResult, SessionProvidersGetCatalogParams,
     SessionProvidersGetCatalogResult, SessionProvidersGetStatusResult,
     SessionProvidersModelsDiagnoseParams, SessionProvidersModelsDiagnoseResult,
+    SessionProvidersModelsListDiscoveredParams, SessionProvidersModelsListDiscoveredResult,
     SessionProvidersModelsListResult, SessionProvidersModelsPrepareConfigurationResult,
     SessionPruneResult, SessionQueueAppendSteeringResult, SessionQueueBeginDeferredIdleDrainResult,
     SessionQueueClearParams, SessionQueueConsumeSystemNotificationsResult,
@@ -3137,13 +3141,14 @@ pub use api_domain_models::{
     ModelListRequest, ModelLoadErrorDetails, ModelLoadErrorRequest, ModelPickerPersistenceRequest,
     ModelProviderAdapterCatalog, ModelProviderAvailabilityRequest, ModelProviderAvailabilityResult,
     ModelProviderConfigurationPlan, ModelProviderDiscoverRequest, ModelProviderDiscoverResult,
-    ModelProviderGetStatusRequest, ModelProviderModelsListRequest,
-    ModelProviderPrepareConfigurationRequest, ModelProviderStatus, ModelResolveDefaultRequest,
-    ModelResolveDefaultResult, ModelSetAllowedModelsRequest, ModelSetAllowedModelsResult,
-    ModelSetReasoningEffortRequest, ModelSetReasoningEffortResult, ModelStartupAdmissionRequest,
-    ModelStartupAdmissionResult, ModelSwitchAutoTierRequest, ModelSwitchAutoTierResult,
-    ModelSwitchFusionTierRequest, ModelSwitchToRequest, ModelSwitchToResult, ModelTokenPriceUnit,
-    ModelTokenPriceUnitList, ModelsGetBuiltInCatalogResult, ModelsListRequest, ModelsListResult,
+    ModelProviderDiscoveredModelsResult, ModelProviderGetStatusRequest,
+    ModelProviderModelsListRequest, ModelProviderPrepareConfigurationRequest, ModelProviderStatus,
+    ModelResolveDefaultRequest, ModelResolveDefaultResult, ModelSetAllowedModelsRequest,
+    ModelSetAllowedModelsResult, ModelSetReasoningEffortRequest, ModelSetReasoningEffortResult,
+    ModelStartupAdmissionRequest, ModelStartupAdmissionResult, ModelSwitchAutoTierRequest,
+    ModelSwitchAutoTierResult, ModelSwitchFusionTierRequest, ModelSwitchToRequest,
+    ModelSwitchToResult, ModelTokenPriceUnit, ModelTokenPriceUnitList,
+    ModelsGetBuiltInCatalogResult, ModelsListRequest, ModelsListResult,
     ModelsListTokenPriceUnitsResult, ProviderAddRequest, ProviderAddResult, ProviderEndpoint,
     ProviderGetEndpointRequest, ProviderStatus, ProviderSyncRequest, ProviderSyncResult,
     ProviderTokenAcquireRequest, ProviderTokenAcquireResult, ProviderTokenGetTokenResult,

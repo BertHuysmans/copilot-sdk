@@ -14636,6 +14636,11 @@ public sealed partial class PermissionRequestWorkflow : PermissionRequest
     [JsonPropertyName("approvalKey")]
     public required string ApprovalKey { get; set; }
 
+    /// <summary>Validated arguments supplied to the workflow run; omitted when none were supplied.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("args")]
+    public JsonElement? Args { get; set; }
+
     /// <summary>Whether this workflow is eligible for persistent approval.</summary>
     [JsonPropertyName("canPersistApproval")]
     public required bool CanPersistApproval { get; set; }
@@ -15250,6 +15255,11 @@ public sealed partial class PermissionPromptRequestWorkflow : PermissionPromptRe
     /// <summary>Canonical key used for scoped workflow approvals.</summary>
     [JsonPropertyName("approvalKey")]
     public required string ApprovalKey { get; set; }
+
+    /// <summary>Validated arguments supplied to the workflow run; omitted when none were supplied.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("args")]
+    public JsonElement? Args { get; set; }
 
     /// <summary>Assisted-approval judge information for this request; present only in assisted mode.</summary>
     [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]

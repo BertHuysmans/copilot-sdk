@@ -61,7 +61,13 @@ public record SessionMetadataSnapshotResult(
     @JsonProperty("indexedSearch") IndexedSearchState indexedSearch,
     /** Public-facing workspace metadata for this session, or null if the session has no associated workspace. Excludes runtime-internal fields (GitHub IDs, summary count, internal flags). */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    @JsonProperty("workspace") SessionMetadataSnapshotResultWorkspace workspace
+    @JsonProperty("workspace") SessionMetadataSnapshotResultWorkspace workspace,
+    /** True while the host that created this session authoritatively trusts its workspace root (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the persisted trusted-folder list. Working-directory changes outside that root revoke it. Omitted by runtimes that do not report it. */
+    @JsonProperty("authoritativeWorkspaceTrust") Boolean authoritativeWorkspaceTrust,
+    /** Whether this session discovers repository and workspace configuration (instructions, agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that do not report it. */
+    @JsonProperty("enableConfigDiscovery") Boolean enableConfigDiscovery,
+    /** Whether policy allows third-party MCP servers for this session. Omitted when the session has no MCP host, or by runtimes that do not report it. */
+    @JsonProperty("mcp3pEnabled") Boolean mcp3pEnabled
 ) {
 
     /** Public-facing projection of workspace metadata for SDK / TUI consumers */
@@ -282,6 +288,9 @@ public record SessionMetadataSnapshotResult(
         private IndexedSearchState indexedSearch;
         private SessionMetadataSnapshotResultWorkspace workspace;
         private boolean $presence16;
+        private Boolean authoritativeWorkspaceTrust;
+        private Boolean enableConfigDiscovery;
+        private Boolean mcp3pEnabled;
 
         /**
          * Sets the {@code sessionId} property.
@@ -474,6 +483,39 @@ public record SessionMetadataSnapshotResult(
         }
 
         /**
+         * Sets the {@code authoritativeWorkspaceTrust} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder authoritativeWorkspaceTrust(Boolean value) {
+            this.authoritativeWorkspaceTrust = value;
+            return this;
+        }
+
+        /**
+         * Sets the {@code enableConfigDiscovery} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder enableConfigDiscovery(Boolean value) {
+            this.enableConfigDiscovery = value;
+            return this;
+        }
+
+        /**
+         * Sets the {@code mcp3pEnabled} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder mcp3pEnabled(Boolean value) {
+            this.mcp3pEnabled = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
@@ -490,7 +532,7 @@ public record SessionMetadataSnapshotResult(
             if (currentMode == null) throw new IllegalStateException("Missing required property: currentMode");
             if (!$presence14) throw new IllegalStateException("Missing required property: sessionLimits");
             if (!$presence16) throw new IllegalStateException("Missing required property: workspace");
-            return new SessionMetadataSnapshotResult(sessionId, runtimeInstanceId, startTime, modifiedTime, isRemote, alreadyInUse, workspacePath, initialName, clientName, remoteMetadata, summary, workingDirectory, currentMode, selectedModel, sessionLimits, indexedSearch, workspace);
+            return new SessionMetadataSnapshotResult(sessionId, runtimeInstanceId, startTime, modifiedTime, isRemote, alreadyInUse, workspacePath, initialName, clientName, remoteMetadata, summary, workingDirectory, currentMode, selectedModel, sessionLimits, indexedSearch, workspace, authoritativeWorkspaceTrust, enableConfigDiscovery, mcp3pEnabled);
         }
     }
 }

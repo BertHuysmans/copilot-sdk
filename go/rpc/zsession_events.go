@@ -5437,6 +5437,8 @@ func (PermissionPromptRequestURL) Kind() PermissionPromptRequestKind {
 type PermissionPromptRequestWorkflow struct {
 	// Canonical key used for scoped workflow approvals
 	ApprovalKey string `json:"approvalKey"`
+	// Validated arguments supplied to the workflow run; omitted when none were supplied
+	Args any `json:"args,omitempty"`
 	// Assisted-approval judge information for this request; present only in assisted mode.
 	// Experimental: AssistedApproval is part of an experimental API and may change or be removed.
 	AssistedApproval *PermissionAssistedApproval `json:"assistedApproval,omitempty"`
@@ -5778,6 +5780,8 @@ func (PermissionRequestURL) Kind() PermissionRequestKind {
 type PermissionRequestWorkflow struct {
 	// Canonical key used for scoped workflow approvals
 	ApprovalKey string `json:"approvalKey"`
+	// Validated arguments supplied to the workflow run; omitted when none were supplied
+	Args any `json:"args,omitempty"`
 	// Whether this workflow is eligible for persistent approval
 	CanPersistApproval bool `json:"canPersistApproval"`
 	// Workflow-declared AI-credit limit before any run/resume caller override is applied.

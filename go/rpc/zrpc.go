@@ -22274,6 +22274,15 @@ type ModelProviderDescriptor struct {
 	Ordering int64 `json:"ordering"`
 }
 
+// Selection IDs from the session's completed provider catalog discovery.
+// Experimental: ModelProviderDiscoveredModelsResult is part of an experimental API and may
+// change or be removed.
+type ModelProviderDiscoveredModelsResult struct {
+	// Discovered provider selection IDs in registry insertion order. Excludes explicitly
+	// configured model rows. Empty when discovery has registered no models.
+	SelectionIDs []string `json:"selectionIds"`
+}
+
 // Provider discovery parameters.
 // Experimental: ModelProviderDiscoverRequest is part of an experimental API and may change
 // or be removed.
@@ -33574,10 +33583,19 @@ type SessionMetadataSnapshot struct {
 	// Local consumers may surface a confirmation prompt before fully attaching. Always false
 	// for new sessions.
 	AlreadyInUse bool `json:"alreadyInUse"`
+	// True while the host that created this session authoritatively trusts its workspace root
+	// (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the
+	// persisted trusted-folder list. Working-directory changes outside that root revoke it.
+	// Omitted by runtimes that do not report it.
+	AuthoritativeWorkspaceTrust *bool `json:"authoritativeWorkspaceTrust,omitempty"`
 	// Runtime client name associated with the session (telemetry identifier).
 	ClientName *string `json:"clientName,omitempty"`
 	// The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot')
 	CurrentMode MetadataSnapshotCurrentMode `json:"currentMode"`
+	// Whether this session discovers repository and workspace configuration (instructions,
+	// agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that
+	// do not report it.
+	EnableConfigDiscovery *bool `json:"enableConfigDiscovery,omitempty"`
 	// Live indexed-search state for this session activation. Omitted by runtimes that do not
 	// expose indexed-search status; absence does not indicate enablement.
 	IndexedSearch *IndexedSearchState `json:"indexedSearch,omitempty"`
@@ -33587,6 +33605,9 @@ type SessionMetadataSnapshot struct {
 	// Whether this is a remote session (i.e., one whose runtime executes elsewhere and is
 	// steered through this process)
 	IsRemote bool `json:"isRemote"`
+	// Whether policy allows third-party MCP servers for this session. Omitted when the session
+	// has no MCP host, or by runtimes that do not report it.
+	Mcp3pEnabled *bool `json:"mcp3pEnabled,omitempty"`
 	// ISO 8601 timestamp of when the session's persisted state was last modified on disk. For
 	// new sessions, equals startTime. For resumed sessions, reflects the previous modification
 	// time at construction.
@@ -41494,6 +41515,9 @@ type UserSettingsLoadForWorkingDirectoryResult map[string]any
 // Experimental: UserSettingsLoadRepoRequest is part of an experimental API and may change
 // or be removed.
 type UserSettingsLoadRepoRequest struct {
+	// Host home directory and hook environment to resolve the repository settings with. Omit it
+	// to use the server's home directory and startup environment.
+	Context *UserSettingsHostContext `json:"context,omitempty"`
 	// Absolute path of the repository root whose settings to read. When this is the user's home
 	// directory, the Claude-compatible configuration is skipped, so a home-directory session
 	// does not inherit a personal config as if it were repository policy.
@@ -70906,6 +70930,26 @@ func (a *ProvidersModelsAPI) List(ctx context.Context, params *ModelProviderMode
 		return nil, err
 	}
 	var result DiscoveredModelList
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ListDiscovered lists provider selection IDs already registered by catalog discovery in
+// this session, in registry insertion order. Excludes explicitly configured model rows.
+// Does not fetch catalogs, run discovery, or change model selection.
+//
+// RPC method: session.providers.models.listDiscovered.
+//
+// Returns: Selection IDs from the session's completed provider catalog discovery.
+func (a *ProvidersModelsAPI) ListDiscovered(ctx context.Context) (*ModelProviderDiscoveredModelsResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.providers.models.listDiscovered", req)
+	if err != nil {
+		return nil, err
+	}
+	var result ModelProviderDiscoveredModelsResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}

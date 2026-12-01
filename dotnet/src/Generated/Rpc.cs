@@ -15644,6 +15644,11 @@ internal sealed class UserSettingsLoadRepoResult
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 internal sealed class UserSettingsLoadRepoRequest
 {
+    /// <summary>Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.</summary>
+    [JsonPropertyName("context")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UserSettingsHostContext? Context { get; set; }
+
     /// <summary>Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy.</summary>
     [JsonPropertyName("repoRoot")]
     public string RepoRoot { get; set; } = string.Empty;
@@ -37070,6 +37075,24 @@ internal sealed class ModelProviderModelsListRequest
     public string SessionId { get; set; } = string.Empty;
 }
 
+/// <summary>Selection IDs from the session's completed provider catalog discovery.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+public sealed class ModelProviderDiscoveredModelsResult
+{
+    /// <summary>Discovered provider selection IDs in registry insertion order. Excludes explicitly configured model rows. Empty when discovery has registered no models.</summary>
+    [JsonPropertyName("selectionIds")]
+    public IList<string> SelectionIds { get => field ??= []; set; }
+}
+
+/// <summary>Identifies the target session.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionProvidersModelsListDiscoveredRequest
+{
+    /// <summary>Target session identifier.</summary>
+    [JsonPropertyName("sessionId")]
+    public string SessionId { get; set; } = string.Empty;
+}
+
 /// <summary>Provider configuration prepared from a discovered model. Preparing a plan changes nothing: it neither registers the model with the session nor writes durable configuration. To apply it, pass `provider` and `model` to `session.provider.add`, omitting whichever the dispositions report as already configured.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 public sealed class ModelProviderConfigurationPlan
@@ -49749,6 +49772,11 @@ public sealed class SessionMetadataSnapshot
     [JsonPropertyName("alreadyInUse")]
     public bool AlreadyInUse { get; set; }
 
+    /// <summary>True while the host that created this session authoritatively trusts its workspace root (for example, `--trust-folder` or SDK `trustWorkingDirectory`), independent of the persisted trusted-folder list. Working-directory changes outside that root revoke it. Omitted by runtimes that do not report it.</summary>
+    [JsonPropertyName("authoritativeWorkspaceTrust")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AuthoritativeWorkspaceTrust { get; set; }
+
     /// <summary>Runtime client name associated with the session (telemetry identifier).</summary>
     [JsonPropertyName("clientName")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -49757,6 +49785,11 @@ public sealed class SessionMetadataSnapshot
     /// <summary>The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot').</summary>
     [JsonPropertyName("currentMode")]
     public MetadataSnapshotCurrentMode CurrentMode { get; set; }
+
+    /// <summary>Whether this session discovers repository and workspace configuration (instructions, agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that do not report it.</summary>
+    [JsonPropertyName("enableConfigDiscovery")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? EnableConfigDiscovery { get; set; }
 
     /// <summary>Live indexed-search state for this session activation. Omitted by runtimes that do not expose indexed-search status; absence does not indicate enablement.</summary>
     [JsonPropertyName("indexedSearch")]
@@ -49771,6 +49804,11 @@ public sealed class SessionMetadataSnapshot
     /// <summary>Whether this is a remote session (i.e., one whose runtime executes elsewhere and is steered through this process).</summary>
     [JsonPropertyName("isRemote")]
     public bool IsRemote { get; set; }
+
+    /// <summary>Whether policy allows third-party MCP servers for this session. Omitted when the session has no MCP host, or by runtimes that do not report it.</summary>
+    [JsonPropertyName("mcp3pEnabled")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Mcp3pEnabled { get; set; }
 
     /// <summary>ISO 8601 timestamp of when the session's persisted state was last modified on disk. For new sessions, equals startTime. For resumed sessions, reflects the previous modification time at construction.</summary>
     [JsonPropertyName("modifiedTime")]
@@ -83034,13 +83072,14 @@ public sealed class ServerUserSettingsApi
 
     /// <summary>Reads a repository's checked-in settings document as stored, normalized, together with any diagnostic raised while reading it. This is the repository half of the layering `user.settings.get` reports: `user.settings.loadWithWarning` reads the user's own document, and this reads the one a repository checks in to govern the keys `user.settings.listGovernanceKeys` lists as repo-governable. A document that fails to parse, or that sets a key a repository may not govern, is reported through `warning` while the settings that did load are still returned, so a consumer surfaces the diagnostic and continues rather than failing the session. When `repoRoot` is the user's home directory the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as repository policy.</summary>
     /// <param name="repoRoot">Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy.</param>
+    /// <param name="context">Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
     /// <returns>A repository's settings as stored, together with any diagnostic raised while reading them.</returns>
-    internal async Task<UserSettingsLoadRepoResult> LoadRepoAsync(string repoRoot, CancellationToken cancellationToken = default)
+    internal async Task<UserSettingsLoadRepoResult> LoadRepoAsync(string repoRoot, UserSettingsHostContext? context = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
 
-        var request = new UserSettingsLoadRepoRequest { RepoRoot = repoRoot };
+        var request = new UserSettingsLoadRepoRequest { RepoRoot = repoRoot, Context = context };
         return await CopilotClient.InvokeRpcAsync<UserSettingsLoadRepoResult>(_rpc, "user.settings.loadRepo", [request], cancellationToken);
     }
 
@@ -89570,6 +89609,17 @@ public sealed class ProvidersModelsApi
 
         var request = new ModelProviderModelsListRequest { SessionId = _session.SessionId, Instance = instance };
         return await CopilotClient.InvokeRpcAsync<DiscoveredModelList>(_session.Rpc, "session.providers.models.list", [request], cancellationToken);
+    }
+
+    /// <summary>Lists provider selection IDs already registered by catalog discovery in this session, in registry insertion order. Excludes explicitly configured model rows. Does not fetch catalogs, run discovery, or change model selection.</summary>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    /// <returns>Selection IDs from the session's completed provider catalog discovery.</returns>
+    public async Task<ModelProviderDiscoveredModelsResult> ListDiscoveredAsync(CancellationToken cancellationToken = default)
+    {
+        _session.ThrowIfDisposed();
+
+        var request = new SessionProvidersModelsListDiscoveredRequest { SessionId = _session.SessionId };
+        return await CopilotClient.InvokeRpcAsync<ModelProviderDiscoveredModelsResult>(_session.Rpc, "session.providers.models.listDiscovered", [request], cancellationToken);
     }
 
     /// <summary>Translates a discovered model into the provider and model configuration needed to use it, and reports whether each is already registered in this session. Prepares only: it registers nothing, writes nothing, and performs no provider requests.</summary>
@@ -96675,6 +96725,7 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(ModelProviderDescriptor))]
 [JsonSerializable(typeof(ModelProviderDiscoverRequest))]
 [JsonSerializable(typeof(ModelProviderDiscoverResult))]
+[JsonSerializable(typeof(ModelProviderDiscoveredModelsResult))]
 [JsonSerializable(typeof(ModelProviderGetStatusRequest))]
 [JsonSerializable(typeof(ModelProviderInstance))]
 [JsonSerializable(typeof(ModelProviderInstanceReference))]
@@ -97396,6 +97447,7 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(SessionProvidersGetCatalogRequest))]
 [JsonSerializable(typeof(SessionProvidersModelsDiagnoseRequest))]
 [JsonSerializable(typeof(SessionProvidersModelsDiagnoseResult))]
+[JsonSerializable(typeof(SessionProvidersModelsListDiscoveredRequest))]
 [JsonSerializable(typeof(SessionPruneResult))]
 [JsonSerializable(typeof(SessionQueueClearRequest))]
 [JsonSerializable(typeof(SessionQueueEnqueueResumePendingRequest))]

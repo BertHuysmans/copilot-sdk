@@ -25,7 +25,9 @@ import javax.annotation.processing.Generated;
 @JsonIgnoreProperties(ignoreUnknown = true)
 record UserSettingsLoadRepoParams(
     /** Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy. */
-    @JsonProperty("repoRoot") String repoRoot
+    @JsonProperty("repoRoot") String repoRoot,
+    /** Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment. */
+    @JsonProperty("context") UserSettingsHostContext context
 ) {
 
     /**
@@ -48,6 +50,7 @@ record UserSettingsLoadRepoParams(
     public static final class Builder {
         private Builder() {}
         private String repoRoot;
+        private UserSettingsHostContext context;
 
         /**
          * Sets the {@code repoRoot} property.
@@ -61,6 +64,17 @@ record UserSettingsLoadRepoParams(
         }
 
         /**
+         * Sets the {@code context} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder context(UserSettingsHostContext value) {
+            this.context = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
@@ -68,7 +82,7 @@ record UserSettingsLoadRepoParams(
          */
         public UserSettingsLoadRepoParams build() {
             if (repoRoot == null) throw new IllegalStateException("Missing required property: repoRoot");
-            return new UserSettingsLoadRepoParams(repoRoot);
+            return new UserSettingsLoadRepoParams(repoRoot, context);
         }
     }
 }
