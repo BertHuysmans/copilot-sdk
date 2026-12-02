@@ -3511,8 +3511,7 @@ impl Client {
         params: Option<serde_json::Value>,
     ) -> Result<T> {
         let method = self.request_method(method)?;
-        let is_repo_settings_write =
-            matches!(method, "repo.settings.writeKey" | "repo.settings.writeAll");
+        let preserve_error_text = Self::preserve_rpc_error_text(method);
         let session_id = params
             .as_ref()
             .and_then(|params| params.get("sessionId"))
@@ -3520,7 +3519,7 @@ impl Client {
             .map(SessionId::from);
         let mut response = self.inner.rpc.send_raw_request(method, params).await?;
         if let Some(error) = response.error.take() {
-            return Err(Self::call_error(error, session_id, is_repo_settings_write));
+            return Err(Self::call_error(error, session_id, preserve_error_text));
         }
         response.deserialize()
     }
@@ -3546,8 +3545,7 @@ impl Client {
     ) -> Result<impl std::future::Future<Output = Result<serde_json::Value>> + Send + 'static + use<>>
     {
         let method = self.request_method(method)?;
-        let is_repo_settings_write =
-            matches!(method, "repo.settings.writeKey" | "repo.settings.writeAll");
+        let preserve_error_text = Self::preserve_rpc_error_text(method);
         let session_id = params
             .as_ref()
             .and_then(|p| p.get("sessionId"))
@@ -3557,7 +3555,7 @@ impl Client {
             .inner
             .rpc
             .begin_request_with_inline_callback(method, params, None)?;
-        Ok(async move { Self::call_result(request.await?, session_id, is_repo_settings_write) })
+        Ok(async move { Self::call_result(request.await?, session_id, preserve_error_text) })
     }
 
     /// Detach `session_id`. `registration` is the caller's own registration
@@ -3631,19 +3629,25 @@ impl Client {
             .and_then(|v| v.as_str())
             .map(SessionId::from);
         let request = self.request_method(method).map(|method| {
-            let is_repo_settings_write =
-                matches!(method, "repo.settings.writeKey" | "repo.settings.writeAll");
+            let preserve_error_text = Self::preserve_rpc_error_text(method);
             let request =
                 self.inner
                     .rpc
                     .send_request_with_inline_callback(method, params, inline_callback);
-            (request, is_repo_settings_write)
+            (request, preserve_error_text)
         });
         async move {
-            let (request, is_repo_settings_write) = request?;
+            let (request, preserve_error_text) = request?;
             let response = request.await?;
-            Self::call_result(response, session_id, is_repo_settings_write)
+            Self::call_result(response, session_id, preserve_error_text)
         }
+    }
+
+    fn preserve_rpc_error_text(method: &str) -> bool {
+        matches!(
+            method,
+            "repo.settings.writeKey" | "repo.settings.writeAll" | "providers.resolveContext"
+        )
     }
 
     fn request_method<'a>(&self, method: &'a str) -> Result<&'a str> {
@@ -3687,10 +3691,10 @@ impl Client {
     fn call_result(
         response: JsonRpcResponse,
         session_id: Option<SessionId>,
-        is_repo_settings_write: bool,
+        preserve_error_text: bool,
     ) -> Result<serde_json::Value> {
         if let Some(err) = response.error {
-            return Err(Self::call_error(err, session_id, is_repo_settings_write));
+            return Err(Self::call_error(err, session_id, preserve_error_text));
         }
         Ok(response.result.unwrap_or(serde_json::Value::Null))
     }
@@ -3698,7 +3702,7 @@ impl Client {
     fn call_error(
         error: JsonRpcError,
         session_id: Option<SessionId>,
-        is_repo_settings_write: bool,
+        preserve_error_text: bool,
     ) -> Error {
         let structured_session_absence = error
             .data
@@ -3711,9 +3715,9 @@ impl Client {
             Some(("Request session.delete" | "Request sessions.delete", reason)) => reason,
             _ => message,
         };
-        // Repository paths can contain these messages without referring to a session.
+        // Repository paths and provider names can contain these messages without referring to a session.
         // Structured absence errors must retain the data their callers inspect.
-        if !is_repo_settings_write
+        if !preserve_error_text
             && !structured_session_absence
             && (message.contains("Session not found")
                 || delete_reason.starts_with("Session file not found for "))

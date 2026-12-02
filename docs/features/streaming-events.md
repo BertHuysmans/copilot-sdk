@@ -617,12 +617,14 @@ An error occurred during session processing.
 | Data Field | Type | Required | Description |
 |------------|------|----------|-------------|
 | `errorType` | `string` | ✅ | Error category (e.g., `"authentication"`, `"quota"`, `"rate_limit"`) |
-| `errorCode` | `string` | | Fine-grained classification, an extensible string (e.g., `"no_account"` when the session has no account to send with, `"rate_limited"`) |
+| `errorCode` | `string` | | Fine-grained classification, an extensible string (e.g., `"no_account"` when the session has no account to send with, `"rate_limited"`, `"empty_turn"`) |
 | `message` | `string` | ✅ | Human-readable error message |
 | `remediation` | `string` | | Action the user must take to recover, when the runtime knows one (e.g., `"sign_in"`) |
 | `stack` | `string` | | Error stack trace |
 | `statusCode` | `number` | | HTTP status code from the upstream request |
 | `providerCallId` | `string` | | GitHub request tracing ID for server-side log correlation |
+
+When a non-cancelled accepted user turn ends without visible output or another session error, the runtime emits `errorType: "query"` with `errorCode: "empty_turn"`. If static system messages and tool definitions exceed the model's context budget, the code is `"static_context_blocked"` instead. Use these codes to distinguish the conditions without parsing `message`. The static-context-blocked message does not suggest retrying the same turn.
 
 ### `session.compaction_start`
 
@@ -1089,7 +1091,7 @@ This table lists every event type documented on this page with its key `data` pa
 | `tool.execution_progress` | ✅ | Tool | `toolCallId`, `progressMessage` |
 | `tool.execution_complete` | | Tool | `toolCallId`, `success`, `result?`, `error?` |
 | `session.idle` | ✅ | Session | `aborted?`, `mode?` |
-| `session.error` | | Session | `errorType`, `message`, `statusCode?` |
+| `session.error` | | Session | `errorType`, `errorCode?`, `message`, `statusCode?` |
 | `session.compaction_start` | | Session | *(empty)* |
 | `session.compaction_complete` | | Session | `success`, `preCompactionTokens?`, `summaryContent?` |
 | `session.title_changed` | ✅ | Session | `title` |

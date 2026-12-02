@@ -156,7 +156,7 @@ fn session_not_found_rpc_errors_preserve_the_requested_id() {
 
 #[test]
 fn session_not_found_text_does_not_reclassify_unrelated_rpc_errors() {
-    for (message, is_repo_settings_write) in [
+    for (message, preserve_error_text) in [
         ("Cannot write settings in /repos/Session not found", true),
         ("Session file not found for repository settings path", true),
         (
@@ -171,9 +171,50 @@ fn session_not_found_text_does_not_reclassify_unrelated_rpc_errors() {
                 data: None,
             },
             None,
-            is_repo_settings_write,
+            preserve_error_text,
         );
         assert_eq!(error.kind(), &ErrorKind::Rpc { code: -32603 }, "{message}");
+    }
+}
+
+#[tokio::test]
+async fn provider_context_errors_preserve_provider_names() {
+    let (_temp, client, server) = entra_transport(types::EntraAuthOptions::new("host-client"));
+    let message = r#"Provider "Session not found" uses a stored API key, but secure storage has no key for it"#;
+    server
+        .register_request_handler(
+            "providers.resolveContext",
+            Arc::new(move |_| {
+                Box::pin(async move {
+                    Err(Error::from_rpc(
+                        -32603,
+                        format!("Request providers.resolveContext failed with message: {message}"),
+                        None,
+                    ))
+                })
+            }),
+        )
+        .unwrap();
+    let errors = [
+        client
+            .call("providers.resolveContext", None)
+            .await
+            .unwrap_err(),
+        client
+            .begin_call("providers.resolveContext", None)
+            .unwrap()
+            .await
+            .unwrap_err(),
+        client
+            .call_typed::<serde_json::Value>("providers.resolveContext", None)
+            .await
+            .unwrap_err(),
+    ];
+    client.force_stop();
+    server.force_close();
+    for error in errors {
+        assert_eq!(error.kind(), &ErrorKind::Rpc { code: -32603 }, "{error}");
+        assert!(error.to_string().contains(message), "{error}");
     }
 }
 

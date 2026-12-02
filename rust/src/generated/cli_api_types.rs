@@ -16,6 +16,8 @@ use crate::types::SessionId;
 
 /// JSON-RPC method name constants.
 pub mod rpc_methods {
+    /// `providers.resolveContext`
+    pub const PROVIDERS_RESOLVECONTEXT: &str = "providers.resolveContext";
     /// `ahp.connections.createSession`
     pub const AHP_CONNECTIONS_CREATESESSION: &str = "ahp.connections.createSession";
     /// `ahp.connections.selectSession`
@@ -1563,6 +1565,52 @@ pub struct ProtocolSystemMessageReplaceConfig {
 }
 crate::record_serde::wire_record!(ProtocolSystemMessageReplaceConfig { content: "content", content_blocks: "contentBlocks" if is_none, mode: "mode" });
 
+/// Inputs for resolving a host provider context.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ProviderContextResolveRequest {
+    /// Model selected by the host, when present.
+    pub cli_model: Option<String>,
+    /// Whether the host selected the path explicitly.
+    pub is_explicit_source: bool,
+    /// Path to the host's provider configuration file.
+    pub path: String,
+}
+crate::record_serde::wire_record!(ProviderContextResolveRequest { cli_model: "cliModel" if is_none, is_explicit_source: "isExplicitSource", path: "path" });
+
+/// Provider context and diagnostics for the host.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ProviderContextResolveResult {
+    /// Whether a provider context was configured.
+    pub configured: bool,
+    /// Opaque identifier of the configured provider context.
+    pub context_id: Option<String>,
+    /// Provider configuration errors.
+    pub errors: Vec<String>,
+    /// Whether GHES credentials were ignored because offline mode is disabled.
+    pub ghes_credentials_ignored_offline_off: bool,
+    /// Whether the provider is a GHES provider.
+    pub is_ghes: bool,
+    /// Selected model identifier, when present.
+    pub model_id: Option<String>,
+    /// Nonfatal diagnostics.
+    pub warnings: Vec<String>,
+}
+crate::record_serde::wire_record!(ProviderContextResolveResult { configured: "configured", context_id: "contextId" if is_none, errors: "errors", ghes_credentials_ignored_offline_off: "ghesCredentialsIgnoredOfflineOff", is_ghes: "isGhes", model_id: "modelId" if is_none, warnings: "warnings" });
+
 /// Existing result of the sandbox operation on its original transport owner.
 ///
 /// <div class="warning">
@@ -1728,6 +1776,33 @@ pub struct McpGitHubAuthPrepareResult {
 crate::record_serde::wire_record!(McpGitHubAuthPrepareResult {
     additional_config_json: "additionalConfigJson"
 });
+
+/// Provider context and diagnostics for the host.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct ProvidersResolveContextResult {
+    /// Whether a provider context was configured.
+    pub configured: bool,
+    /// Opaque identifier of the configured provider context.
+    pub context_id: Option<String>,
+    /// Provider configuration errors.
+    pub errors: Vec<String>,
+    /// Whether GHES credentials were ignored because offline mode is disabled.
+    pub ghes_credentials_ignored_offline_off: bool,
+    /// Whether the provider is a GHES provider.
+    pub is_ghes: bool,
+    /// Selected model identifier, when present.
+    pub model_id: Option<String>,
+    /// Nonfatal diagnostics.
+    pub warnings: Vec<String>,
+}
+crate::record_serde::wire_record!(ProvidersResolveContextResult { configured: "configured", context_id: "contextId" if is_none, errors: "errors", ghes_credentials_ignored_offline_off: "ghesCredentialsIgnoredOfflineOff", is_ghes: "isGhes", model_id: "modelId" if is_none, warnings: "warnings" });
 
 /// A session created at the remote source and its refreshed connection snapshot.
 ///

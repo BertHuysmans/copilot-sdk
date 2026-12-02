@@ -4,10 +4,12 @@ import json
 import typing
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from inspect import Parameter, signature
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from copilot._generated import rpc as generated_rpc
 from copilot._generated.rpc import (
     CustomizationReloadOutcome,
     CustomizationReloadStatus,
@@ -16,6 +18,7 @@ from copilot._generated.rpc import (
     FetchSendResult,
     MetadataSnapshotCurrentMode,
     PlanSQLTodosRow,
+    RPC,
     SessionMetadataSnapshot,
     ToolsApi,
     ToolsExecuteRequest,
@@ -92,6 +95,60 @@ from copilot.rpc import (
     UserSettingsLoadRepoResult,
     UserSettingsRepoHookSources,
 )
+
+
+def test_rpc_third_party_policy_preserves_positional_arguments():
+    parameters = signature(RPC).parameters
+    old_positional = [
+        name
+        for name, parameter in parameters.items()
+        if parameter.kind == Parameter.POSITIONAL_OR_KEYWORD
+        and name != "session_mcp_get_third_party_policy_result"
+    ]
+    values = [object() for _ in old_positional]
+    rpc = RPC(*values, session_mcp_get_third_party_policy_result=True)
+
+    for name in (
+        "session_mcp_external_client_exchange_result",
+        "session_mcp_ide_state_result",
+        "session_mcp_inspect_configuration_request",
+    ):
+        assert getattr(rpc, name) is values[old_positional.index(name)]
+    assert rpc.session_mcp_get_third_party_policy_result is True
+    assert parameters["session_mcp_get_third_party_policy_result"].kind == Parameter.KEYWORD_ONLY
+
+
+def test_rpc_third_party_policy_serialization(monkeypatch):
+    placeholder = Mock()
+    placeholder.to_dict.return_value = None
+    for name in (
+        "_to_provider_endpoint_type",
+        "from_bool",
+        "from_dict",
+        "from_int",
+        "from_list",
+        "from_str",
+        "to_class",
+        "to_enum",
+    ):
+        original = getattr(generated_rpc, name)
+
+        def allow_placeholder(*args, original=original):
+            return None if args[-1] is placeholder else original(*args)
+
+        monkeypatch.setattr(generated_rpc, name, allow_placeholder)
+
+    positional_count = sum(
+        parameter.kind == Parameter.POSITIONAL_OR_KEYWORD
+        for parameter in signature(RPC).parameters.values()
+    )
+    arguments = [placeholder] * positional_count
+    omitted = RPC(*arguments)
+    disabled = RPC(*arguments, session_mcp_get_third_party_policy_result=False)
+
+    assert omitted.session_mcp_get_third_party_policy_result is None
+    assert "SessionMcpGetThirdPartyPolicyResult" not in omitted.to_dict()
+    assert disabled.to_dict()["SessionMcpGetThirdPartyPolicyResult"] is False
 
 
 def test_extension_sources_preserve_existing_positional_arguments():

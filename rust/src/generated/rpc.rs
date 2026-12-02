@@ -292,6 +292,10 @@ pub const SESSION_METHOD_PATHS: &[(&str, &[&str])] = &[
         "session.mcp.inspectConfiguration",
         &["mcp", "inspectConfiguration"],
     ),
+    (
+        "session.mcp.getThirdPartyPolicy",
+        &["mcp", "getThirdPartyPolicy"],
+    ),
     ("session.eventLog.publish", &["eventLog", "publish"]),
     ("session.eventLog.read", &["eventLog", "read"]),
     ("session.eventLog.tail", &["eventLog", "tail"]),
@@ -11528,6 +11532,35 @@ impl<'a> ClientRpcProviders<'a> {
         ClientRpcProvidersConfig {
             client: self.client,
         }
+    }
+
+    /// Resolves the host provider context and its diagnostics before creating a session.
+    ///
+    /// Wire method: `providers.resolveContext`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Inputs for resolving a host provider context.
+    ///
+    /// # Returns
+    ///
+    /// Provider context and diagnostics for the host.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub(crate) async fn resolve_context(
+        &self,
+        params: ProviderContextResolveRequest,
+    ) -> Result<ProviderContextResolveResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::PROVIDERS_RESOLVECONTEXT, Some(wire_params))
+            .await
     }
 }
 
@@ -23296,6 +23329,34 @@ impl<'a> SessionRpcMcp<'a> {
             .client()
             .call_typed(
                 rpc_methods::SESSION_MCP_INSPECTCONFIGURATION,
+                Some(wire_params),
+            )
+            .await
+    }
+
+    /// Reads whether the session's current account policy permits third-party MCP servers without starting servers.
+    ///
+    /// Wire method: `session.mcp.getThirdPartyPolicy`.
+    ///
+    /// # Returns
+    ///
+    /// Whether the session permits third-party MCP servers.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn get_third_party_policy(
+        &self,
+    ) -> Result<SessionMcpGetThirdPartyPolicyResult, Error> {
+        let wire_params = serde_json::json!({ "sessionId": self.session.id() });
+        self.session
+            .client()
+            .call_typed(
+                rpc_methods::SESSION_MCP_GETTHIRDPARTYPOLICY,
                 Some(wire_params),
             )
             .await

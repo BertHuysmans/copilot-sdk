@@ -7,6 +7,7 @@
 
 package com.microsoft.copilot.generated.rpc;
 
+import com.microsoft.copilot.CopilotExperimental;
 import java.util.concurrent.CompletableFuture;
 import javax.annotation.processing.Generated;
 
@@ -27,6 +28,17 @@ public final class ServerProvidersApi {
     ServerProvidersApi(RpcCaller caller) {
         this.caller = caller;
         this.config = new ServerProvidersConfigApi(caller);
+    }
+
+    /**
+     * Resolves the host provider context and its diagnostics before creating a session.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    CompletableFuture<ProviderContextResolveResult> resolveContext(ProvidersResolveContextParams params) {
+        return caller.invoke("providers.resolveContext", params, ProviderContextResolveResult.class);
     }
 
 }

@@ -11088,6 +11088,14 @@ export type SessionMcpOauthTestConnectionResult =
 /** @experimental */
 export type SessionMcpOauthStoreKeyResult = string;
 /**
+ * Whether the session permits third-party MCP servers.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "SessionMcpGetThirdPartyPolicyResult".
+ */
+/** @experimental */
+export type SessionMcpGetThirdPartyPolicyResult = boolean;
+/**
  * The number of running background agents (task-registry agents) that were cancelled.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -42634,6 +42642,10 @@ export interface PluginUpdateAllEntry {
    */
   skillsInstalled?: number;
   /**
+   * Whether the plugin's installed content or persisted metadata actually changed (success only). Absent on older runtimes.
+   */
+  changed?: boolean;
+  /**
    * Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none.
    */
   warnings?: string[];
@@ -42704,6 +42716,10 @@ export interface PluginUpdateResult {
    * Number of skills discovered and installed after the update
    */
   skillsInstalled: number;
+  /**
+   * Whether the plugin's installed content or persisted metadata actually changed. Absent on older runtimes.
+   */
+  changed?: boolean;
   /**
    * Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none.
    */
@@ -42896,6 +42912,66 @@ export interface ProviderAddResult {
    * Synthesized selectable model entries for the newly added BYOK models, each under its provider-qualified selection id (`provider/id`). Empty when only providers were added.
    */
   models: JsonValue[];
+}
+/**
+ * Inputs for resolving a host provider context.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ProviderContextResolveRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface ProviderContextResolveRequest {
+  /**
+   * Path to the host's provider configuration file.
+   */
+  path: string;
+  /**
+   * Whether the host selected the path explicitly.
+   */
+  isExplicitSource: boolean;
+  /**
+   * Model selected by the host, when present.
+   */
+  cliModel?: string;
+}
+/**
+ * Provider context and diagnostics for the host.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ProviderContextResolveResult".
+ */
+/** @experimental */
+/** @internal */
+export interface ProviderContextResolveResult {
+  /**
+   * Opaque identifier of the configured provider context.
+   */
+  contextId?: string;
+  /**
+   * Whether a provider context was configured.
+   */
+  configured: boolean;
+  /**
+   * Selected model identifier, when present.
+   */
+  modelId?: string;
+  /**
+   * Nonfatal diagnostics.
+   */
+  warnings: string[];
+  /**
+   * Provider configuration errors.
+   */
+  errors: string[];
+  /**
+   * Whether the provider is a GHES provider.
+   */
+  isGhes: boolean;
+  /**
+   * Whether GHES credentials were ignored because offline mode is disabled.
+   */
+  ghesCredentialsIgnoredOfflineOff: boolean;
 }
 /**
  * A snapshot of the provider endpoint the session is currently configured to talk to.
@@ -49495,6 +49571,10 @@ export interface SessionMetadataSnapshot {
    * Absolute path to the session's current working directory
    */
   workingDirectory: string;
+  /**
+   * Directory used by tool execution. May differ from workingDirectory after an execution-only move, without changing project configuration discovery. Omitted by older runtimes.
+   */
+  executionWorkingDirectory?: string;
   /**
    * The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot')
    */
@@ -61765,6 +61845,66 @@ export interface GitWorkingDirectoryContextResult {
   baseCommit?: string;
 }
 /**
+ * Provider context and diagnostics for the host.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ProvidersResolveContextResult".
+ */
+/** @experimental */
+/** @internal */
+export interface ProvidersResolveContextResult {
+  /**
+   * Opaque identifier of the configured provider context.
+   */
+  contextId?: string;
+  /**
+   * Whether a provider context was configured.
+   */
+  configured: boolean;
+  /**
+   * Selected model identifier, when present.
+   */
+  modelId?: string;
+  /**
+   * Nonfatal diagnostics.
+   */
+  warnings: string[];
+  /**
+   * Provider configuration errors.
+   */
+  errors: string[];
+  /**
+   * Whether the provider is a GHES provider.
+   */
+  isGhes: boolean;
+  /**
+   * Whether GHES credentials were ignored because offline mode is disabled.
+   */
+  ghesCredentialsIgnoredOfflineOff: boolean;
+}
+/**
+ * Inputs for resolving a host provider context.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "ProvidersResolveContextRequest".
+ */
+/** @experimental */
+/** @internal */
+export interface ProvidersResolveContextRequest {
+  /**
+   * Path to the host's provider configuration file.
+   */
+  path: string;
+  /**
+   * Whether the host selected the path explicitly.
+   */
+  isExplicitSource: boolean;
+  /**
+   * Model selected by the host, when present.
+   */
+  cliModel?: string;
+}
+/**
  * Saved configuration. Reading does not activate, select, or load a model.
  *
  * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
@@ -69533,6 +69673,18 @@ export function createInternalServerRpc(connection: MessageConnection) {
                 connection.sendRequest("git.reposFromRemotes", params),
         },
         /** @experimental */
+        providers: {
+            /**
+             * Resolves the host provider context and its diagnostics before creating a session.
+             *
+             * @param params Inputs for resolving a host provider context.
+             *
+             * @returns Provider context and diagnostics for the host.
+             */
+            resolveContext: async (params: ProvidersResolveContextRequest): Promise<ProvidersResolveContextResult> =>
+                connection.sendRequest("providers.resolveContext", params),
+        },
+        /** @experimental */
         ahp: {
             /** @experimental */
             connections: {
@@ -71860,6 +72012,13 @@ export function createSessionRpc(connection: MessageConnection, sessionId: strin
                 get: async (params: McpPromptsGetRequest): Promise<McpPromptsGetResult> =>
                     connection.sendRequest("session.mcp.prompts.get", { ...params, sessionId }),
             },
+            /**
+             * Reads whether the session's current account policy permits third-party MCP servers without starting servers.
+             *
+             * @returns Whether the session permits third-party MCP servers.
+             */
+            getThirdPartyPolicy: async (): Promise<SessionMcpGetThirdPartyPolicyResult> =>
+                connection.sendRequest("session.mcp.getThirdPartyPolicy", { sessionId }),
         },
         /** @experimental */
         eventLog: {

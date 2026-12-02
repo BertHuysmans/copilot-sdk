@@ -26096,6 +26096,9 @@ type PluginsUpdateRequest struct {
 // Experimental: PluginUpdateAllEntry is part of an experimental API and may change or be
 // removed.
 type PluginUpdateAllEntry struct {
+	// Whether the plugin's installed content or persisted metadata actually changed (success
+	// only). Absent on older runtimes.
+	Changed *bool `json:"changed,omitempty"`
 	// Error message (failure only)
 	Error *string `json:"error,omitempty"`
 	// Marketplace the plugin came from. Empty string ("") for direct installs.
@@ -26145,6 +26148,9 @@ type PluginUpdateCheckResult struct {
 // Experimental: PluginUpdateResult is part of an experimental API and may change or be
 // removed.
 type PluginUpdateResult struct {
+	// Whether the plugin's installed content or persisted metadata actually changed. Absent on
+	// older runtimes.
+	Changed *bool `json:"changed,omitempty"`
 	// Version after the update, when reported by the plugin manifest
 	NewVersion *string `json:"newVersion,omitempty"`
 	// Version that was previously installed, when available
@@ -26523,6 +26529,42 @@ type ProviderConfigAzure struct {
 	APIVersion *string `json:"apiVersion,omitempty"`
 }
 
+// Inputs for resolving a host provider context.
+// Experimental: ProviderContextResolveRequest is part of an experimental API and may change
+// or be removed.
+// Internal: ProviderContextResolveRequest is an internal SDK API and is not part of the
+// public surface.
+type ProviderContextResolveRequest struct {
+	// Model selected by the host, when present.
+	CLIModel *string `json:"cliModel,omitempty"`
+	// Whether the host selected the path explicitly.
+	IsExplicitSource bool `json:"isExplicitSource"`
+	// Path to the host's provider configuration file.
+	Path string `json:"path"`
+}
+
+// Provider context and diagnostics for the host.
+// Experimental: ProviderContextResolveResult is part of an experimental API and may change
+// or be removed.
+// Internal: ProviderContextResolveResult is an internal SDK API and is not part of the
+// public surface.
+type ProviderContextResolveResult struct {
+	// Whether a provider context was configured.
+	Configured bool `json:"configured"`
+	// Opaque identifier of the configured provider context.
+	ContextID *string `json:"contextId,omitempty"`
+	// Provider configuration errors.
+	Errors []string `json:"errors"`
+	// Whether GHES credentials were ignored because offline mode is disabled.
+	GhesCredentialsIgnoredOfflineOff bool `json:"ghesCredentialsIgnoredOfflineOff"`
+	// Whether the provider is a GHES provider.
+	IsGhes bool `json:"isGhes"`
+	// Selected model identifier, when present.
+	ModelID *string `json:"modelId,omitempty"`
+	// Nonfatal diagnostics.
+	Warnings []string `json:"warnings"`
+}
+
 // A snapshot of the provider endpoint the session is currently configured to talk to.
 // Experimental: ProviderEndpoint is part of an experimental API and may change or be
 // removed.
@@ -26756,6 +26798,28 @@ type ProviderSessionToken struct {
 	Model *string `json:"model,omitempty"`
 	// The short-lived token value.
 	Token string `json:"token"`
+}
+
+// Provider context and diagnostics for the host.
+// Experimental: ProvidersResolveContextResult is part of an experimental API and may change
+// or be removed.
+// Internal: ProvidersResolveContextResult is an internal SDK API and is not part of the
+// public surface.
+type ProvidersResolveContextResult struct {
+	// Whether a provider context was configured.
+	Configured bool `json:"configured"`
+	// Opaque identifier of the configured provider context.
+	ContextID *string `json:"contextId,omitempty"`
+	// Provider configuration errors.
+	Errors []string `json:"errors"`
+	// Whether GHES credentials were ignored because offline mode is disabled.
+	GhesCredentialsIgnoredOfflineOff bool `json:"ghesCredentialsIgnoredOfflineOff"`
+	// Whether the provider is a GHES provider.
+	IsGhes bool `json:"isGhes"`
+	// Selected model identifier, when present.
+	ModelID *string `json:"modelId,omitempty"`
+	// Nonfatal diagnostics.
+	Warnings []string `json:"warnings"`
 }
 
 // Result of adding a model to the saved provider configuration.
@@ -33081,6 +33145,11 @@ type SessionMCPExternalClientExchangeResult struct {
 	Value any `json:"value"`
 }
 
+// Whether the session permits third-party MCP servers.
+// Experimental: SessionMCPGetThirdPartyPolicyResult is part of an experimental API and may
+// change or be removed.
+type SessionMCPGetThirdPartyPolicyResult bool
+
 // Live IDE state. This state never restores a connection from session history.
 // Experimental: SessionMCPIdeStateResult is part of an experimental API and may change or
 // be removed.
@@ -33615,6 +33684,10 @@ type SessionMetadataSnapshot struct {
 	// agents, skills, hooks, MCP servers) from its working directory. Omitted by runtimes that
 	// do not report it.
 	EnableConfigDiscovery *bool `json:"enableConfigDiscovery,omitempty"`
+	// Directory used by tool execution. May differ from workingDirectory after an
+	// execution-only move, without changing project configuration discovery. Omitted by older
+	// runtimes.
+	ExecutionWorkingDirectory *string `json:"executionWorkingDirectory,omitempty"`
 	// Live indexed-search state for this session activation. Omitted by runtimes that do not
 	// expose indexed-search status; absence does not indicate enablement.
 	IndexedSearch *IndexedSearchState `json:"indexedSearch,omitempty"`
@@ -61896,6 +61969,32 @@ func (s *InternalServerPluginsAPI) Sources() *InternalServerPluginsSourcesAPI {
 	return (*InternalServerPluginsSourcesAPI)(s)
 }
 
+// Experimental: InternalServerProvidersAPI contains experimental APIs that may change or be
+// removed.
+type InternalServerProvidersAPI internalServerAPI
+
+// ResolveContext resolves the host provider context and its diagnostics before creating a
+// session.
+//
+// RPC method: providers.resolveContext.
+//
+// Parameters: Inputs for resolving a host provider context.
+//
+// Returns: Provider context and diagnostics for the host.
+// Internal: ResolveContext is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerProvidersAPI) ResolveContext(ctx context.Context, params *ProviderContextResolveRequest) (*ProvidersResolveContextResult, error) {
+	raw, err := a.client.Request(ctx, "providers.resolveContext", params)
+	if err != nil {
+		return nil, err
+	}
+	var result ProvidersResolveContextResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // Experimental: InternalServerProvidersSourceAPI contains experimental APIs that may change
 // or be removed.
 type InternalServerProvidersSourceAPI internalServerAPI
@@ -64687,6 +64786,7 @@ type InternalServerRPC struct {
 	Permissions      *InternalServerPermissionsAPI
 	Persistence      *InternalServerPersistenceAPI
 	Plugins          *InternalServerPluginsAPI
+	Providers        *InternalServerProvidersAPI
 	ProvidersSource  *InternalServerProvidersSourceAPI
 	RemoteHosts      *InternalServerRemoteHostsAPI
 	Repo             *InternalServerRepoAPI
@@ -64761,6 +64861,7 @@ func NewInternalServerRPC(client *jsonrpc2.Client) *InternalServerRPC {
 	r.Permissions = (*InternalServerPermissionsAPI)(&r.common)
 	r.Persistence = (*InternalServerPersistenceAPI)(&r.common)
 	r.Plugins = (*InternalServerPluginsAPI)(&r.common)
+	r.Providers = (*InternalServerProvidersAPI)(&r.common)
 	r.ProvidersSource = (*InternalServerProvidersSourceAPI)(&r.common)
 	r.RemoteHosts = (*InternalServerRemoteHostsAPI)(&r.common)
 	r.Repo = (*InternalServerRepoAPI)(&r.common)
@@ -67508,6 +67609,25 @@ func (a *MCPAPI) ExecuteSampling(ctx context.Context, params *MCPExecuteSampling
 		return nil, err
 	}
 	var result MCPSamplingExecutionResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// GetThirdPartyPolicy reads whether the session's current account policy permits
+// third-party MCP servers without starting servers.
+//
+// RPC method: session.mcp.getThirdPartyPolicy.
+//
+// Returns: Whether the session permits third-party MCP servers.
+func (a *MCPAPI) GetThirdPartyPolicy(ctx context.Context) (*SessionMCPGetThirdPartyPolicyResult, error) {
+	req := map[string]any{"sessionId": a.sessionID}
+	raw, err := a.client.Request(ctx, "session.mcp.getThirdPartyPolicy", req)
+	if err != nil {
+		return nil, err
+	}
+	var result SessionMCPGetThirdPartyPolicyResult
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}

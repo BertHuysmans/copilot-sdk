@@ -6527,6 +6527,8 @@ crate::record_serde::wire_record!(PluginsUpdateRequest { name: "name" });
 /// </div>
 #[derive(Debug, Clone, Default)]
 pub struct PluginUpdateAllEntry {
+    /// Whether the plugin's installed content or persisted metadata actually changed (success only). Absent on older runtimes.
+    pub changed: Option<bool>,
     /// Error message (failure only)
     pub error: Option<String>,
     /// Marketplace the plugin came from. Empty string ("") for direct installs.
@@ -6544,7 +6546,7 @@ pub struct PluginUpdateAllEntry {
     /// Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none.
     pub warnings: Option<Vec<String>>,
 }
-crate::record_serde::wire_record!(PluginUpdateAllEntry { error: "error" if is_none, marketplace: "marketplace", name: "name", new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled" if is_none, success: "success", warnings: "warnings" if is_none });
+crate::record_serde::wire_record!(PluginUpdateAllEntry { changed: "changed" if is_none, error: "error" if is_none, marketplace: "marketplace", name: "name", new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled" if is_none, success: "success", warnings: "warnings" if is_none });
 
 /// Result of updating all installed plugins.
 ///
@@ -6594,6 +6596,8 @@ crate::record_serde::wire_record!(PluginUpdateCheckResult { error: "error" if is
 /// </div>
 #[derive(Debug, Clone, Default)]
 pub struct PluginUpdateResult {
+    /// Whether the plugin's installed content or persisted metadata actually changed. Absent on older runtimes.
+    pub changed: Option<bool>,
     /// Version after the update, when reported by the plugin manifest
     pub new_version: Option<String>,
     /// Version that was previously installed, when available
@@ -6603,7 +6607,7 @@ pub struct PluginUpdateResult {
     /// Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none.
     pub warnings: Option<Vec<String>>,
 }
-crate::record_serde::wire_record!(PluginUpdateResult { new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled", warnings: "warnings" if is_none });
+crate::record_serde::wire_record!(PluginUpdateResult { changed: "changed" if is_none, new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled", warnings: "warnings" if is_none });
 
 /// Applies exactly one retained verified Skill installation plan.
 ///
@@ -8258,6 +8262,8 @@ crate::record_serde::wire_record!(PluginsInstallResult { deprecation_warning: "d
 /// </div>
 #[derive(Debug, Clone, Default)]
 pub struct PluginsUpdateResult {
+    /// Whether the plugin's installed content or persisted metadata actually changed. Absent on older runtimes.
+    pub changed: Option<bool>,
     /// Version after the update, when reported by the plugin manifest
     pub new_version: Option<String>,
     /// Version that was previously installed, when available
@@ -8267,7 +8273,7 @@ pub struct PluginsUpdateResult {
     /// Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none.
     pub warnings: Option<Vec<String>>,
 }
-crate::record_serde::wire_record!(PluginsUpdateResult { new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled", warnings: "warnings" if is_none });
+crate::record_serde::wire_record!(PluginsUpdateResult { changed: "changed" if is_none, new_version: "newVersion" if is_none, previous_version: "previousVersion" if is_none, skills_installed: "skillsInstalled", warnings: "warnings" if is_none });
 
 /// Result of updating all installed plugins.
 ///

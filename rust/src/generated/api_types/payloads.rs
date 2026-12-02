@@ -407,6 +407,8 @@ pub mod rpc_methods {
     pub(crate) const GIT_WORKINGDIRECTORYCONTEXT: &str = "git.workingDirectoryContext";
     /// `git.reposFromRemotes`
     pub(crate) const GIT_REPOSFROMREMOTES: &str = "git.reposFromRemotes";
+    /// `providers.resolveContext`
+    pub(crate) const PROVIDERS_RESOLVECONTEXT: &str = "providers.resolveContext";
     /// `providers.config.read`
     pub const PROVIDERS_CONFIG_READ: &str = "providers.config.read";
     /// `providers.config.updateProvider`
@@ -1289,6 +1291,8 @@ pub mod rpc_methods {
     pub const SESSION_MCP_PROMPTS_GET: &str = "session.mcp.prompts.get";
     /// `session.mcp.inspectConfiguration`
     pub(crate) const SESSION_MCP_INSPECTCONFIGURATION: &str = "session.mcp.inspectConfiguration";
+    /// `session.mcp.getThirdPartyPolicy`
+    pub const SESSION_MCP_GETTHIRDPARTYPOLICY: &str = "session.mcp.getThirdPartyPolicy";
     /// `session.eventLog.publish`
     pub(crate) const SESSION_EVENTLOG_PUBLISH: &str = "session.eventLog.publish";
     /// `session.eventLog.read`
@@ -2519,7 +2523,8 @@ pub use api_domain_session::{
     SessionMcpAppsReadResourceResult, SessionMcpCallToolParams, SessionMcpCallToolResult,
     SessionMcpCancelSamplingExecutionResult, SessionMcpConfigureGitHubResult,
     SessionMcpExecuteSamplingResult, SessionMcpExternalClientExchangeParams,
-    SessionMcpExternalClientExchangeResult, SessionMcpGetToolTokenBreakdownParams,
+    SessionMcpExternalClientExchangeResult, SessionMcpGetThirdPartyPolicyParams,
+    SessionMcpGetThirdPartyPolicyResult, SessionMcpGetToolTokenBreakdownParams,
     SessionMcpGetToolTokenBreakdownResult,
     SessionMcpHeadersHandlePendingHeadersRefreshRequestResult, SessionMcpIdeStateParams,
     SessionMcpIdeStateResult, SessionMcpIsServerRunningResult, SessionMcpListConfiguredParams,
@@ -3161,7 +3166,8 @@ pub use api_domain_models::{
 };
 pub(crate) use api_domain_models::{
     ModelClearStartupSeedRequest, ModelClearStartupSeedResult, ModelGenerateBranchSlugRequest,
-    ModelGenerateBranchSlugResult, ModelRefinePromptRequest,
+    ModelGenerateBranchSlugResult, ModelRefinePromptRequest, ProviderContextResolveRequest,
+    ProviderContextResolveResult, ProvidersResolveContextResult,
 };
 
 mod api_domain_host;

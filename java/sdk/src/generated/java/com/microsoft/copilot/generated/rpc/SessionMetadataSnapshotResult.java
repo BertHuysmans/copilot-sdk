@@ -50,6 +50,8 @@ public record SessionMetadataSnapshotResult(
     @JsonProperty("summary") String summary,
     /** Absolute path to the session's current working directory */
     @JsonProperty("workingDirectory") String workingDirectory,
+    /** Directory used by tool execution. May differ from workingDirectory after an execution-only move, without changing project configuration discovery. Omitted by older runtimes. */
+    @JsonProperty("executionWorkingDirectory") String executionWorkingDirectory,
     /** The current agent mode for this session (e.g., 'interactive', 'plan', 'autopilot') */
     @JsonProperty("currentMode") MetadataSnapshotCurrentMode currentMode,
     /** Currently selected model identifier, if any */
@@ -281,13 +283,14 @@ public record SessionMetadataSnapshotResult(
         private MetadataSnapshotRemoteMetadata remoteMetadata;
         private String summary;
         private String workingDirectory;
+        private String executionWorkingDirectory;
         private MetadataSnapshotCurrentMode currentMode;
         private String selectedModel;
         private SessionLimitsConfig sessionLimits;
-        private boolean $presence14;
+        private boolean $presence15;
         private IndexedSearchState indexedSearch;
         private SessionMetadataSnapshotResultWorkspace workspace;
-        private boolean $presence16;
+        private boolean $presence17;
         private Boolean authoritativeWorkspaceTrust;
         private Boolean enableConfigDiscovery;
         private Boolean mcp3pEnabled;
@@ -426,6 +429,17 @@ public record SessionMetadataSnapshotResult(
         }
 
         /**
+         * Sets the {@code executionWorkingDirectory} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder executionWorkingDirectory(String value) {
+            this.executionWorkingDirectory = value;
+            return this;
+        }
+
+        /**
          * Sets the {@code currentMode} property.
          * @param value the property value
          * @return this builder
@@ -455,7 +469,7 @@ public record SessionMetadataSnapshotResult(
          */
         public Builder sessionLimits(SessionLimitsConfig value) {
             this.sessionLimits = value;
-            this.$presence14 = true;
+            this.$presence15 = true;
             return this;
         }
 
@@ -478,7 +492,7 @@ public record SessionMetadataSnapshotResult(
          */
         public Builder workspace(SessionMetadataSnapshotResultWorkspace value) {
             this.workspace = value;
-            this.$presence16 = true;
+            this.$presence17 = true;
             return this;
         }
 
@@ -530,9 +544,9 @@ public record SessionMetadataSnapshotResult(
             if (!$presence6) throw new IllegalStateException("Missing required property: workspacePath");
             if (workingDirectory == null) throw new IllegalStateException("Missing required property: workingDirectory");
             if (currentMode == null) throw new IllegalStateException("Missing required property: currentMode");
-            if (!$presence14) throw new IllegalStateException("Missing required property: sessionLimits");
-            if (!$presence16) throw new IllegalStateException("Missing required property: workspace");
-            return new SessionMetadataSnapshotResult(sessionId, runtimeInstanceId, startTime, modifiedTime, isRemote, alreadyInUse, workspacePath, initialName, clientName, remoteMetadata, summary, workingDirectory, currentMode, selectedModel, sessionLimits, indexedSearch, workspace, authoritativeWorkspaceTrust, enableConfigDiscovery, mcp3pEnabled);
+            if (!$presence15) throw new IllegalStateException("Missing required property: sessionLimits");
+            if (!$presence17) throw new IllegalStateException("Missing required property: workspace");
+            return new SessionMetadataSnapshotResult(sessionId, runtimeInstanceId, startTime, modifiedTime, isRemote, alreadyInUse, workspacePath, initialName, clientName, remoteMetadata, summary, workingDirectory, executionWorkingDirectory, currentMode, selectedModel, sessionLimits, indexedSearch, workspace, authoritativeWorkspaceTrust, enableConfigDiscovery, mcp3pEnabled);
         }
     }
 }

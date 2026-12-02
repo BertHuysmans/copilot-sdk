@@ -34,6 +34,8 @@ public record PluginUpdateAllEntry(
     @JsonProperty("newVersion") String newVersion,
     /** Number of skills installed after the update (success only) */
     @JsonProperty("skillsInstalled") Long skillsInstalled,
+    /** Whether the plugin's installed content or persisted metadata actually changed (success only). Absent on older runtimes. */
+    @JsonProperty("changed") Boolean changed,
     /** Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none. */
     @JsonProperty("warnings") List<String> warnings,
     /** Error message (failure only) */
@@ -65,6 +67,7 @@ public record PluginUpdateAllEntry(
         private String previousVersion;
         private String newVersion;
         private Long skillsInstalled;
+        private Boolean changed;
         private List<String> warnings;
         private String error;
 
@@ -135,6 +138,17 @@ public record PluginUpdateAllEntry(
         }
 
         /**
+         * Sets the {@code changed} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder changed(Boolean value) {
+            this.changed = value;
+            return this;
+        }
+
+        /**
          * Sets the {@code warnings} property.
          * @param value the property value
          * @return this builder
@@ -166,7 +180,7 @@ public record PluginUpdateAllEntry(
             if (name == null) throw new IllegalStateException("Missing required property: name");
             if (marketplace == null) throw new IllegalStateException("Missing required property: marketplace");
             if (success == null) throw new IllegalStateException("Missing required property: success");
-            return new PluginUpdateAllEntry(name, marketplace, success, previousVersion, newVersion, skillsInstalled, warnings, error);
+            return new PluginUpdateAllEntry(name, marketplace, success, previousVersion, newVersion, skillsInstalled, changed, warnings, error);
         }
     }
 }

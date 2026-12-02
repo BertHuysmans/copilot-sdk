@@ -60,6 +60,13 @@ impl<'a> ClientRpc<'a> {
         }
     }
 
+    /// `providers.*` sub-namespace.
+    pub fn providers(&self) -> ClientRpcProviders<'a> {
+        ClientRpcProviders {
+            client: self.client,
+        }
+    }
+
     /// `providersSource.*` sub-namespace.
     pub fn providers_source(&self) -> ClientRpcProvidersSource<'a> {
         ClientRpcProvidersSource {
@@ -963,6 +970,43 @@ impl<'a> ClientRpcMcpSource<'a> {
         let wire_params = serde_json::to_value(params)?;
         self.client
             .call_typed(rpc_methods::MCPSOURCE_PREPAREGITHUBAUTH, Some(wire_params))
+            .await
+    }
+}
+
+/// `providers.*` RPCs.
+#[derive(Clone, Copy)]
+pub struct ClientRpcProviders<'a> {
+    pub(crate) client: &'a Client,
+}
+
+impl<'a> ClientRpcProviders<'a> {
+    /// Resolves the host provider context and its diagnostics before creating a session.
+    ///
+    /// Wire method: `providers.resolveContext`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Inputs for resolving a host provider context.
+    ///
+    /// # Returns
+    ///
+    /// Provider context and diagnostics for the host.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    pub async fn resolve_context(
+        &self,
+        params: ProviderContextResolveRequest,
+    ) -> Result<ProviderContextResolveResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::PROVIDERS_RESOLVECONTEXT, Some(wire_params))
             .await
     }
 }

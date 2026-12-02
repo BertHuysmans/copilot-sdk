@@ -3807,6 +3807,11 @@ internal sealed class PluginsUninstallRequest
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 public sealed class PluginUpdateResult
 {
+    /// <summary>Whether the plugin's installed content or persisted metadata actually changed. Absent on older runtimes.</summary>
+    [JsonPropertyName("changed")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Changed { get; set; }
+
     /// <summary>Version after the update, when reported by the plugin manifest.</summary>
     [JsonPropertyName("newVersion")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -3840,6 +3845,11 @@ internal sealed class PluginsUpdateRequest
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 public sealed class PluginUpdateAllEntry
 {
+    /// <summary>Whether the plugin's installed content or persisted metadata actually changed (success only). Absent on older runtimes.</summary>
+    [JsonPropertyName("changed")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Changed { get; set; }
+
     /// <summary>Error message (failure only).</summary>
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -13178,6 +13188,59 @@ internal sealed class GitReposFromRemotesRequest
     [MinLength(1)]
     [JsonPropertyName("gitRoot")]
     public string GitRoot { get; set; } = string.Empty;
+}
+
+/// <summary>Provider context and diagnostics for the host.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class ProvidersResolveContextResult
+{
+    /// <summary>Whether a provider context was configured.</summary>
+    [JsonPropertyName("configured")]
+    public bool Configured { get; set; }
+
+    /// <summary>Opaque identifier of the configured provider context.</summary>
+    [JsonPropertyName("contextId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ContextId { get; set; }
+
+    /// <summary>Provider configuration errors.</summary>
+    [JsonPropertyName("errors")]
+    public IList<string> Errors { get => field ??= []; set; }
+
+    /// <summary>Whether GHES credentials were ignored because offline mode is disabled.</summary>
+    [JsonPropertyName("ghesCredentialsIgnoredOfflineOff")]
+    public bool GhesCredentialsIgnoredOfflineOff { get; set; }
+
+    /// <summary>Whether the provider is a GHES provider.</summary>
+    [JsonPropertyName("isGhes")]
+    public bool IsGhes { get; set; }
+
+    /// <summary>Selected model identifier, when present.</summary>
+    [JsonPropertyName("modelId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelId { get; set; }
+
+    /// <summary>Nonfatal diagnostics.</summary>
+    [JsonPropertyName("warnings")]
+    public IList<string> Warnings { get => field ??= []; set; }
+}
+
+/// <summary>Inputs for resolving a host provider context.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class ProvidersResolveContextRequest
+{
+    /// <summary>Model selected by the host, when present.</summary>
+    [JsonPropertyName("cliModel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CliModel { get; set; }
+
+    /// <summary>Whether the host selected the path explicitly.</summary>
+    [JsonPropertyName("isExplicitSource")]
+    public bool IsExplicitSource { get; set; }
+
+    /// <summary>Path to the host's provider configuration file.</summary>
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = string.Empty;
 }
 
 /// <summary>Editable provider settings, without credential values or custom headers.</summary>
@@ -33829,6 +33892,15 @@ internal sealed class SessionMcpInspectConfigurationRequest
     public string WorkingDirectory { get; set; } = string.Empty;
 }
 
+/// <summary>Identifies the target session.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+internal sealed class SessionMcpGetThirdPartyPolicyRequest
+{
+    /// <summary>Target session identifier.</summary>
+    [JsonPropertyName("sessionId")]
+    public string SessionId { get; set; } = string.Empty;
+}
+
 /// <summary>Operation-specific reply or a complete live-client callback frame.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 internal sealed class SessionMcpExternalClientExchangeResult
@@ -49823,6 +49895,11 @@ public sealed class SessionMetadataSnapshot
     [JsonPropertyName("enableConfigDiscovery")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? EnableConfigDiscovery { get; set; }
+
+    /// <summary>Directory used by tool execution. May differ from workingDirectory after an execution-only move, without changing project configuration discovery. Omitted by older runtimes.</summary>
+    [JsonPropertyName("executionWorkingDirectory")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExecutionWorkingDirectory { get; set; }
 
     /// <summary>Live indexed-search state for this session activation. Omitted by runtimes that do not expose indexed-search status; absence does not indicate enablement.</summary>
     [JsonPropertyName("indexedSearch")]
@@ -81719,6 +81796,20 @@ public sealed class ServerProvidersApi
         _rpc = rpc;
     }
 
+    /// <summary>Resolves the host provider context and its diagnostics before creating a session.</summary>
+    /// <param name="path">Path to the host's provider configuration file.</param>
+    /// <param name="isExplicitSource">Whether the host selected the path explicitly.</param>
+    /// <param name="cliModel">Model selected by the host, when present.</param>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    /// <returns>Provider context and diagnostics for the host.</returns>
+    internal async Task<ProvidersResolveContextResult> ResolveContextAsync(string path, bool isExplicitSource, string? cliModel = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var request = new ProvidersResolveContextRequest { Path = path, IsExplicitSource = isExplicitSource, CliModel = cliModel };
+        return await CopilotClient.InvokeRpcAsync<ProvidersResolveContextResult>(_rpc, "providers.resolveContext", [request], cancellationToken);
+    }
+
     /// <summary>Config APIs.</summary>
     public ServerProvidersConfigApi Config =>
         field ??
@@ -88656,6 +88747,17 @@ public sealed class McpApi
 
         var request = new SessionMcpInspectConfigurationRequest { SessionId = _session.SessionId, WorkingDirectory = workingDirectory, IncludeSessionSources = includeSessionSources, ExplicitPlugins = explicitPlugins?.Select(static v => CopilotClient.ToJsonElementForWire(v) ?? JsonElement.Parse("null")).ToList(), AdditionalConfig = CopilotClient.ToJsonElementForWire(additionalConfig) };
         return await CopilotClient.InvokeRpcAsync<McpConfigMergeSourcesResult>(_session.Rpc, "session.mcp.inspectConfiguration", [request], cancellationToken);
+    }
+
+    /// <summary>Reads whether the session's current account policy permits third-party MCP servers without starting servers.</summary>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    /// <returns>Whether the session permits third-party MCP servers.</returns>
+    public async Task<bool> GetThirdPartyPolicyAsync(CancellationToken cancellationToken = default)
+    {
+        _session.ThrowIfDisposed();
+
+        var request = new SessionMcpGetThirdPartyPolicyRequest { SessionId = _session.SessionId };
+        return await CopilotClient.InvokeRpcAsync<bool>(_session.Rpc, "session.mcp.getThirdPartyPolicy", [request], cancellationToken);
     }
 
     /// <summary>ExternalClient APIs.</summary>
@@ -97008,6 +97110,8 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(ProvidersConfigUpdateModelResult))]
 [JsonSerializable(typeof(ProvidersConfigUpdateProviderRequest))]
 [JsonSerializable(typeof(ProvidersConfigUpdateProviderResult))]
+[JsonSerializable(typeof(ProvidersResolveContextRequest))]
+[JsonSerializable(typeof(ProvidersResolveContextResult))]
 [JsonSerializable(typeof(ProvidersSourceAddModelRequest))]
 [JsonSerializable(typeof(ProvidersSourceAddModelResult))]
 [JsonSerializable(typeof(PushAttachment))]
@@ -97372,6 +97476,7 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(SessionMcpCallToolRequest))]
 [JsonSerializable(typeof(SessionMcpExternalClientExchangeRequest))]
 [JsonSerializable(typeof(SessionMcpExternalClientExchangeResult))]
+[JsonSerializable(typeof(SessionMcpGetThirdPartyPolicyRequest))]
 [JsonSerializable(typeof(SessionMcpGetToolTokenBreakdownRequest))]
 [JsonSerializable(typeof(SessionMcpIdeStateRequest))]
 [JsonSerializable(typeof(SessionMcpIdeStateResult))]

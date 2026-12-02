@@ -31,6 +31,8 @@ public record PluginsUpdateResult(
     @JsonProperty("newVersion") String newVersion,
     /** Number of skills discovered and installed after the update */
     @JsonProperty("skillsInstalled") Long skillsInstalled,
+    /** Whether the plugin's installed content or persisted metadata actually changed. Absent on older runtimes. */
+    @JsonProperty("changed") Boolean changed,
     /** Warnings from the updated plugin's manifest, including ignored fields or the reason the loader rejects the plugin. Callers should surface these to end users. Absent when the manifest raised none. */
     @JsonProperty("warnings") List<String> warnings
 ) {
@@ -57,6 +59,7 @@ public record PluginsUpdateResult(
         private String previousVersion;
         private String newVersion;
         private Long skillsInstalled;
+        private Boolean changed;
         private List<String> warnings;
 
         /**
@@ -93,6 +96,17 @@ public record PluginsUpdateResult(
         }
 
         /**
+         * Sets the {@code changed} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder changed(Boolean value) {
+            this.changed = value;
+            return this;
+        }
+
+        /**
          * Sets the {@code warnings} property.
          * @param value the property value
          * @return this builder
@@ -111,7 +125,7 @@ public record PluginsUpdateResult(
          */
         public PluginsUpdateResult build() {
             if (skillsInstalled == null) throw new IllegalStateException("Missing required property: skillsInstalled");
-            return new PluginsUpdateResult(previousVersion, newVersion, skillsInstalled, warnings);
+            return new PluginsUpdateResult(previousVersion, newVersion, skillsInstalled, changed, warnings);
         }
     }
 }

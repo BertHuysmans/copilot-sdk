@@ -427,4 +427,15 @@ public final class SessionMcpApi {
         return caller.invoke("session.mcp.inspectConfiguration", _p, McpConfigMergeSourcesResult.class);
     }
 
+    /**
+     * Reads whether the session's current account policy permits third-party MCP servers without starting servers.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    public CompletableFuture<Boolean> getThirdPartyPolicy() {
+        return caller.invoke("session.mcp.getThirdPartyPolicy", java.util.Map.of("sessionId", this.sessionId), Boolean.class);
+    }
+
 }
