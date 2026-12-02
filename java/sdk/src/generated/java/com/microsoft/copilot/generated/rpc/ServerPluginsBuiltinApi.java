@@ -8,6 +8,7 @@
 package com.microsoft.copilot.generated.rpc;
 
 import com.microsoft.copilot.CopilotExperimental;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import javax.annotation.processing.Generated;
 
@@ -35,6 +36,19 @@ public final class ServerPluginsBuiltinApi {
     @CopilotExperimental
     public CompletableFuture<Void> set(PluginsBuiltinSetParams params) {
         return caller.invoke("plugins.builtin.set", params, Void.class);
+    }
+
+    /**
+     * Replaces this server's trusted built-in plugin directories while no sessions are active.
+     * <p>
+     * Accepts the extensible request, including inputs added after the params record.
+     *
+     * @apiNote This method is experimental and may change in a future version.
+     * @since 1.0.0
+     */
+    @CopilotExperimental
+    public CompletableFuture<Void> set(PluginsBuiltinSetRequest request) {
+        return caller.invoke("plugins.builtin.set", Objects.requireNonNull(request, "request"), Void.class);
     }
 
     /**

@@ -53,6 +53,72 @@ func TestLegacyParameterRequestsKeepKeyedLiterals(t *testing.T) {
 	}
 }
 
+func TestRepoSettingsLegacyPositionalRecords(t *testing.T) {
+	request := UserSettingsLoadRepoRequest{nil, "/repo"}
+	warning := "warning"
+	result := UserSettingsLoadRepoResult{map[string]any{"example": "value"}, &warning}
+
+	if got, want := encodeRequest(t, request), map[string]any{"repoRoot": "/repo"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy request = %v, want %v", got, want)
+	}
+	if got, want := encodeRequest(t, result), map[string]any{
+		"settings": map[string]any{"example": "value"},
+		"warning":  warning,
+	}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy result = %v, want %v", got, want)
+	}
+}
+
+func TestRepoSettingsProbeOptionsPreserveResponse(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	client := jsonrpc2.NewClient(clientConn, clientConn)
+	server := jsonrpc2.NewClient(serverConn, serverConn)
+	requests := make(chan json.RawMessage, 1)
+	server.SetRequestHandler("user.settings.loadRepo", func(params json.RawMessage) (json.RawMessage, *jsonrpc2.Error) {
+		requests <- params
+		return json.RawMessage(`{"hookSources":{"directories":["/repo/.github/hooks"],"hasInlineHooks":true}}`), nil
+	})
+	client.Start()
+	server.Start()
+	defer client.Stop()
+	defer server.Stop()
+
+	enabled := true
+	options := UserSettingsLoadRepoOptions{RepoRoot: "/repo", HookSourcesOnly: &enabled}
+	result, err := NewInternalServerRPC(client).User.Settings().LoadRepoWithOptions(t.Context(), &options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.HookSources == nil || !result.HookSources.HasInlineHooks ||
+		!reflect.DeepEqual(result.HookSources.Directories, []string{"/repo/.github/hooks"}) {
+		t.Fatalf("hook sources = %#v", result.HookSources)
+	}
+	var request map[string]any
+	if err := json.Unmarshal(<-requests, &request); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"repoRoot": "/repo", "hookSourcesOnly": true}; !reflect.DeepEqual(request, want) {
+		t.Fatalf("probe request = %v, want %v", request, want)
+	}
+	if options.RepoRoot != "/repo" || options.HookSourcesOnly != &enabled || !enabled {
+		t.Fatalf("probe changed caller options: %#v", options)
+	}
+
+	var details UserSettingsLoadRepoResultDetails
+	if err := json.Unmarshal([]byte(`{"settings":{"counter":9007199254740993}}`), &details); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(details)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"settings":{"counter":9007199254740993}}`; string(encoded) != want {
+		t.Fatalf("settings detail = %s, want %s", encoded, want)
+	}
+}
+
 func TestExternalToolDefinitionPreservesMetadata(t *testing.T) {
 	definition := ProtocolExternalToolDefinition{
 		Name:        "lookup",

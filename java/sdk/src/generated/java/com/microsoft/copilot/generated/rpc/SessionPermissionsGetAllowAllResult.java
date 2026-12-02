@@ -26,6 +26,8 @@ import javax.annotation.processing.Generated;
 public record SessionPermissionsGetAllowAllResult(
     /** Whether allow-all permissions are currently effective. */
     @JsonProperty("active") Boolean active,
+    /** Whether the session's permission service currently approves all tool requests after managed-policy restrictions. */
+    @JsonProperty("approveAllTools") Boolean approveAllTools,
     /** Whether automatic permission approval is active. */
     @JsonProperty("autoApproval") Boolean autoApproval,
     /** Whether automatic permission approval is stored before the managed-policy cap. */
@@ -58,6 +60,7 @@ public record SessionPermissionsGetAllowAllResult(
     public static final class Builder {
         private Builder() {}
         private Boolean active;
+        private Boolean approveAllTools;
         private Boolean autoApproval;
         private Boolean storedAutoApproval;
         private Boolean runtimeOverride;
@@ -72,6 +75,18 @@ public record SessionPermissionsGetAllowAllResult(
         @com.microsoft.copilot.CopilotExperimental
         public Builder active(Boolean value) {
             this.active = value;
+            return this;
+        }
+
+        /**
+         * Sets the {@code approveAllTools} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        @com.microsoft.copilot.CopilotExperimental
+        public Builder approveAllTools(Boolean value) {
+            this.approveAllTools = value;
             return this;
         }
 
@@ -135,7 +150,7 @@ public record SessionPermissionsGetAllowAllResult(
             if (storedAutoApproval == null) throw new IllegalStateException("Missing required property: storedAutoApproval");
             if (runtimeOverride == null) throw new IllegalStateException("Missing required property: runtimeOverride");
             if (baseline == null) throw new IllegalStateException("Missing required property: baseline");
-            return new SessionPermissionsGetAllowAllResult(active, autoApproval, storedAutoApproval, runtimeOverride, baseline);
+            return new SessionPermissionsGetAllowAllResult(active, approveAllTools, autoApproval, storedAutoApproval, runtimeOverride, baseline);
         }
     }
 }

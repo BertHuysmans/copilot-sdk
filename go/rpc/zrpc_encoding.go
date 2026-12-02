@@ -16917,6 +16917,19 @@ func (r *UserSettingsLoadRepoResult) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (r *UserSettingsLoadRepoResultDetails) UnmarshalJSON(data []byte) error {
+	type wire UserSettingsLoadRepoResultDetails
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode((*wire)(r)); err != nil {
+		return err
+	}
+	for key, value := range r.Settings {
+		r.Settings[key] = compatibleSettingsNumbers(value)
+	}
+	return nil
+}
+
 func (r *UserSettingsLoadWithWarningResult) UnmarshalJSON(data []byte) error {
 	type wire UserSettingsLoadWithWarningResult
 	decoder := json.NewDecoder(bytes.NewReader(data))

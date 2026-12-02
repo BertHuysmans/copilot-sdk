@@ -557,6 +557,13 @@ impl std::fmt::Debug for DiscoveredMcpServer {
 /// Discovered extension metadata, including source-qualified ID, name, discovery source, status, and optional process ID.
 ///
 /// Expanded projection for the existing `Client::call` API. It includes fields added after `Extension` was published.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct ExtensionDetails {
@@ -6159,6 +6166,42 @@ pub struct PluginsBuiltinSetRequest {
     pub paths: Vec<String>,
 }
 crate::record_serde::wire_record!(PluginsBuiltinSetRequest { paths: "paths" });
+
+/// Extensible [`PluginsBuiltinSetRequest`], including inputs added after it was published.
+///
+/// Required inputs are [`PluginsBuiltinSetOptions::new`] arguments; optional inputs have fluent setters.
+/// Input-only: it serialises to the flat wire request and is not deserialisable.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginsBuiltinSetOptions {
+    #[serde(flatten)]
+    legacy: PluginsBuiltinSetRequest,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    require_launch_approval: Option<bool>,
+}
+
+impl PluginsBuiltinSetOptions {
+    /// Creates options with the required inputs.
+    pub fn new(paths: Vec<String>) -> Self {
+        Self {
+            legacy: PluginsBuiltinSetRequest { paths },
+            require_launch_approval: None,
+        }
+    }
+
+    /// When true, extensions from these plugins still request `extension-launch` permission from the host. By default the runtime approves verified built-in extension launches on the user's behalf. Must be set on the runtime's first built-in plugin registration; it is rejected once plugins were registered without it, as the client `builtinDirectories` option does.
+    pub fn require_launch_approval(mut self, value: bool) -> Self {
+        self.require_launch_approval = Some(value);
+        self
+    }
+}
 
 /// Plugin names (or specs) to disable, plus the optional working directory the repository-controlled guard is evaluated against.
 ///

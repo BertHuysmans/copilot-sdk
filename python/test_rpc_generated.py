@@ -89,6 +89,8 @@ from copilot.rpc import (
     TaskAgentInfo,
     UIElicitationSchemaType,
     UpdateSubagentSettingsRequest,
+    UserSettingsLoadRepoResult,
+    UserSettingsRepoHookSources,
 )
 
 
@@ -176,6 +178,22 @@ def test_settings_problems_preserves_positional_sources():
     )
     assert request.to_dict() == payload
     assert UserSettingsProblemsRequest.from_dict(payload).to_dict() == payload
+
+
+def test_repository_settings_result_preserves_positional_arguments():
+    settings = {"example": "value"}
+    legacy = UserSettingsLoadRepoResult(settings, "warning")
+    assert legacy.to_dict() == {"settings": settings, "warning": "warning"}
+
+    sources = UserSettingsRepoHookSources(["/repo/.github/hooks"], True)
+    extended = UserSettingsLoadRepoResult(settings, "warning", hook_sources=sources)
+    payload = {
+        "settings": settings,
+        "warning": "warning",
+        "hookSources": {"directories": ["/repo/.github/hooks"], "hasInlineHooks": True},
+    }
+    assert extended.to_dict() == payload
+    assert UserSettingsLoadRepoResult.from_dict(payload) == extended
 
 
 def test_session_import_preserves_positional_arguments():

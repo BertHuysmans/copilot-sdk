@@ -4614,11 +4614,16 @@ internal sealed class PluginPolicyResolveInvocationRequest
 
 /// <summary>Trusted built-in plugin directories to use for this runtime process.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
-internal sealed class PluginsBuiltinSetRequest
+public sealed class PluginsBuiltinSetRequest
 {
     /// <summary>Complete replacement set of trusted built-in plugin directories. Every entry must be an absolute local filesystem path no longer than 4096 characters.</summary>
     [JsonPropertyName("paths")]
-    public IList<string> Paths { get => field ??= []; set; }
+    public required IList<string> Paths { get; set; }
+
+    /// <summary>When true, extensions from these plugins still request `extension-launch` permission from the host. By default the runtime approves verified built-in extension launches on the user's behalf. Must be set on the runtime's first built-in plugin registration; it is rejected once plugins were registered without it, as the client `builtinDirectories` option does.</summary>
+    [JsonPropertyName("requireLaunchApproval")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RequireLaunchApproval { get; set; }
 }
 
 /// <summary>Bundled plugin records and diagnostics from the original manifest scanner.</summary>
@@ -15625,10 +15630,28 @@ internal sealed class UserSettingsLoadForConfigDirRequest
     public string? ConfigDir { get; set; }
 }
 
+/// <summary>Where a repository's hooks would load from once the folder is trusted.</summary>
+[Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
+public sealed class UserSettingsRepoHookSources
+{
+    /// <summary>Absolute paths of the hook directories that hold at least one hook file: the conventional `.github/hooks` directory first, then each directory inside the repository that the repository settings list in `hookDirectories`. Empty when the repository settings set `disableAllHooks`.</summary>
+    [JsonPropertyName("directories")]
+    public IList<string> Directories { get => field ??= []; set; }
+
+    /// <summary>Whether the repository settings declare hooks inline, in a non-empty `hooks` object. False when the repository settings set `disableAllHooks`.</summary>
+    [JsonPropertyName("hasInlineHooks")]
+    public bool HasInlineHooks { get; set; }
+}
+
 /// <summary>A repository's settings as stored, together with any diagnostic raised while reading them.</summary>
 [Experimental(global::Microsoft.Copilot.Diagnostics.Experimental)]
 internal sealed class UserSettingsLoadRepoResult
 {
+    /// <summary>Where the repository's hooks would load from once the folder is trusted. Present only when the request sets `hookSourcesOnly`.</summary>
+    [JsonPropertyName("hookSources")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UserSettingsRepoHookSources? HookSources { get; set; }
+
     /// <summary>The repository's settings document, keyed by setting name, with each value carried verbatim. Null when the repository declares no settings.</summary>
     [JsonPropertyName("settings")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -15649,9 +15672,14 @@ internal sealed class UserSettingsLoadRepoRequest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UserSettingsHostContext? Context { get; set; }
 
+    /// <summary>When true, report only where the repository's hooks would load from once the folder is trusted, in `hookSources`, and omit `settings` and `warning`. This probe reads the repository settings with bounded, non-blocking reads, so it is safe on an untrusted checkout whose settings file is a FIFO or another special file.</summary>
+    [JsonPropertyName("hookSourcesOnly")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HookSourcesOnly { get; set; }
+
     /// <summary>Absolute path of the repository root whose settings to read. When this is the user's home directory, the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as if it were repository policy.</summary>
     [JsonPropertyName("repoRoot")]
-    public string RepoRoot { get; set; } = string.Empty;
+    public required string RepoRoot { get; set; }
 }
 
 /// <summary>The settings a consumer should act on inside a repository, together with any diagnostic raised while reading the repository layer.</summary>
@@ -48980,6 +49008,11 @@ public sealed class SessionPermissionsGetAllowAllResult
     [JsonPropertyName("active")]
     public bool Active { get; set; }
 
+    /// <summary>Whether the session's permission service currently approves all tool requests after managed-policy restrictions.</summary>
+    [JsonPropertyName("approveAllTools")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ApproveAllTools { get; set; }
+
     /// <summary>Whether automatic permission approval is active.</summary>
     [JsonPropertyName("autoApproval")]
     public bool AutoApproval { get; set; }
@@ -79617,6 +79650,16 @@ public sealed class ServerPluginsBuiltinApi
         await CopilotClient.InvokeRpcAsync(_rpc, "plugins.builtin.set", [request], cancellationToken);
     }
 
+    /// <summary>Replaces this server's trusted built-in plugin directories while no sessions are active.</summary>
+    /// <param name="request">Trusted built-in plugin directories to use for this runtime process.</param>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    public async Task SetAsync(PluginsBuiltinSetRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Paths);
+        await CopilotClient.InvokeRpcAsync(_rpc, "plugins.builtin.set", [request], cancellationToken);
+    }
+
     /// <summary>Discovers bundled plugins through the installed distribution resolver and authoritative manifest scanner.</summary>
     /// <param name="baseDirectory">Host module directory used to locate the installed distribution.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
@@ -83080,6 +83123,17 @@ public sealed class ServerUserSettingsApi
         ArgumentNullException.ThrowIfNull(repoRoot);
 
         var request = new UserSettingsLoadRepoRequest { RepoRoot = repoRoot, Context = context };
+        return await CopilotClient.InvokeRpcAsync<UserSettingsLoadRepoResult>(_rpc, "user.settings.loadRepo", [request], cancellationToken);
+    }
+
+    /// <summary>Reads a repository's checked-in settings document as stored, normalized, together with any diagnostic raised while reading it. This is the repository half of the layering `user.settings.get` reports: `user.settings.loadWithWarning` reads the user's own document, and this reads the one a repository checks in to govern the keys `user.settings.listGovernanceKeys` lists as repo-governable. A document that fails to parse, or that sets a key a repository may not govern, is reported through `warning` while the settings that did load are still returned, so a consumer surfaces the diagnostic and continues rather than failing the session. When `repoRoot` is the user's home directory the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as repository policy.</summary>
+    /// <param name="request">Selects the repository whose checked-in settings to read.</param>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests. The default is <see cref="CancellationToken.None"/>.</param>
+    /// <returns>A repository's settings as stored, together with any diagnostic raised while reading them.</returns>
+    internal async Task<UserSettingsLoadRepoResult> LoadRepoAsync(UserSettingsLoadRepoRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.RepoRoot);
         return await CopilotClient.InvokeRpcAsync<UserSettingsLoadRepoResult>(_rpc, "user.settings.loadRepo", [request], cancellationToken);
     }
 
@@ -97856,6 +97910,7 @@ internal static class ClientGlobalApiRegistration
 [JsonSerializable(typeof(UserSettingsProblemSource))]
 [JsonSerializable(typeof(UserSettingsProblemsRequest))]
 [JsonSerializable(typeof(UserSettingsProblemsResult))]
+[JsonSerializable(typeof(UserSettingsRepoHookSources))]
 [JsonSerializable(typeof(UserSettingsResetStaffModelSelectionOnceRequest))]
 [JsonSerializable(typeof(UserSettingsResetStaffModelSelectionOnceResult))]
 [JsonSerializable(typeof(UserSettingsSetHookDisabledRequest))]

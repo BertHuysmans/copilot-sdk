@@ -27,6 +27,8 @@ record UserSettingsLoadRepoResult(
     @JsonProperty("settings") Map<String, Object> settings,
     /** Why part of the document was ignored, as a single human-readable string joining every diagnostic with `; `. Null when the document loaded cleanly. The settings that did load are still reported, so a consumer should surface this and continue rather than treat it as a failure. */
     @JsonProperty("warning") String warning,
+    /** Where the repository's hooks would load from once the folder is trusted. Present only when the request sets `hookSourcesOnly`. */
+    @JsonProperty("hookSources") UserSettingsRepoHookSources hookSources,
     @com.fasterxml.jackson.annotation.JsonIgnore java.util.Set<String> $explicitNulls
 ) {
 
@@ -53,6 +55,7 @@ record UserSettingsLoadRepoResult(
         private boolean $presence0;
         private String warning;
         private boolean $presence1;
+        private UserSettingsRepoHookSources hookSources;
 
         /**
          * Sets the {@code settings} property.
@@ -79,6 +82,17 @@ record UserSettingsLoadRepoResult(
         }
 
         /**
+         * Sets the {@code hookSources} property.
+         * @param value the property value
+         * @return this builder
+         * @since 2.0.0
+         */
+        public Builder hookSources(UserSettingsRepoHookSources value) {
+            this.hookSources = value;
+            return this;
+        }
+
+        /**
          * Builds a record after checking required property presence.
          * @return a new record
          * @throws IllegalStateException if a required property is missing
@@ -88,7 +102,7 @@ record UserSettingsLoadRepoResult(
             java.util.Set<String> $explicitNulls = new java.util.LinkedHashSet<>();
             if ($presence0 && settings == null) $explicitNulls.add("settings");
             if ($presence1 && warning == null) $explicitNulls.add("warning");
-            return new UserSettingsLoadRepoResult(settings, warning, $explicitNulls);
+            return new UserSettingsLoadRepoResult(settings, warning, hookSources, $explicitNulls);
         }
     }
 
@@ -110,7 +124,7 @@ record UserSettingsLoadRepoResult(
             java.util.Set<String> $explicitNulls = new java.util.LinkedHashSet<>();
             if (tree.has("settings") && tree.get("settings").isNull()) $explicitNulls.add("settings");
             if (tree.has("warning") && tree.get("warning").isNull()) $explicitNulls.add("warning");
-            return new UserSettingsLoadRepoResult(readProperty(context, tree, "settings", new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}), readProperty(context, tree, "warning", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), $explicitNulls);
+            return new UserSettingsLoadRepoResult(readProperty(context, tree, "settings", new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}), readProperty(context, tree, "warning", new com.fasterxml.jackson.core.type.TypeReference<String>() {}), readProperty(context, tree, "hookSources", new com.fasterxml.jackson.core.type.TypeReference<UserSettingsRepoHookSources>() {}), $explicitNulls);
         }
 
         private static <T> T readProperty(com.fasterxml.jackson.databind.DeserializationContext context,

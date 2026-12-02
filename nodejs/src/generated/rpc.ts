@@ -40964,6 +40964,10 @@ export interface PermissionsGetAllowAllResult {
    */
   active: boolean;
   /**
+   * Whether the session's permission service currently approves all tool requests after managed-policy restrictions.
+   */
+  approveAllTools?: boolean;
+  /**
    * Whether automatic permission approval is active.
    */
   autoApproval: boolean;
@@ -42159,6 +42163,10 @@ export interface PluginsBuiltinSetRequest {
    * @maxItems 64
    */
   paths: string[];
+  /**
+   * When true, extensions from these plugins still request `extension-launch` permission from the host. By default the runtime approves verified built-in extension launches on the user's behalf. Must be set on the runtime's first built-in plugin registration; it is rejected once plugins were registered without it, as the client `builtinDirectories` option does.
+   */
+  requireLaunchApproval?: boolean | null;
 }
 /**
  * Plugin names (or specs) to disable, plus the optional working directory the repository-controlled guard is evaluated against.
@@ -57911,6 +57919,10 @@ export interface UserSettingsLoadRepoRequest {
    * Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.
    */
   context?: UserSettingsHostContext;
+  /**
+   * When true, report only where the repository's hooks would load from once the folder is trusted, in `hookSources`, and omit `settings` and `warning`. This probe reads the repository settings with bounded, non-blocking reads, so it is safe on an untrusted checkout whose settings file is a FIFO or another special file.
+   */
+  hookSourcesOnly?: boolean;
 }
 /**
  * A repository's settings as stored, together with any diagnostic raised while reading them.
@@ -57930,6 +57942,27 @@ export interface UserSettingsLoadRepoResult {
    * Why part of the document was ignored, as a single human-readable string joining every diagnostic with `; `. Null when the document loaded cleanly. The settings that did load are still reported, so a consumer should surface this and continue rather than treat it as a failure.
    */
   warning?: string | null;
+  /**
+   * Where the repository's hooks would load from once the folder is trusted. Present only when the request sets `hookSourcesOnly`.
+   */
+  hookSources?: UserSettingsRepoHookSources;
+}
+/**
+ * Where a repository's hooks would load from once the folder is trusted.
+ *
+ * This interface was referenced by `_RpcSchemaRoot`'s JSON-Schema
+ * via the `definition` "UserSettingsRepoHookSources".
+ */
+/** @experimental */
+export interface UserSettingsRepoHookSources {
+  /**
+   * Absolute paths of the hook directories that hold at least one hook file: the conventional `.github/hooks` directory first, then each directory inside the repository that the repository settings list in `hookDirectories`. Empty when the repository settings set `disableAllHooks`.
+   */
+  directories: string[];
+  /**
+   * Whether the repository settings declare hooks inline, in a non-empty `hooks` object. False when the repository settings set `disableAllHooks`.
+   */
+  hasInlineHooks: boolean;
 }
 /**
  * Selects an optional trusted-host context for settings and parser diagnostics.
@@ -65315,6 +65348,10 @@ export interface SessionPermissionsGetAllowAllResult {
    * Whether allow-all permissions are currently effective.
    */
   active: boolean;
+  /**
+   * Whether the session's permission service currently approves all tool requests after managed-policy restrictions.
+   */
+  approveAllTools?: boolean;
   /**
    * Whether automatic permission approval is active.
    */

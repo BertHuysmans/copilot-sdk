@@ -24537,6 +24537,9 @@ type PermissionsFolderTrustAddTrustedResult struct {
 type PermissionsGetAllowAllResult struct {
 	// Whether allow-all permissions are currently effective.
 	Active bool `json:"active"`
+	// Whether the session's permission service currently approves all tool requests after
+	// managed-policy restrictions.
+	ApproveAllTools *bool `json:"approveAllTools,omitempty"`
 	// Whether automatic permission approval is active.
 	AutoApproval bool `json:"autoApproval"`
 	// Original launch permissions, unchanged by runtime escalation.
@@ -25811,6 +25814,22 @@ type PluginsBuiltinResolveActivationResult struct {
 	BrowserEnabled bool `json:"browserEnabled"`
 	// Whether policy resolution exceeded the existing two-second budget.
 	TimedOut bool `json:"timedOut"`
+}
+
+// Trusted built-in plugin directories to use for this runtime process. Use keyed literals
+// for these extensible options.
+// Experimental: PluginsBuiltinSetOptions is part of an experimental API and may change or
+// be removed.
+type PluginsBuiltinSetOptions struct {
+	// Complete replacement set of trusted built-in plugin directories. Every entry must be an
+	// absolute local filesystem path no longer than 4096 characters.
+	Paths []string `json:"paths"`
+	// When true, extensions from these plugins still request `extension-launch` permission from
+	// the host. By default the runtime approves verified built-in extension launches on the
+	// user's behalf. Must be set on the runtime's first built-in plugin registration; it is
+	// rejected once plugins were registered without it, as the client `builtinDirectories`
+	// option does.
+	RequireLaunchApproval *bool `json:"requireLaunchApproval,omitempty"`
 }
 
 // Trusted built-in plugin directories to use for this runtime process.
@@ -34565,6 +34584,9 @@ type SessionOpenToolOptions struct {
 type SessionPermissionsGetAllowAllResult struct {
 	// Whether allow-all permissions are currently effective.
 	Active bool `json:"active"`
+	// Whether the session's permission service currently approves all tool requests after
+	// managed-policy restrictions.
+	ApproveAllTools *bool `json:"approveAllTools,omitempty"`
 	// Whether automatic permission approval is active.
 	AutoApproval bool `json:"autoApproval"`
 	// Original launch permissions, unchanged by runtime escalation.
@@ -41511,6 +41533,25 @@ type UserSettingsLoadForEditResult struct {
 // and may change or be removed.
 type UserSettingsLoadForWorkingDirectoryResult map[string]any
 
+// Selects the repository whose checked-in settings to read. Use keyed literals for these
+// extensible options.
+// Experimental: UserSettingsLoadRepoOptions is part of an experimental API and may change
+// or be removed.
+type UserSettingsLoadRepoOptions struct {
+	// Host home directory and hook environment to resolve the repository settings with. Omit it
+	// to use the server's home directory and startup environment.
+	Context *UserSettingsHostContext `json:"context,omitempty"`
+	// When true, report only where the repository's hooks would load from once the folder is
+	// trusted, in `hookSources`, and omit `settings` and `warning`. This probe reads the
+	// repository settings with bounded, non-blocking reads, so it is safe on an untrusted
+	// checkout whose settings file is a FIFO or another special file.
+	HookSourcesOnly *bool `json:"hookSourcesOnly,omitempty"`
+	// Absolute path of the repository root whose settings to read. When this is the user's home
+	// directory, the Claude-compatible configuration is skipped, so a home-directory session
+	// does not inherit a personal config as if it were repository policy.
+	RepoRoot string `json:"repoRoot"`
+}
+
 // Selects the repository whose checked-in settings to read.
 // Experimental: UserSettingsLoadRepoRequest is part of an experimental API and may change
 // or be removed.
@@ -41528,6 +41569,23 @@ type UserSettingsLoadRepoRequest struct {
 // Experimental: UserSettingsLoadRepoResult is part of an experimental API and may change or
 // be removed.
 type UserSettingsLoadRepoResult struct {
+	// The repository's settings document, keyed by setting name, with each value carried
+	// verbatim. Null when the repository declares no settings.
+	Settings map[string]any `json:"settings,omitzero"`
+	// Why part of the document was ignored, as a single human-readable string joining every
+	// diagnostic with `; `. Null when the document loaded cleanly. The settings that did load
+	// are still reported, so a consumer should surface this and continue rather than treat it
+	// as a failure.
+	Warning *string `json:"warning,omitempty"`
+}
+
+// A repository's settings as stored, together with any diagnostic raised while reading them.
+// Experimental: UserSettingsLoadRepoResultDetails is part of an experimental API and may
+// change or be removed.
+type UserSettingsLoadRepoResultDetails struct {
+	// Where the repository's hooks would load from once the folder is trusted. Present only
+	// when the request sets `hookSourcesOnly`.
+	HookSources *UserSettingsRepoHookSources `json:"hookSources,omitempty"`
 	// The repository's settings document, keyed by setting name, with each value carried
 	// verbatim. Null when the repository declares no settings.
 	Settings map[string]any `json:"settings,omitzero"`
@@ -41786,6 +41844,20 @@ type UserSettingsProblemsRequest struct {
 type UserSettingsProblemsResult struct {
 	// Each setting that will not take effect, and why. Empty when every layer is healthy.
 	Problems []UserSettingsProblem `json:"problems,omitzero"`
+}
+
+// Where a repository's hooks would load from once the folder is trusted.
+// Experimental: UserSettingsRepoHookSources is part of an experimental API and may change
+// or be removed.
+type UserSettingsRepoHookSources struct {
+	// Absolute paths of the hook directories that hold at least one hook file: the conventional
+	// `.github/hooks` directory first, then each directory inside the repository that the
+	// repository settings list in `hookDirectories`. Empty when the repository settings set
+	// `disableAllHooks`.
+	Directories []string `json:"directories"`
+	// Whether the repository settings declare hooks inline, in a non-empty `hooks` object.
+	// False when the repository settings set `disableAllHooks`.
+	HasInlineHooks bool `json:"hasInlineHooks"`
 }
 
 // Selects the configuration directory to run the one-time staff model-selection reset
@@ -54731,6 +54803,31 @@ func (a *ServerPluginsBuiltinAPI) Set(ctx context.Context, params *PluginsBuilti
 	return &result, nil
 }
 
+// SetWithOptions replaces this server's trusted built-in plugin directories while no
+// sessions are active.
+//
+// RPC method: plugins.builtin.set.
+//
+// Parameters: Trusted built-in plugin directories to use for this runtime process.
+func (a *ServerPluginsBuiltinAPI) SetWithOptions(ctx context.Context, params *PluginsBuiltinSetOptions) (*PluginsBuiltinSetResult, error) {
+	if params != nil {
+		request := *params
+		if request.Paths == nil {
+			request.Paths = []string{}
+		}
+		params = &request
+	}
+	raw, err := a.client.Request(ctx, "plugins.builtin.set", params)
+	if err != nil {
+		return nil, err
+	}
+	var result PluginsBuiltinSetResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // Experimental: Builtin returns experimental APIs that may change or be removed.
 func (s *ServerPluginsAPI) Builtin() *ServerPluginsBuiltinAPI {
 	return (*ServerPluginsBuiltinAPI)(s)
@@ -64105,6 +64202,37 @@ func (a *InternalServerUserSettingsAPI) LoadRepo(ctx context.Context, params *Us
 		return nil, err
 	}
 	var result UserSettingsLoadRepoResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// LoadRepoWithOptions reads a repository's checked-in settings document as stored,
+// normalized, together with any diagnostic raised while reading it. This is the repository
+// half of the layering `user.settings.get` reports: `user.settings.loadWithWarning` reads
+// the user's own document, and this reads the one a repository checks in to govern the keys
+// `user.settings.listGovernanceKeys` lists as repo-governable. A document that fails to
+// parse, or that sets a key a repository may not govern, is reported through `warning`
+// while the settings that did load are still returned, so a consumer surfaces the
+// diagnostic and continues rather than failing the session. When `repoRoot` is the user's
+// home directory the Claude-compatible configuration is skipped, so a home-directory
+// session does not inherit a personal config as repository policy.
+//
+// RPC method: user.settings.loadRepo.
+//
+// Parameters: Selects the repository whose checked-in settings to read.
+//
+// Returns: A repository's settings as stored, together with any diagnostic raised while
+// reading them.
+// Internal: LoadRepoWithOptions is part of the SDK's internal handshake/plumbing; external
+// callers should not use it.
+func (a *InternalServerUserSettingsAPI) LoadRepoWithOptions(ctx context.Context, params *UserSettingsLoadRepoOptions) (*UserSettingsLoadRepoResultDetails, error) {
+	raw, err := a.client.Request(ctx, "user.settings.loadRepo", params)
+	if err != nil {
+		return nil, err
+	}
+	var result UserSettingsLoadRepoResultDetails
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}

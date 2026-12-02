@@ -2375,6 +2375,8 @@ crate::record_serde::wire_record!(PermissionsFolderTrustAddTrustedResult { succe
 pub struct PermissionsGetAllowAllResult {
     /// Whether allow-all permissions are currently effective.
     pub active: bool,
+    /// Whether the session's permission service currently approves all tool requests after managed-policy restrictions.
+    pub approve_all_tools: Option<bool>,
     /// Whether automatic permission approval is active.
     pub auto_approval: bool,
     /// Original launch permissions, unchanged by runtime escalation.
@@ -2384,13 +2386,7 @@ pub struct PermissionsGetAllowAllResult {
     /// Whether automatic permission approval is stored before the managed-policy cap.
     pub stored_auto_approval: bool,
 }
-crate::record_serde::wire_record!(PermissionsGetAllowAllResult {
-    active: "active",
-    auto_approval: "autoApproval",
-    baseline: "baseline",
-    runtime_override: "runtimeOverride",
-    stored_auto_approval: "storedAutoApproval"
-});
+crate::record_serde::wire_record!(PermissionsGetAllowAllResult { active: "active", approve_all_tools: "approveAllTools" if is_none, auto_approval: "autoApproval", baseline: "baseline", runtime_override: "runtimeOverride", stored_auto_approval: "storedAutoApproval" });
 
 /// No parameters.
 ///
@@ -5123,6 +5119,13 @@ crate::record_serde::wire_record!(SessionMetadataSnapshotDetailsWorkspace { bran
 /// Point-in-time snapshot of slow-changing session identifier and state fields
 ///
 /// Expanded projection for the existing `Client::call` API. It includes fields added after `SessionMetadataSnapshot` was published.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct SessionMetadataSnapshotDetails {
@@ -18391,6 +18394,8 @@ crate::record_serde::wire_record!(SessionPermissionsGetAllowAllParams {
 pub struct SessionPermissionsGetAllowAllResult {
     /// Whether allow-all permissions are currently effective.
     pub active: bool,
+    /// Whether the session's permission service currently approves all tool requests after managed-policy restrictions.
+    pub approve_all_tools: Option<bool>,
     /// Whether automatic permission approval is active.
     pub auto_approval: bool,
     /// Original launch permissions, unchanged by runtime escalation.
@@ -18400,13 +18405,7 @@ pub struct SessionPermissionsGetAllowAllResult {
     /// Whether automatic permission approval is stored before the managed-policy cap.
     pub stored_auto_approval: bool,
 }
-crate::record_serde::wire_record!(SessionPermissionsGetAllowAllResult {
-    active: "active",
-    auto_approval: "autoApproval",
-    baseline: "baseline",
-    runtime_override: "runtimeOverride",
-    stored_auto_approval: "storedAutoApproval"
-});
+crate::record_serde::wire_record!(SessionPermissionsGetAllowAllResult { active: "active", approve_all_tools: "approveAllTools" if is_none, auto_approval: "autoApproval", baseline: "baseline", runtime_override: "runtimeOverride", stored_auto_approval: "storedAutoApproval" });
 
 /// Permission request to evaluate against the session's current managed policy.
 ///
@@ -18944,6 +18943,13 @@ crate::record_serde::wire_record!(SessionMetadataSnapshotResultDetailsWorkspace 
 /// Point-in-time snapshot of slow-changing session identifier and state fields
 ///
 /// Expanded projection for the existing `Client::call` API. It includes fields added after `SessionMetadataSnapshotResult` was published.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct SessionMetadataSnapshotResultDetails {

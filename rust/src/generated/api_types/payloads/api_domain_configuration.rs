@@ -1635,6 +1635,51 @@ pub struct UserSettingsLoadRepoRequest {
 }
 crate::record_serde::wire_record!(UserSettingsLoadRepoRequest { context: "context" if is_none, repo_root: "repoRoot" });
 
+/// Extensible [`UserSettingsLoadRepoRequest`], including inputs added after it was published.
+///
+/// Required inputs are [`UserSettingsLoadRepoOptions::new`] arguments; optional inputs have fluent setters.
+/// Input-only: it serialises to the flat wire request and is not deserialisable.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSettingsLoadRepoOptions {
+    #[serde(flatten)]
+    legacy: UserSettingsLoadRepoRequest,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hook_sources_only: Option<bool>,
+}
+
+impl UserSettingsLoadRepoOptions {
+    /// Creates options with the required inputs.
+    pub fn new(repo_root: impl Into<String>) -> Self {
+        Self {
+            legacy: UserSettingsLoadRepoRequest {
+                repo_root: repo_root.into(),
+                context: None,
+            },
+            hook_sources_only: None,
+        }
+    }
+
+    /// Host home directory and hook environment to resolve the repository settings with. Omit it to use the server's home directory and startup environment.
+    pub fn context(mut self, value: UserSettingsHostContext) -> Self {
+        self.legacy.context = Some(value);
+        self
+    }
+
+    /// When true, report only where the repository's hooks would load from once the folder is trusted, in `hookSources`, and omit `settings` and `warning`. This probe reads the repository settings with bounded, non-blocking reads, so it is safe on an untrusted checkout whose settings file is a FIFO or another special file.
+    pub fn hook_sources_only(mut self, value: bool) -> Self {
+        self.hook_sources_only = Some(value);
+        self
+    }
+}
+
 /// A repository's settings as stored, together with any diagnostic raised while reading them.
 ///
 /// <div class="warning">
@@ -1651,6 +1696,48 @@ pub struct UserSettingsLoadRepoResult {
     pub warning: Option<String>,
 }
 crate::record_serde::wire_record!(UserSettingsLoadRepoResult { settings: "settings" if is_none, warning: "warning" if is_none });
+
+/// Where a repository's hooks would load from once the folder is trusted.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+pub struct UserSettingsRepoHookSources {
+    /// Absolute paths of the hook directories that hold at least one hook file: the conventional `.github/hooks` directory first, then each directory inside the repository that the repository settings list in `hookDirectories`. Empty when the repository settings set `disableAllHooks`.
+    pub directories: Vec<String>,
+    /// Whether the repository settings declare hooks inline, in a non-empty `hooks` object. False when the repository settings set `disableAllHooks`.
+    pub has_inline_hooks: bool,
+}
+crate::record_serde::wire_record!(UserSettingsRepoHookSources {
+    directories: "directories",
+    has_inline_hooks: "hasInlineHooks"
+});
+
+/// A repository's settings as stored, together with any diagnostic raised while reading them.
+///
+/// Expanded projection for the existing `Client::call` API. It includes fields added after `UserSettingsLoadRepoResult` was published.
+///
+/// <div class="warning">
+///
+/// **Experimental.** This type is part of an experimental wire-protocol surface
+/// and may change or be removed in future SDK or CLI releases.
+///
+/// </div>
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
+pub struct UserSettingsLoadRepoResultDetails {
+    /// Where the repository's hooks would load from once the folder is trusted. Present only when the request sets `hookSourcesOnly`.
+    pub hook_sources: Option<UserSettingsRepoHookSources>,
+    /// The repository's settings document, keyed by setting name, with each value carried verbatim. Null when the repository declares no settings.
+    pub settings: Option<HashMap<String, serde_json::Value>>,
+    /// Why part of the document was ignored, as a single human-readable string joining every diagnostic with `; `. Null when the document loaded cleanly. The settings that did load are still reported, so a consumer should surface this and continue rather than treat it as a failure.
+    pub warning: Option<String>,
+}
+crate::record_serde::wire_record!(UserSettingsLoadRepoResultDetails { hook_sources: "hookSources" if is_none, settings: "settings" if is_none, warning: "warning" if is_none });
 
 /// Selects an optional trusted-host context for settings and parser diagnostics.
 ///

@@ -11129,6 +11129,32 @@ impl<'a> ClientRpcPluginsBuiltin<'a> {
         Ok(())
     }
 
+    /// Replaces this server's trusted built-in plugin directories while no sessions are active.
+    ///
+    /// Wire method: `plugins.builtin.set`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Trusted built-in plugin directories to use for this runtime process.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    ///
+    /// Accepts [`PluginsBuiltinSetOptions`], including inputs added after [`PluginsBuiltinSetRequest`].
+    pub async fn set_with_options(&self, params: PluginsBuiltinSetOptions) -> Result<(), Error> {
+        let wire_params = serde_json::to_value(params)?;
+        let _: serde::de::IgnoredAny = self
+            .client
+            .call_typed(rpc_methods::PLUGINS_BUILTIN_SET, Some(wire_params))
+            .await?;
+        Ok(())
+    }
+
     /// Discovers bundled plugins through the installed distribution resolver and authoritative manifest scanner.
     ///
     /// Wire method: `plugins.builtin.discover`.
@@ -16399,6 +16425,38 @@ impl<'a> ClientRpcUserSettings<'a> {
         &self,
         params: UserSettingsLoadRepoRequest,
     ) -> Result<UserSettingsLoadRepoResult, Error> {
+        let wire_params = serde_json::to_value(params)?;
+        self.client
+            .call_typed(rpc_methods::USER_SETTINGS_LOADREPO, Some(wire_params))
+            .await
+    }
+
+    /// Reads a repository's checked-in settings document as stored, normalized, together with any diagnostic raised while reading it. This is the repository half of the layering `user.settings.get` reports: `user.settings.loadWithWarning` reads the user's own document, and this reads the one a repository checks in to govern the keys `user.settings.listGovernanceKeys` lists as repo-governable. A document that fails to parse, or that sets a key a repository may not govern, is reported through `warning` while the settings that did load are still returned, so a consumer surfaces the diagnostic and continues rather than failing the session. When `repoRoot` is the user's home directory the Claude-compatible configuration is skipped, so a home-directory session does not inherit a personal config as repository policy.
+    ///
+    /// Wire method: `user.settings.loadRepo`.
+    ///
+    /// # Parameters
+    ///
+    /// * `params` - Selects the repository whose checked-in settings to read.
+    ///
+    /// # Returns
+    ///
+    /// A repository's settings as stored, together with any diagnostic raised while reading them.
+    ///
+    /// <div class="warning">
+    ///
+    /// **Experimental.** This API is part of an experimental wire-protocol surface
+    /// and may change or be removed in future SDK or CLI releases. Pin both the
+    /// SDK and CLI versions if your code depends on it.
+    ///
+    /// </div>
+    ///
+    /// Accepts [`UserSettingsLoadRepoOptions`], including inputs added after [`UserSettingsLoadRepoRequest`].
+    /// Returns the expanded response, including fields added after the original result.
+    pub(crate) async fn load_repo_with_options(
+        &self,
+        params: UserSettingsLoadRepoOptions,
+    ) -> Result<UserSettingsLoadRepoResultDetails, Error> {
         let wire_params = serde_json::to_value(params)?;
         self.client
             .call_typed(rpc_methods::USER_SETTINGS_LOADREPO, Some(wire_params))
